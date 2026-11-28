@@ -1,0 +1,10 @@
+node_modules/
+data/*.db
+data/*.db-*
+data/demo-credentials.txt
+data/backups/
+.env
+*.log
+
+# 抓取的原始题库：体积大且属第三方内容，不入库（用 npm run scrape 重新获取）
+data/scraped/

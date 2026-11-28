@@ -1,0 +1,431 @@
+import { HttpError } from '../http.mjs';
+import { nowIso } from '../db.mjs';
+import { requireUser } from '../auth.mjs';
+import { courseStats, adjudicateParticipant } from '../domain/stats.mjs';
+import { assess, sampleResult } from '../domain/checker.mjs';
+import { parseExercise, requireCourseAccess, loadCourse, activePack } from './shared.mjs';
+
+function teacherCourses(ctx) {
+  const user = requireUser(ctx, ['teacher', 'admin']);
+  if (user.role === 'admin') return ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all().map((c) => c.code);
+  if (user.courseCode) return [user.courseCode];
+  return ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all().map((c) => c.code);
+}
+
+function packRow(db, id) {
+  const row = db.prepare('SELECT * FROM pack_versions WHERE id = ?').get(Number(id));
+  if (!row) throw new HttpError(404, 'pack_not_found', '没有这个题包版本');
+  return row;
+}
+
+function signoffName(user) {
+  return `${user.displayName}（${user.username}）`;
+}
+
+export default function register(router) {
+  router.get('/api/teacher/overview', async (ctx) => {
+    const codes = teacherCourses(ctx);
+    const courses = codes.map((code) => {
+      const stats = courseStats(ctx.db, code);
+      if (!stats) return null;
+      const packs = ctx.db.prepare('SELECT id, version_no, status, label, published_at, requires_signoff FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC').all(code);
+      return { ...stats, packs };
+    }).filter(Boolean);
+    return { courses, now: nowIso() };
+  });
+
+  router.get('/api/teacher/course/:code', async (ctx) => {
+    requireUser(ctx, ['teacher', 'admin']);
+    requireCourseAccess(ctx.user, ctx.params.code);
+    const stats = courseStats(ctx.db, ctx.params.code);
+    if (!stats) throw new HttpError(404, 'course_not_found', '没有这门课程');
+    const participants = ctx.db.prepare('SELECT * FROM participants WHERE course_id = ? ORDER BY anon_code').all(ctx.params.code)
+      .map((p) => {
+        const row = adjudicateParticipant(ctx.db, p);
+        const session = ctx.db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(p.id);
+        return {
+          id: p.id,
+          code: p.anon_code,
+          group: p.group_code,
+          stratum: p.stratum,
+          allocation: p.allocation,
+          state: row.state,
+          reason: row.reason || null,
+          early: Boolean(row.early),
+          dueAt: row.dueAt || null,
+          trainingEndAt: session?.training_end_at || null,
+          blindCode: row.blindCode || null,
+        };
+      });
+    const packs = ctx.db.prepare('SELECT id, version_no, status, label, published_at, created_at, note, requires_signoff, signed_off_by, signed_off_at FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC').all(ctx.params.code);
+    const samples = ctx.db.prepare('SELECT * FROM samples WHERE course_id = ? ORDER BY code').all(ctx.params.code);
+    return { stats, participants, packs, samples };
+  });
+
+  // ---- 题包版本 ----
+  router.post('/api/teacher/packs/:course/new-version', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    requireCourseAccess(user, ctx.params.course);
+    loadCourse(ctx.db, ctx.params.course);
+    const latest = ctx.db.prepare('SELECT * FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC LIMIT 1').get(ctx.params.course);
+    const versionNo = (latest?.version_no || 0) + 1;
+    const source = latest || null;
+    const label = String(ctx.body?.label || `第 ${versionNo} 版（草稿）`);
+    const info = ctx.db.prepare(`INSERT INTO pack_versions
+      (course_id, version_no, status, label, rubric_json, requires_signoff, created_by, created_at, note)
+      VALUES (?, ?, 'draft', ?, ?, 1, ?, ?, ?)`)
+      .run(ctx.params.course, versionNo, label, source?.rubric_json || '{}', user.username, nowIso(), '由上一版复制而来，可自由编辑，发布后不可修改');
+    const versionId = Number(info.lastInsertRowid);
+    if (source) {
+      const rows = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order').all(source.id);
+      for (const ex of rows) {
+        ctx.db.prepare(`INSERT INTO exercises
+          (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json,
+           insufficient_json, commentary, checker_json, pair_code, sort_order)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(versionId, ex.code, ex.role, ex.kind, ex.title, ex.material, ex.question, ex.requirement,
+            ex.rubric_json, ex.hints_json, ex.insufficient_json, ex.commentary, ex.checker_json, ex.pair_code, ex.sort_order);
+      }
+    }
+    return { pack: packRow(ctx.db, versionId) };
+  });
+
+  router.post('/api/teacher/packs/:id/signoff', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    ctx.db.prepare('UPDATE pack_versions SET signed_off_by = ?, signed_off_at = ? WHERE id = ?')
+      .run(`${user.displayName}（${user.username}）`, nowIso(), pack.id);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'signoff_pack', String(pack.id), JSON.stringify({ versionNo: pack.version_no }));
+    return { pack: packRow(ctx.db, pack.id) };
+  });
+
+  router.post('/api/teacher/packs/:id/publish', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    if (pack.status === 'published') throw new HttpError(409, 'already_published', '这一版已经发布');
+    // 试点模式下，未签认的题包不许上线（演示模式放行，界面仍标“待签认”）
+    if (ctx.config.mode === 'pilot' && pack.requires_signoff && !pack.signed_off_by) {
+      throw new HttpError(409, 'signoff_required', '试点模式下题包必须先签认才能发布');
+    }
+    const exerciseCount = ctx.db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id).n;
+    if (!exerciseCount) throw new HttpError(409, 'empty_pack', '题包里还没有题目，不能发布');
+    ctx.db.exec('BEGIN IMMEDIATE');
+    try {
+      ctx.db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(pack.course_id);
+      ctx.db.prepare(`UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ?,
+                      signed_off_by = ?, signed_off_at = ? WHERE id = ?`)
+        .run(nowIso(), user.username, signoffName(user), nowIso(), pack.id);
+      ctx.db.exec('COMMIT');
+    } catch (error) {
+      ctx.db.exec('ROLLBACK');
+      throw error;
+    }
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'publish_pack', String(pack.id), JSON.stringify({ versionNo: pack.version_no }));
+    return { pack: packRow(ctx.db, pack.id) };
+  });
+
+  router.post('/api/teacher/packs/:id/pause', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    if (pack.status !== 'published') throw new HttpError(409, 'not_published', '只有已发布的版本可以暂停');
+    ctx.db.prepare("UPDATE pack_versions SET status = 'paused' WHERE id = ?").run(pack.id);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'pause_pack', String(pack.id), JSON.stringify({ reason: ctx.body?.reason || '' }));
+    return { pack: packRow(ctx.db, pack.id) };
+  });
+
+  router.post('/api/teacher/packs/:id/rollback', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const target = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, target.course_id);
+    ctx.db.exec('BEGIN IMMEDIATE');
+    try {
+      ctx.db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(target.course_id);
+      ctx.db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ? WHERE id = ?")
+        .run(nowIso(), user.username, target.id);
+      ctx.db.exec('COMMIT');
+    } catch (error) {
+      ctx.db.exec('ROLLBACK');
+      throw error;
+    }
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'rollback_pack', String(target.id), JSON.stringify({ versionNo: target.version_no }));
+    return { pack: packRow(ctx.db, target.id) };
+  });
+
+  router.patch('/api/teacher/exercises/:id', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const row = ctx.db.prepare('SELECT e.*, p.status AS pack_status, p.course_id AS course_code FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?')
+      .get(Number(ctx.params.id));
+    if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    requireCourseAccess(user, row.course_code);
+    if (row.pack_status !== 'draft') throw new HttpError(409, 'immutable', '已发布版本不可修改；请先新建草稿版本');
+    const fields = ['title', 'material', 'question', 'requirement', 'commentary'];
+    const jsonFields = { rubric: 'rubric_json', hints: 'hints_json', insufficient: 'insufficient_json', checker: 'checker_json' };
+    const updates = [];
+    const values = [];
+    for (const field of fields) {
+      if (typeof ctx.body?.[field] === 'string') { updates.push(`${field} = ?`); values.push(ctx.body[field]); }
+    }
+    for (const [key, column] of Object.entries(jsonFields)) {
+      if (ctx.body?.[key] && typeof ctx.body[key] === 'object') { updates.push(`${column} = ?`); values.push(JSON.stringify(ctx.body[key])); }
+    }
+    if (!updates.length) return { ok: true, unchanged: true };
+    values.push(row.id);
+    ctx.db.prepare(`UPDATE exercises SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'edit_exercise', String(row.id), JSON.stringify({ fields: Object.keys(ctx.body || {}) }));
+    return { exercise: parseExercise(ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(row.id)) };
+  });
+
+  // ---- 质量样例 ----
+  router.post('/api/teacher/samples/:id/run', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const sample = ctx.db.prepare('SELECT * FROM samples WHERE id = ?').get(Number(ctx.params.id));
+    if (!sample) throw new HttpError(404, 'sample_not_found', '没有这份样例');
+    requireCourseAccess(user, sample.course_id);
+    const exerciseRow = sample.pack_version_id
+      ? ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? AND code = ?').get(sample.pack_version_id, sample.exercise_code)
+      : null;
+    const exercise = exerciseRow || ctx.db.prepare('SELECT * FROM exercises WHERE code = ? ORDER BY id DESC LIMIT 1').get(sample.exercise_code);
+    if (!exercise) throw new HttpError(409, 'exercise_missing', '这份样例关联的题目不存在');
+    const parsed = parseExercise(exercise);
+    const assessment = assess(parsed, sample.sample_body);
+    const result = sampleResult(sample.expected_type, sample.expected_verdict, assessment.verdict);
+    ctx.db.prepare('UPDATE samples SET actual_verdict = ?, result = ?, evidence = ?, updated_at = ? WHERE id = ?')
+      .run(assessment.verdict, result, `自动检查：${(assessment.findings || []).map((f) => f.message).join(' / ') || '未发现问题'}`.slice(0, 500), nowIso(), sample.id);
+    return {
+      sample: ctx.db.prepare('SELECT * FROM samples WHERE id = ?').get(sample.id),
+      findings: (assessment.findings || []).map((f) => f.message),
+      verdict: assessment.verdict,
+      result,
+    };
+  });
+
+  router.patch('/api/teacher/samples/:id', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const sample = ctx.db.prepare('SELECT * FROM samples WHERE id = ?').get(Number(ctx.params.id));
+    if (!sample) throw new HttpError(404, 'sample_not_found', '没有这份样例');
+    requireCourseAccess(user, sample.course_id);
+    const expected = ['accept', 'deny', 'ask', null].includes(ctx.body?.expectedVerdict) ? ctx.body.expectedVerdict : sample.expected_verdict;
+    const reviewer = typeof ctx.body?.reviewer === 'string' ? ctx.body.reviewer : sample.reviewer;
+    const evidence = typeof ctx.body?.evidence === 'string' ? ctx.body.evidence : sample.evidence;
+    const actual = ctx.body?.actualVerdict === undefined ? sample.actual_verdict : ctx.body.actualVerdict;
+    const result = sampleResult(sample.expected_type, expected, actual);
+    ctx.db.prepare('UPDATE samples SET expected_verdict = ?, reviewer = ?, evidence = ?, actual_verdict = ?, result = ?, updated_at = ? WHERE id = ?')
+      .run(expected, reviewer, evidence, actual, result, nowIso(), sample.id);
+    return { sample: ctx.db.prepare('SELECT * FROM samples WHERE id = ?').get(sample.id) };
+  });
+
+  // ---- 盲评 ----
+  router.get('/api/teacher/scoring', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const course = loadCourse(ctx.db, courseCode);
+    const rows = ctx.db.prepare(`
+      SELECT a.id AS attempt_id, a.body, a.created_at, a.course_id,
+             s.blind_code, s.verdict, s.k, s.l, s.m, s.evidence, s.locked_at,
+             p.group_code
+      FROM attempts a
+      JOIN scores s ON s.attempt_id = a.id
+      LEFT JOIN participants p ON p.id = a.participant_id
+      WHERE a.course_id = ? AND a.stage = 'retest_first'
+      ORDER BY a.created_at DESC
+    `).all(courseCode);
+    return {
+      course: { code: course.code, name: course.name },
+      rubric: courseCode === 'english'
+        ? [{ key: 'k', label: '建议清楚' }, { key: 'l', label: '数据准确' }, { key: 'm', label: '结论范围恰当' }]
+        : [{ key: 'k', label: '全部预置测试通过' }, { key: 'l', label: '能正确解释临界值' }],
+      items: rows.map((r) => ({
+        attemptId: r.attempt_id,
+        blindCode: r.blind_code,
+        body: r.body,
+        submittedAt: r.created_at,
+        verdict: r.verdict,
+        k: r.k,
+        l: r.l,
+        m: r.m,
+        evidence: r.evidence,
+        lockedAt: r.locked_at,
+        // 盲评：锁定前不返回组别
+        group: r.locked_at ? r.group_code : null,
+      })),
+    };
+  });
+
+  router.post('/api/teacher/scores', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const attemptId = Number(ctx.body?.attemptId);
+    const attempt = ctx.db.prepare('SELECT * FROM attempts WHERE id = ?').get(attemptId);
+    if (!attempt) throw new HttpError(404, 'attempt_not_found', '没有这次复测');
+    requireCourseAccess(user, attempt.course_id);
+    const score = ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId);
+    if (!score) throw new HttpError(404, 'score_not_found', '这一次还没有评分记录');
+    if (score.locked_at) throw new HttpError(409, 'locked', '评分已锁定，不能再次修改');
+
+    const num = (v) => (v === 0 || v === 1 ? v : undefined);
+    const k = num(ctx.body?.k);
+    const l = num(ctx.body?.l);
+    const m = num(ctx.body?.m);
+    if (k === undefined || l === undefined) throw new HttpError(400, 'incomplete', '请给出全部评分项');
+    if (attempt.course_id === 'english' && m === undefined) throw new HttpError(400, 'incomplete', '英语需要三项评分');
+
+    const pass = attempt.course_id === 'english' ? k === 1 && l === 1 && m === 1 : k === 1 && l === 1;
+    const lock = Boolean(ctx.body?.lock);
+    ctx.db.prepare(`UPDATE scores SET k = ?, l = ?, m = ?, verdict = ?, evidence = ?, reviewer_id = ?,
+                    locked_at = COALESCE(locked_at, ?) WHERE attempt_id = ?`)
+      .run(k, l, attempt.course_id === 'english' ? m : null, pass ? 'pass' : 'fail', String(ctx.body?.evidence || ''), user.id, lock ? nowIso() : null, attemptId);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, lock ? 'lock_score' : 'save_score', String(attemptId), JSON.stringify({ k, l, m, pass }));
+    return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
+  });
+
+  // ---- 自动判分 + 人工抽检 ----
+  router.get('/api/teacher/review', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const course = loadCourse(ctx.db, courseCode);
+    const rubrics = courseCode === 'english'
+      ? [{ key: 'k', label: '建议清楚' }, { key: 'l', label: '数据准确' }, { key: 'm', label: '结论范围恰当' }]
+      : [{ key: 'k', label: '全部预置测试通过' }, { key: 'l', label: '能正确解释临界值' }];
+    const rows = ctx.db.prepare(`
+      SELECT a.id AS attempt_id, a.body, a.explanation, a.created_at,
+             s.blind_code, s.verdict, s.k, s.l, s.m, s.evidence, s.source, s.model,
+             s.ai_detail, s.spot_check, s.reviewed_at, s.locked_at, s.review_note, p.group_code
+      FROM attempts a
+      JOIN scores s ON s.attempt_id = a.id
+      LEFT JOIN participants p ON p.id = a.participant_id
+      WHERE a.course_id = ? AND a.stage = 'retest_first'
+      ORDER BY (s.verdict = 'pending') DESC, s.spot_check DESC, a.created_at DESC
+    `).all(courseCode);
+
+    const items = rows.map((r) => {
+      let detail = {};
+      try { detail = JSON.parse(r.ai_detail || '{}'); } catch { detail = {}; }
+      const needsReview = r.verdict === 'pending' || (r.spot_check === 1 && !r.reviewed_at);
+      return {
+        attemptId: r.attempt_id,
+        blindCode: r.blind_code,
+        body: r.body,
+        explanation: r.explanation,
+        submittedAt: r.created_at,
+        verdict: r.verdict,
+        k: r.k,
+        l: r.l,
+        m: r.m,
+        evidence: r.evidence,
+        source: r.source,
+        model: r.model,
+        spotCheck: Boolean(r.spot_check),
+        reviewedAt: r.reviewed_at,
+        note: (detail.notes || []).join('；'),
+        needsReview,
+        group: r.locked_at ? r.group_code : null,
+      };
+    });
+
+    return {
+      course: { code: course.code, name: course.name },
+      rubric: rubrics,
+      stats: {
+        total: items.length,
+        auto: items.filter((i) => i.source === 'ai' || i.source === 'mixed').length,
+        pending: items.filter((i) => i.verdict === 'pending').length,
+        spotCheck: items.filter((i) => i.spotCheck).length,
+        reviewed: items.filter((i) => i.reviewedAt).length,
+      },
+      items,
+    };
+  });
+
+  router.post('/api/teacher/review', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const attemptId = Number(ctx.body?.attemptId);
+    const attempt = ctx.db.prepare('SELECT * FROM attempts WHERE id = ?').get(attemptId);
+    if (!attempt) throw new HttpError(404, 'attempt_not_found', '没有这次复测');
+    requireCourseAccess(user, attempt.course_id);
+    const score = ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId);
+    if (!score) throw new HttpError(404, 'score_not_found', '这一次还没有评分记录');
+
+    const confirmOnly = Boolean(ctx.body?.confirm);
+    if (confirmOnly) {
+      if (score.verdict === 'pending') throw new HttpError(409, 'nothing_to_confirm', '这一条还没有判定结果，请直接给出评分');
+      ctx.db.prepare('UPDATE scores SET reviewed_at = ?, reviewer_id = ?, review_note = ? WHERE attempt_id = ?')
+        .run(nowIso(), user.id, String(ctx.body?.note || '抽检通过：判定与依据一致'), attemptId);
+      ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(nowIso(), user.role, user.username, 'confirm_score', String(attemptId), '{}');
+      return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
+    }
+
+    const num = (v) => (v === 0 || v === 1 ? v : undefined);
+    const k = num(ctx.body?.k);
+    const l = num(ctx.body?.l);
+    const m = num(ctx.body?.m);
+    if (k === undefined || l === undefined) throw new HttpError(400, 'incomplete', '请给出全部评分项');
+    if (attempt.course_id === 'english' && m === undefined) throw new HttpError(400, 'incomplete', '英语需要三项评分');
+    const pass = attempt.course_id === 'english' ? k === 1 && l === 1 && m === 1 : k === 1 && l === 1;
+    ctx.db.prepare(`UPDATE scores SET k = ?, l = ?, m = ?, verdict = ?, evidence = ?, source = 'human',
+                    reviewer_id = ?, reviewed_at = ?, review_note = ?, locked_at = COALESCE(locked_at, ?)
+                    WHERE attempt_id = ?`)
+      .run(k, l, attempt.course_id === 'english' ? m : null, pass ? 'pass' : 'fail',
+        String(ctx.body?.evidence || score.evidence || ''), user.id, nowIso(),
+        String(ctx.body?.note || '人工复核后改判'), nowIso(), attemptId);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'override_score', String(attemptId), JSON.stringify({ k, l, m, pass }));
+    return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
+  });
+
+  // ---- 导出 ----
+  router.get('/api/teacher/export', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const course = loadCourse(ctx.db, courseCode);
+    const pack = activePack(ctx.db, courseCode);
+    const participants = ctx.db.prepare('SELECT * FROM participants WHERE course_id = ? ORDER BY anon_code').all(courseCode);
+    const header = ['课程', '匿名编号', '组别', '前测分层', '分配状态', '练习结束时刻', '48小时应测时刻', '实际复测时刻', '到测情况', '复测判定', '盲评码', '题包版本'];
+    const rows = participants.map((p) => {
+      const row = adjudicateParticipant(ctx.db, p);
+      const session = ctx.db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(p.id);
+      return [
+        course.name,
+        p.anon_code,
+        p.group_code === 'coach' ? '陪练组' : p.group_code === 'commentary' ? '讲评组' : '未分组',
+        p.stratum,
+        p.allocation === 'assigned' ? '已分配' : p.allocation === 'withdrawn' ? '退出' : '未分配',
+        session?.training_end_at || '',
+        row.dueAt || '',
+        session?.retest_at || '',
+        row.state === 'missing' ? '缺测' : row.state === 'pending' ? '待结案' : row.early ? '提前（待核）' : '按时',
+        row.state === 'pass' ? '达标' : row.state === 'fail' ? '未达标' : row.state === 'missing' ? '缺测' : '待定',
+        row.blindCode || '',
+        pack ? `v${pack.version_no}` : '',
+      ];
+    });
+    // 防 CSV 公式注入：以 = + - @ 开头的单元格加前导单引号，Excel 不会当公式执行
+    const csvCell = (value) => {
+      let text = String(value ?? '');
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const csv = [header, ...rows].map((line) => line.map(csvCell).join(',')).join('\r\n');
+    ctx.res.writeHead(200, {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="${courseCode}-results.csv"`,
+      'cache-control': 'no-store',
+    });
+    ctx.res.end(`\uFEFF${csv}`);
+    return null;
+  });
+}

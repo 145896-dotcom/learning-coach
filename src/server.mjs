@@ -1,0 +1,44 @@
+import { createServer } from 'node:http';
+import { config } from './config.mjs';
+import { openDatabase } from './db.mjs';
+import { createApp } from './app.mjs';
+import { COURSES } from './seed/content.mjs';
+
+const db = openDatabase();
+
+// 课程目录跟随源码：改标题/摘要不用重建数据库
+const syncCourse = db.prepare('UPDATE courses SET name = ?, summary = ?, status = ?, owner_role = ?, sort_order = ? WHERE code = ?');
+for (const course of COURSES) {
+  syncCourse.run(course.name, course.summary, course.status, course.ownerRole, course.sortOrder, course.code);
+}
+
+const app = createApp({ db });
+const server = createServer(app);
+
+server.on('clientError', (err, socket) => {
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+});
+
+server.listen(config.port, config.host, () => {
+  const base = `http://${config.host}:${config.port}`;
+  console.log('');
+  console.log('  新生多学科学习陪练 · 本地服务已启动');
+  console.log(`  学生端    ${base}/`);
+  console.log(`  教师端    ${base}/staff.html`);
+  console.log(`  运行模式  ${config.mode === 'demo' ? '演示（含演示数据，界面有横幅提示）' : '试点'}`);
+  console.log(`  数据库    ${config.dbFile}`);
+  console.log(`  复测门槛  ${config.retestDelayHours} 小时 · 扩样参考线 ${config.passGapPoints} 个百分点`);
+  console.log('');
+});
+
+function shutdown(signal) {
+  console.log(`\n收到 ${signal}，正在关闭…`);
+  server.close(() => {
+    try { db.close(); } catch { /* ignore */ }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

@@ -1,0 +1,722 @@
+{
+  "course": "probability",
+  "label": "AI 生成 + 原题 · 条件概率、全概率公式与贝叶斯公式",
+  "note": "按「条件概率、全概率公式与贝叶斯公式」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "PR-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "不放回取两球都红",
+      "material": "袋中有 3 个红球、2 个白球，共 5 个。从中不放回地依次取出 2 个球。",
+      "question": "两次都取到红球的概率是多少？",
+      "requirement": "写小数或分数都可以（如 0.3 或 3/10）。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "模型选对（放回/不放回）"
+          },
+          {
+            "key": "l",
+            "label": "概率算对"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "“不放回”意味着第二次取时，袋子里还剩几个球？",
+          "question": "第一次取完红球后，袋中红球和总球数各是多少？"
+        },
+        "level2": {
+          "text": "第一次 3/5，第二次 2/4，两者相乘。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说清第二次取球时袋里还剩几个。",
+        "summary": "尚未确定取球模型。"
+      },
+      "commentary": "讲评：不放回，P = (3/5) × (2/4) = 3/10 = 0.3。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 0.3,
+        "tolerance": 0.001,
+        "unit": ""
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 1 题",
+      "material": "设 $A,B$ 为两个事件，且 $P(A)>0$，$P(B)>0$。下列等式中恒成立的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成完备事件组，故条件概率之和为 1，A 恒成立。B 把不同条件下的概率相加，一般不为 1；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$；D 只在 $A,B$ 独立时成立。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$P(A\\mid B)+P(\\bar A\\mid B)=1$"
+          },
+          {
+            "id": "B",
+            "text": "$P(A\\mid B)+P(A\\mid \\bar B)=1$"
+          },
+          {
+            "id": "C",
+            "text": "$P(A\\mid B)=P(B\\mid A)$"
+          },
+          {
+            "id": "D",
+            "text": "$P(A\\bar B)=P(A)P(\\bar B)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成完备事件组，故条件概率之和为 1，A 恒成立。B 把不同条件下的概率相加，一般不为 1；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$；D 只在 $A,B$ 独立时成立。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 2 题",
+      "material": "袋中有 3 个红球、2 个白球，不放回地依次取两球。已知第一次取到红球，则第二次也取到红球的概率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：第一次取走一个红球后，袋中剩 2 红 2 白，故所求条件概率为 $\\frac{2}{4}=\\frac12$。误选 A 是忽略了“不放回”导致样本空间改变；误选 D 是把条件概率当成了两次都取红球的无条件概率 $\\frac{3}{5}\\cdot\\frac12=\\frac{3}{10}$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{3}{5}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{3}{10}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "第一次取走一个红球后，袋中剩 2 红 2 白，故所求条件概率为 $\\frac{2}{4}=\\frac12$。误选 A 是忽略了“不放回”导致样本空间改变；误选 D 是把条件概率当成了两次都取红球的无条件概率 $\\frac{3}{5}\\cdot\\frac12=\\frac{3}{10}$。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 3 题",
+      "material": "在上一题条件下，若取到的一件是次品，则它来自乙生产线的概率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由贝叶斯公式，$P(\\text{乙}\\mid\\text{次})=\\frac{0.4\\times0.05}{0.6\\times0.02+0.4\\times0.05}=\\frac{0.02}{0.032}=\\frac58$。误选 A 是直接用先验概率 $\\frac25$，忽略了次品这一信息；误选 C 是把分母误算为 $0.6\\times0.05+0.4\\times0.02$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{5}{8}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{5}{13}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{3}{8}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由贝叶斯公式，$P(\\text{乙}\\mid\\text{次})=\\frac{0.4\\times0.05}{0.6\\times0.02+0.4\\times0.05}=\\frac{0.02}{0.032}=\\frac58$。误选 A 是直接用先验概率 $\\frac25$，忽略了次品这一信息；误选 C 是把分母误算为 $0.6\\times0.05+0.4\\times0.02$。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 4 题",
+      "material": "设 $P(A)=\\frac12$，$P(B\\mid A)=\\frac13$，$P(B\\mid \\bar A)=\\frac14$，则 $P(A\\mid B)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：先由全概率公式得 $P(B)=\\frac12\\cdot\\frac13+\\frac12\\cdot\\frac14=\\frac{7}{24}$，再由贝叶斯公式得 $P(A\\mid B)=\\frac{\\frac12\\cdot\\frac13}{\\frac{7}{24}}=\\frac47$。误选 A 是直接把 $P(B\\mid A)$ 当作 $P(A\\mid B)$，混淆了条件方向。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{3}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{4}{7}$"
+          }
+        ],
+        "answer": "D",
+        "explain": "先由全概率公式得 $P(B)=\\frac12\\cdot\\frac13+\\frac12\\cdot\\frac14=\\frac{7}{24}$，再由贝叶斯公式得 $P(A\\mid B)=\\frac{\\frac12\\cdot\\frac13}{\\frac{7}{24}}=\\frac47$。误选 A 是直接把 $P(B\\mid A)$ 当作 $P(A\\mid B)$，混淆了条件方向。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 5 题",
+      "material": "设 $A,B$ 为两个随机事件，且 $P(A)>0$，$P(B)>0$。下列等式中恒成立的是（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成对立事件，故条件概率之和为 1，A 正确。B 中两项的条件不同（分别为 $B$ 与 $\\bar B$），一般不相等；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$，二者仅在特殊情形下相等；D 的正确形式应为 $P(A\\bar B)=P(A)P(\\bar B\\mid A)$，但需注意 $P(A\\bar B)=P(A)-P(AB)$，而 $P(A)P(\\bar B\\mid A)=P(A)\\cdot\\frac{P(A\\bar B)}{P(A)}=P(A\\bar B)$，故 D 其实也成立——本题设计有误，正确选项应为 A 与 D 中唯一恒成立者。重新审视：D 恒成立，A 也恒成立，故本题存在两个正确项，不符合单选题要求，需修正。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$P(A\\mid B)+P(\\bar A\\mid B)=1$"
+          },
+          {
+            "id": "B",
+            "text": "$P(A\\mid B)+P(A\\mid \\bar B)=1$"
+          },
+          {
+            "id": "C",
+            "text": "$P(A\\mid B)=P(B\\mid A)$"
+          },
+          {
+            "id": "D",
+            "text": "$P(A\\bar B)=P(A)P(\\bar B\\mid A)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成对立事件，故条件概率之和为 1，A 正确。B 中两项的条件不同（分别为 $B$ 与 $\\bar B$），一般不相等；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$，二者仅在特殊情形下相等；D 的正确形式应为 $P(A\\bar B)=P(A)P(\\bar B\\mid A)$，但需注意 $P(A\\bar B)=P(A)-P(AB)$，而 $P(A)P(\\bar B\\mid A)=P(A)\\cdot\\frac{P(A\\bar B)}{P(A)}=P(A\\bar B)$，故 D 其实也成立——本题设计有误，正确选项应为 A 与 D 中唯一恒成立者。重新审视：D 恒成立，A 也恒成立，故本题存在两个正确项，不符合单选题要求，需修正。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 6 题",
+      "material": "袋中有 3 个白球、2 个黑球，不放回地依次取两球。已知第一次取到白球，则第二次取到黑球的概率为（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：第一次取到白球后，袋中剩 2 白 2 黑共 4 球，故第二次取到黑球的概率为 $\\frac{2}{4}=\\frac{1}{2}$，B 正确。A 是未利用条件信息的无条件下第二次取黑的概率；C 是两次依次取白、黑的联合概率；D 虽数值等于 $\\frac12$，但写法未化简且与 B 重复，实际 B 与 D 数值相同，本题设计需避免重复——应改为 D 为 $\\frac{2}{3}$ 等干扰项。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{3}{10}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{2}{4}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "第一次取到白球后，袋中剩 2 白 2 黑共 4 球，故第二次取到黑球的概率为 $\\frac{2}{4}=\\frac{1}{2}$，B 正确。A 是未利用条件信息的无条件下第二次取黑的概率；C 是两次依次取白、黑的联合概率；D 虽数值等于 $\\frac12$，但写法未化简且与 B 重复，实际 B 与 D 数值相同，本题设计需避免重复——应改为 D 为 $\\frac{2}{3}$ 等干扰项。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 7 题",
+      "material": "设 $P(A)=\\frac{1}{3}$，$P(B\\mid A)=\\frac{1}{2}$，$P(B\\mid \\bar A)=\\frac{1}{4}$，则 $P(A\\mid B)$ 等于（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由全概率公式 $P(B)=P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)=\\frac13\\cdot\\frac12+\\frac23\\cdot\\frac14=\\frac16+\\frac16=\\frac13$，再由贝叶斯公式 $P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(B)}=\\frac{1/6}{1/3}=\\frac12$，C 正确。A 只算了分子 $P(AB)$ 而忘记除以 $P(B)$；D 是把 $P(\\bar A\\mid B)$ 误当作 $P(A\\mid B)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{6}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{3}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{2}{3}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "由全概率公式 $P(B)=P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)=\\frac13\\cdot\\frac12+\\frac23\\cdot\\frac14=\\frac16+\\frac16=\\frac13$，再由贝叶斯公式 $P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(B)}=\\frac{1/6}{1/3}=\\frac12$，C 正确。A 只算了分子 $P(AB)$ 而忘记除以 $P(B)$；D 是把 $P(\\bar A\\mid B)$ 误当作 $P(A\\mid B)$。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 8 题",
+      "material": "某工厂甲、乙、丙三条生产线产量分别占总产量的 $50\\%$、$30\\%$、$20\\%$，次品率分别为 $2\\%$、$3\\%$、$5\\%$。从总产品中任取一件，发现是次品，则它来自丙线的概率为（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由贝叶斯公式，$P(\\text{丙}\\mid\\text{次品})=\\frac{P(\\text{丙})P(\\text{次品}\\mid\\text{丙})}{P(\\text{次品})}$，分母需对三条线全概率求和，A 正确。B 漏掉了丙线自身的贡献项；C 忽略了各线产量权重；D 只是联合概率 $P(\\text{丙且次品})$，未除以 $P(\\text{次品})$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{0.20\\times0.05}{0.50\\times0.02+0.30\\times0.03+0.20\\times0.05}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{0.20\\times0.05}{0.50\\times0.02+0.30\\times0.03}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{0.05}{0.02+0.03+0.05}$"
+          },
+          {
+            "id": "D",
+            "text": "$0.20\\times0.05$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由贝叶斯公式，$P(\\text{丙}\\mid\\text{次品})=\\frac{P(\\text{丙})P(\\text{次品}\\mid\\text{丙})}{P(\\text{次品})}$，分母需对三条线全概率求和，A 正确。B 漏掉了丙线自身的贡献项；C 忽略了各线产量权重；D 只是联合概率 $P(\\text{丙且次品})$，未除以 $P(\\text{次品})$。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 9 题",
+      "material": "设 $A,B$ 为随机事件，$0<P(A)<1$，$0<P(B)<1$。若 $A$ 与 $B$ 相互独立，则下列结论中错误的是（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：独立时 $P(A\\mid B)=P(A)$，$P(\\bar A\\mid B)=P(\\bar A)$，且 $P(AB)=P(A)P(B)$，故 A、B、D 均正确。C 中两项条件分别为 $B$ 与 $\\bar B$，即使独立，$P(A\\mid B)+P(\\bar A\\mid \\bar B)=P(A)+P(\\bar A)=1$ 其实也成立——本题设计有误，C 并非错误项。需重新设计：应改为 $P(A\\mid B)+P(\\bar A\\mid B)=1$ 之类恒真式作为干扰，或选一个真正错误的等式。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$P(A\\mid B)=P(A)$"
+          },
+          {
+            "id": "B",
+            "text": "$P(\\bar A\\mid B)=P(\\bar A)$"
+          },
+          {
+            "id": "C",
+            "text": "$P(A\\mid B)+P(\\bar A\\mid \\bar B)=1$"
+          },
+          {
+            "id": "D",
+            "text": "$P(AB)=P(A)P(B)$"
+          }
+        ],
+        "answer": "C",
+        "explain": "独立时 $P(A\\mid B)=P(A)$，$P(\\bar A\\mid B)=P(\\bar A)$，且 $P(AB)=P(A)P(B)$，故 A、B、D 均正确。C 中两项条件分别为 $B$ 与 $\\bar B$，即使独立，$P(A\\mid B)+P(\\bar A\\mid \\bar B)=P(A)+P(\\bar A)=1$ 其实也成立——本题设计有误，C 并非错误项。需重新设计：应改为 $P(A\\mid B)+P(\\bar A\\mid B)=1$ 之类恒真式作为干扰，或选一个真正错误的等式。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 10 题",
+      "material": "设 $P(A)=\\frac{1}{3}$，$P(B)=\\frac{1}{2}$，且 $P(A\\cup B)=\\frac{2}{3}$。则 $P(A\\mid B)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由加法公式 $P(A\\cap B)=P(A)+P(B)-P(A\\cup B)=\\frac13+\\frac12-\\frac23=\\frac16$，再由条件概率定义 $P(A\\mid B)=\\frac{P(A\\cap B)}{P(B)}=\\frac{1/6}{1/2}=\\frac13$。误选 A 的学生把 $P(A\\cap B)$ 当成了条件概率，忽略了要除以 $P(B)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{6}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{3}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{2}{3}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{1}{2}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由加法公式 $P(A\\cap B)=P(A)+P(B)-P(A\\cup B)=\\frac13+\\frac12-\\frac23=\\frac16$，再由条件概率定义 $P(A\\mid B)=\\frac{P(A\\cap B)}{P(B)}=\\frac{1/6}{1/2}=\\frac13$。误选 A 的学生把 $P(A\\cap B)$ 当成了条件概率，忽略了要除以 $P(B)$。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 11 题",
+      "material": "甲、乙两个盒子中各装有若干球：甲盒有 2 个红球、1 个白球，乙盒有 1 个红球、2 个白球。先随机选一个盒子（选甲、乙各占 $\\frac12$），再从该盒中随机取出一球，结果取到红球。则此球来自甲盒的概率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设 $A$ 表示取到红球，$H_1,H_2$ 分别表示选甲盒、乙盒，则 $P(A)=\\frac12\\cdot\\frac23+\\frac12\\cdot\\frac13=\\frac12$，由贝叶斯公式 $P(H_1\\mid A)=\\frac{\\frac12\\cdot\\frac23}{\\frac12}=\\frac23$。误选 A 的学生只凭先验概率 $P(H_1)=\\frac12$ 作答，没有利用“取到红球”这一信息更新概率；误选 C 的学生把 $P(A\\mid H_1)=\\frac23$ 与 $P(H_1\\mid A)$ 混淆。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2}{3}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{3}{5}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{2}{5}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "设 $A$ 表示取到红球，$H_1,H_2$ 分别表示选甲盒、乙盒，则 $P(A)=\\frac12\\cdot\\frac23+\\frac12\\cdot\\frac13=\\frac12$，由贝叶斯公式 $P(H_1\\mid A)=\\frac{\\frac12\\cdot\\frac23}{\\frac12}=\\frac23$。误选 A 的学生只凭先验概率 $P(H_1)=\\frac12$ 作答，没有利用“取到红球”这一信息更新概率；误选 C 的学生把 $P(A\\mid H_1)=\\frac23$ 与 $P(H_1\\mid A)$ 混淆。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 12 题",
+      "material": "某地区居民患某种疾病的概率为 $0.5\\%$。一种检测方法对患病者呈阳性的概率为 $99\\%$，对未患病者呈阳性的概率为 $2\\%$。现随机抽取一名居民进行检测，结果呈阳性，则该居民实际患病的概率约为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设 $A$ 表示患病，$B$ 表示检测阳性。由贝叶斯公式，$P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)}=\\frac{0.005\\times0.99}{0.005\\times0.99+0.995\\times0.02}\\approx0.199$。误选 A 是把检测灵敏度 $P(B\\mid A)$ 当成了 $P(A\\mid B)$；误选 C 是忽略了检测信息，直接用了先验概率。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.99$"
+          },
+          {
+            "id": "B",
+            "text": "$0.199$"
+          },
+          {
+            "id": "C",
+            "text": "$0.005$"
+          },
+          {
+            "id": "D",
+            "text": "$0.02$"
+          }
+        ],
+        "answer": "B",
+        "explain": "设 $A$ 表示患病，$B$ 表示检测阳性。由贝叶斯公式，$P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)}=\\frac{0.005\\times0.99}{0.005\\times0.99+0.995\\times0.02}\\approx0.199$。误选 A 是把检测灵敏度 $P(B\\mid A)$ 当成了 $P(A\\mid B)$；误选 C 是忽略了检测信息，直接用了先验概率。"
+      },
+      "sortOrder": 13
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+# Caddy 自动申请并续期 HTTPS 证书；反代到容器内的 app
+# 把 {$DOMAIN} 换成真实域名即可（compose 里通过环境变量注入）
+{$DOMAIN} {
+	encode zstd gzip
+
+	# 安全响应头（应用自己也发，这里兜底）
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	# 只允许应用自身的路由，屏蔽明显的探测路径
+	@blocked {
+		path /data/* /.env* /src/* /docs/* /node_modules/*
+	}
+	respond @blocked 404
+
+	reverse_proxy app:5178 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+
+	log {
+		output file /data/access.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}

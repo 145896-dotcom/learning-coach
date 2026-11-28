@@ -1,0 +1,214 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('teacher','assistant','admin')),
+  display_name  TEXT NOT NULL,
+  course_code   TEXT,
+  active        INTEGER NOT NULL DEFAULT 1,
+  is_demo       INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS courses (
+  code        TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  status      TEXT NOT NULL CHECK (status IN ('live','pending_review')),
+  summary     TEXT NOT NULL DEFAULT '',
+  owner_role  TEXT NOT NULL DEFAULT '',
+  sort_order  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS pack_versions (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id        TEXT NOT NULL REFERENCES courses(code),
+  version_no       INTEGER NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('draft','published','paused','archived')),
+  label            TEXT NOT NULL,
+  rubric_json      TEXT NOT NULL DEFAULT '{}',
+  requires_signoff INTEGER NOT NULL DEFAULT 1,
+  signed_off_by    TEXT,
+  signed_off_at    TEXT,
+  created_by       TEXT NOT NULL DEFAULT 'seed',
+  created_at       TEXT NOT NULL,
+  published_at     TEXT,
+  published_by     TEXT,
+  note             TEXT NOT NULL DEFAULT '',
+  UNIQUE (course_id, version_no)
+);
+
+CREATE TABLE IF NOT EXISTS exercises (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  pack_version_id INTEGER NOT NULL REFERENCES pack_versions(id) ON DELETE CASCADE,
+  code            TEXT NOT NULL,
+  role            TEXT NOT NULL CHECK (role IN ('training','retest')),
+  kind            TEXT NOT NULL CHECK (kind IN ('english','program','choice','numeric','open')),
+  title           TEXT NOT NULL,
+  material        TEXT NOT NULL DEFAULT '',
+  question        TEXT NOT NULL,
+  requirement     TEXT NOT NULL DEFAULT '',
+  rubric_json     TEXT NOT NULL DEFAULT '{}',
+  hints_json      TEXT NOT NULL DEFAULT '{}',
+  insufficient_json TEXT NOT NULL DEFAULT '{}',
+  commentary      TEXT NOT NULL DEFAULT '',
+  checker_json    TEXT NOT NULL DEFAULT '{}',
+  pair_code       TEXT,
+  sort_order      INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (pack_version_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS participants (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id  TEXT NOT NULL REFERENCES courses(code),
+  anon_code  TEXT NOT NULL,
+  claim_code TEXT NOT NULL DEFAULT '',
+  group_code TEXT CHECK (group_code IN ('coach','commentary')),
+  stratum    TEXT NOT NULL DEFAULT '',
+  allocation TEXT NOT NULL DEFAULT 'unassigned' CHECK (allocation IN ('unassigned','assigned','withdrawn')),
+  pack_version_id INTEGER REFERENCES pack_versions(id),
+  is_demo    INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (course_id, anon_code)
+);
+
+CREATE TABLE IF NOT EXISTS pilot_sessions (
+  participant_id   INTEGER PRIMARY KEY REFERENCES participants(id) ON DELETE CASCADE,
+  training_exercise_id INTEGER REFERENCES exercises(id),
+  retest_exercise_id   INTEGER REFERENCES exercises(id),
+  training_end_at  TEXT,
+  retest_at        TEXT,
+  early_verified   INTEGER NOT NULL DEFAULT 0,
+  missing_reason   TEXT NOT NULL DEFAULT '',
+  note             TEXT NOT NULL DEFAULT '',
+  updated_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS learners (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  anon_code      TEXT NOT NULL UNIQUE,
+  participant_id INTEGER REFERENCES participants(id),
+  consent_share  INTEGER NOT NULL DEFAULT 0,
+  consent_model  INTEGER NOT NULL DEFAULT 0,
+  consent_at     TEXT,
+  is_demo        INTEGER NOT NULL DEFAULT 1,
+  created_at     TEXT NOT NULL,
+  last_seen_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS attempts (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id      INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  participant_id  INTEGER REFERENCES participants(id),
+  course_id       TEXT NOT NULL REFERENCES courses(code),
+  pack_version_id INTEGER NOT NULL REFERENCES pack_versions(id),
+  exercise_id     INTEGER NOT NULL REFERENCES exercises(id),
+  stage           TEXT NOT NULL CHECK (stage IN ('first','correction','retest_first','retest_repeat')),
+  body            TEXT NOT NULL,
+  explanation     TEXT NOT NULL DEFAULT '',
+  mode            TEXT NOT NULL DEFAULT 'rule' CHECK (mode IN ('rule','model')),
+  early           INTEGER NOT NULL DEFAULT 0,
+  client_nonce    TEXT,
+  created_at      TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_attempt_first
+  ON attempts (learner_id, exercise_id) WHERE stage = 'first';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_attempt_retest
+  ON attempts (learner_id, exercise_id) WHERE stage = 'retest_first';
+CREATE INDEX IF NOT EXISTS ix_attempt_learner ON attempts (learner_id, course_id);
+
+CREATE TABLE IF NOT EXISTS coach_turns (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  attempt_id INTEGER NOT NULL REFERENCES attempts(id) ON DELETE CASCADE,
+  turn_no    INTEGER NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('feedback','question','hint','summary')),
+  level      INTEGER,
+  content    TEXT NOT NULL,
+  source     TEXT NOT NULL DEFAULT 'rule' CHECK (source IN ('rule','model','fallback')),
+  meta_json  TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS favorites (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  course_id  TEXT NOT NULL REFERENCES courses(code),
+  text       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scores (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  attempt_id  INTEGER NOT NULL UNIQUE REFERENCES attempts(id) ON DELETE CASCADE,
+  blind_code  TEXT NOT NULL UNIQUE,
+  reviewer_id INTEGER REFERENCES users(id),
+  k           INTEGER CHECK (k IN (0,1)),
+  l           INTEGER CHECK (l IN (0,1)),
+  m           INTEGER CHECK (m IN (0,1)),
+  verdict     TEXT CHECK (verdict IN ('pass','fail','pending')),
+  evidence    TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'human' CHECK (source IN ('ai','mixed','rule','human','unavailable')),
+  model       TEXT,
+  ai_detail   TEXT NOT NULL DEFAULT '',
+  spot_check  INTEGER NOT NULL DEFAULT 0,
+  review_note TEXT NOT NULL DEFAULT '',
+  reviewed_at TEXT,
+  locked_at   TEXT,
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS samples (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id       TEXT NOT NULL REFERENCES courses(code),
+  code            TEXT NOT NULL,
+  expected_type   TEXT NOT NULL CHECK (expected_type IN ('correct','typical_error','insufficient')),
+  pack_version_id INTEGER REFERENCES pack_versions(id),
+  exercise_code   TEXT NOT NULL DEFAULT '',
+  material_ref    TEXT NOT NULL DEFAULT '',
+  sample_body     TEXT NOT NULL DEFAULT '',
+  expected_verdict TEXT,
+  actual_verdict  TEXT,
+  reviewer        TEXT NOT NULL DEFAULT '',
+  evidence        TEXT NOT NULL DEFAULT '',
+  result          TEXT NOT NULL DEFAULT '',
+  updated_at      TEXT,
+  UNIQUE (course_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS assignment_runs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id   TEXT NOT NULL REFERENCES courses(code),
+  seed        TEXT NOT NULL,
+  created_by  TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  locked      INTEGER NOT NULL DEFAULT 0,
+  locked_by   TEXT,
+  locked_at   TEXT,
+  result_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS audits (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  at         TEXT NOT NULL,
+  actor_kind TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  target     TEXT NOT NULL DEFAULT '',
+  detail_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS ix_audit_at ON audits (at DESC);

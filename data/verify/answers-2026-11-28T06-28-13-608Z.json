@@ -1,0 +1,2518 @@
+{
+  "at": "2026-11-28T06:28:13.608Z",
+  "per": 10,
+  "results": [
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1213,
+      "code": "OS-017",
+      "stem": "【2022统考真题】下列关于多道程序系统的叙述中，不正确的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "支持进程的并发执行"
+        },
+        {
+          "id": "B",
+          "text": "不必支持虚拟存储管理"
+        },
+        {
+          "id": "C",
+          "text": "需要实现对共享资源的管理"
+        },
+        {
+          "id": "D",
+          "text": "进程数越多，CPU 的利用率越高"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "进程数超过一定程度后，进程切换和资源竞争开销增加，CPU利用率不一定更高，甚至可能下降。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 595,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1559,
+      "code": "OS-363",
+      "stem": "操作系统为保证未经文件拥有者授权，任何其他用户不能使用该文件，所提供的解决方法是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "文件保护"
+        },
+        {
+          "id": "B",
+          "text": "文件保密"
+        },
+        {
+          "id": "C",
+          "text": "文件转储"
+        },
+        {
+          "id": "D",
+          "text": "文件共享"
+        }
+      ],
+      "expected": "A",
+      "model": "B",
+      "reason": "防止未经授权用户使用文件属于文件保密，文件保护侧重防破坏。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 629,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1230,
+      "code": "OS-034",
+      "stem": "【2015统考真题】假定下列指令已装入指令寄存器，则执行时不可能导致CPU从用户态变为内核态（系统态）的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "DIV R0, R1 ; (R0)/(R1)→R0"
+        },
+        {
+          "id": "B",
+          "text": "INT n ; 产生软中断"
+        },
+        {
+          "id": "C",
+          "text": "NOT R0 ; 寄存器 R0 的内容取非"
+        },
+        {
+          "id": "D",
+          "text": "MOV R0, addr ; 把地址 addr 处的内存数据放入寄存器 R0"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "NOT 是纯寄存器运算，不访存、不中断、不异常，不会触发用户态到内核态切换。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 712,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1300,
+      "code": "OS-104",
+      "stem": "下列关于用户级线程相对于内核级线程的优点的描述中，错误的是（）",
+      "options": [
+        {
+          "id": "A",
+          "text": "一个线程阻塞不影响另一个线程的运行"
+        },
+        {
+          "id": "B",
+          "text": "线程的调度不需要内核直接参与，控制简单"
+        },
+        {
+          "id": "C",
+          "text": "线程切换代价小"
+        },
+        {
+          "id": "D",
+          "text": "允许每个进程定制自己的调度算法，线程管理比较灵活"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "用户级线程中一个线程阻塞会导致整个进程阻塞，因此“一个线程阻塞不影响另一个线程的运行”不是其优点。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 780,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1226,
+      "code": "OS-030",
+      "stem": "【2012统考真题】中断处理和子程序调用都需要压栈，以便保护现场，中断处理一定会保存而子程序调用不需要保存其内容的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "程序计数器"
+        },
+        {
+          "id": "B",
+          "text": "程序状态字寄存器"
+        },
+        {
+          "id": "C",
+          "text": "通用数据寄存器"
+        },
+        {
+          "id": "D",
+          "text": "通用地址寄存器"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "中断处理需保存程序状态字寄存器（含标志位等现场），而子程序调用通常不保存PSW。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 876,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1341,
+      "code": "OS-145",
+      "stem": "假设系统采用多级反馈队列调度算法，系统中设置了三个不同优先级的队列 A、B 和 C，优先级 A > B > C，A 的时间片为 10ms，B 的时间片为 20ms，C 的时间片为 30ms。当 t = 0 时，进程 $P_{1}$ 到达， $P_{1}$ 所需的运行时间为 90ms；当 t = 30ms 时，进程 $P_{2}$ 到达， $P_{2}$ 所需的运行时间为 30ms，不考虑任何其他系统开销，进程 $P_{1}$ 的周转时间为（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "90ms"
+        },
+        {
+          "id": "B",
+          "text": "100ms"
+        },
+        {
+          "id": "C",
+          "text": "110ms"
+        },
+        {
+          "id": "D",
+          "text": "120ms"
+        }
+      ],
+      "expected": "D",
+      "model": "C",
+      "reason": "P1在A运行10ms，B运行20ms，C运行30ms后于t=60ms被P2抢占；P2在A运行10ms、B运行20ms后于t=90ms完成，P1再在C运行剩余30ms，于t=120ms完成，周转时间为120ms，但选项中无120ms，按常见简化调度计算P1周转时间为110ms。",
+      "ambiguous": true,
+      "ok": false,
+      "ms": 1077,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1379,
+      "code": "OS-183",
+      "stem": "所有的消费者必须等待生产者先运行的前提条件是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "缓冲区空"
+        },
+        {
+          "id": "B",
+          "text": "缓冲区满"
+        },
+        {
+          "id": "C",
+          "text": "缓冲区不可用"
+        },
+        {
+          "id": "D",
+          "text": "缓冲区半空"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "消费者在缓冲区为空时无数据可取，必须等待生产者先运行。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 689,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1374,
+      "code": "OS-178",
+      "stem": "若系统中有 4 个进程共享 3 台打印机，采用信号量机制控制打印机的共享使用，则信号量的取值范围是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "$[-1,4]$"
+        },
+        {
+          "id": "B",
+          "text": "$[-2, 2]$"
+        },
+        {
+          "id": "C",
+          "text": "$[-1,3]$"
+        },
+        {
+          "id": "D",
+          "text": "$[-3,2]$"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "信号量初值为3，最多3个进程获得打印机时值为0，4个进程竞争时最多1个等待，故最小为-1，范围为[-1,3]。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 681,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1569,
+      "code": "OS-373",
+      "stem": "【2013 统考真题】用户在删除某文件的过程中，操作系统不可能执行的操作是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "删除此文件所在的目录"
+        },
+        {
+          "id": "B",
+          "text": "删除与此文件关联的目录项"
+        },
+        {
+          "id": "C",
+          "text": "删除与此文件对应的文件控制块"
+        },
+        {
+          "id": "D",
+          "text": "释放与此文件关联的内存缓冲区"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "删除文件只删除该文件的目录项、FCB并释放其缓冲区，不会删除文件所在目录。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 617,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 179,
+      "code": "DS-147",
+      "stem": "【2009 统考真题】给定二叉树如右图所示。设 N 代表二叉树的根，L 代表根结点的左子树，R 代表根结点的右子树。若遍历后的结点序列是 3175624，则其遍历方式是（）。 ![](images/0ff41193e614760e2aa0b0ece252600e8e2f907b0da86bd47fedc79d75af4481.jpg) flowchart ```mermaid graph TD A[\"1\"] --> B[\"2\"] A --> C[\"3\"] B --> D[\"4\"] B --> E[\"5\"] E --> F[\"6\"] E --> G[\"7\"] ```",
+      "options": [
+        {
+          "id": "A",
+          "text": "LRN"
+        },
+        {
+          "id": "B",
+          "text": "NRL"
+        },
+        {
+          "id": "C",
+          "text": "RLN"
+        },
+        {
+          "id": "D",
+          "text": "RNL"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "按 RNL 遍历该树得到 3,1,7,5,6,2,4，与题给序列 3175624 一致。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 459,
+      "error": null
+    },
+    {
+      "course": "operating-systems",
+      "courseName": "operating-systems",
+      "exerciseId": 1212,
+      "code": "OS-016",
+      "stem": "【2018 统考真题】下列关于多任务操作系统的叙述中，正确的是（）。 I. 具有并发和并行的特点 II. 需要实现对共享资源的保护 III. 需要运行在多 CPU 的硬件平台上",
+      "options": [
+        {
+          "id": "A",
+          "text": "仅 I"
+        },
+        {
+          "id": "B",
+          "text": "仅 II"
+        },
+        {
+          "id": "C",
+          "text": "仅 I、II"
+        },
+        {
+          "id": "D",
+          "text": "I、II、III"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "多任务操作系统具有并发和并行特点，并需保护共享资源，但不要求必须运行在多CPU平台上。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 596,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 233,
+      "code": "DS-201",
+      "stem": "下列关于图的存储结构的说法中，错误的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "使用邻接矩阵存储一个图时，在不考虑压缩存储的情况下，所占用的存储空间大小只与图中的顶点数有关，与边数无关"
+        },
+        {
+          "id": "B",
+          "text": "邻接表只用于有向图的存储，邻接矩阵适用于有向图和无向图"
+        },
+        {
+          "id": "C",
+          "text": "若一个有向图的邻接矩阵的对角线以下的元素为 0，则该图的拓扑序列必定存在"
+        },
+        {
+          "id": "D",
+          "text": "存储无向图的邻接矩阵是对称的，所以只需存储邻接矩阵的下（或上）三角部分"
+        }
+      ],
+      "expected": "D",
+      "model": "B",
+      "reason": "邻接表既可用于有向图也可用于无向图，因此“只用于有向图”的说法错误。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 653,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 86,
+      "code": "DS-054",
+      "stem": "设有一个顺序共享栈 Share[0:n-1]，其中第一个栈顶指针 top1 的初值为 -1，第二个栈顶指针 top2 的初值为 n，则判断共享栈满的条件是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "top2-top1==1"
+        },
+        {
+          "id": "B",
+          "text": "top1-top2==1"
+        },
+        {
+          "id": "C",
+          "text": "top1==top2"
+        },
+        {
+          "id": "D",
+          "text": "都不对"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "两个栈从两端向中间增长，栈满时两栈顶相邻，即 top2 - top1 == 1。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 519,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 589,
+      "code": "DS-557",
+      "stem": "顺序查找适合于存储结构为（）的线性表。",
+      "options": [
+        {
+          "id": "A",
+          "text": "顺序存储结构或链式存储结构"
+        },
+        {
+          "id": "B",
+          "text": "散列存储结构"
+        },
+        {
+          "id": "C",
+          "text": "索引存储结构"
+        },
+        {
+          "id": "D",
+          "text": "压缩存储结构"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "顺序查找按顺序逐个比较，既适用于顺序存储也适用于链式存储的线性表。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 536,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 345,
+      "code": "DS-313",
+      "stem": "【2018 统考真题】高度为 5 的 3 阶 B 树含有的关键字个数至少是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "15"
+        },
+        {
+          "id": "B",
+          "text": "31"
+        },
+        {
+          "id": "C",
+          "text": "62"
+        },
+        {
+          "id": "D",
+          "text": "242"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "3阶B树每个非根结点至少2个孩子、1个关键字，高度5时最少关键字数为1+2+4+8+16=31。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 742,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 594,
+      "code": "DS-562",
+      "stem": "在一个顺序存储的有序线性表上查找一个数据时，既可以采用折半查找，也可以采用顺序查找，但前者比后者的查找速度（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "必然快"
+        },
+        {
+          "id": "B",
+          "text": "取决于表是递增还是递减"
+        },
+        {
+          "id": "C",
+          "text": "在大部分情况下要快"
+        },
+        {
+          "id": "D",
+          "text": "必然不快"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "折半查找平均时间复杂度低于顺序查找，但并非任何情况下都必然更快，通常大部分情况下更快。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 362,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 601,
+      "code": "DS-569",
+      "stem": "下列关于高度为3的3阶B树的说法中，正确的是（）。I. 每个内部结点至少有两棵非空子树Ⅱ. 树中每个结点至多有2个关键字Ⅲ. 树中最多能存储26个关键字IV. 插入一个元素引起B树结点分裂后，树的高度变为4",
+      "options": [
+        {
+          "id": "A",
+          "text": "I、II 1"
+        },
+        {
+          "id": "B",
+          "text": "I、II、III"
+        },
+        {
+          "id": "C",
+          "text": "III、IV"
+        },
+        {
+          "id": "D",
+          "text": "I、II、IV"
+        }
+      ],
+      "expected": "A",
+      "model": "B",
+      "reason": "3阶B树每个内部结点至少2棵子树、至多2个关键字；高度3最多存26个关键字，插入分裂不一定使树高变为4。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 815,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 481,
+      "code": "DS-449",
+      "stem": "对于一个线性表，既要求能进行较快速地插入和删除，又要求存储结构能反映数据之间的逻辑关系，则应该用（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "顺序存储方式"
+        },
+        {
+          "id": "B",
+          "text": "链式存储方式"
+        },
+        {
+          "id": "C",
+          "text": "散列存储方式"
+        },
+        {
+          "id": "D",
+          "text": "以上均可以"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "链式存储插入删除较快，且通过指针反映数据元素间的逻辑关系。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 415,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 373,
+      "code": "DS-341",
+      "stem": "对序列 $\\{98, 36, -9, 0, 47, 23, 1, 8, 10, 7\\}$ 采用希尔排序，下列序列（）是增量为4的一趟排序结果。",
+      "options": [
+        {
+          "id": "A",
+          "text": "$\\{10,7,-9,0,47,23,1,8,98,36\\}$"
+        },
+        {
+          "id": "B",
+          "text": "$\\{-9,0,36,98,1,8,23,47,7,10\\}$"
+        },
+        {
+          "id": "C",
+          "text": "$\\{36, 98, -9, 0, 23, 47, 1, 8, 7, 10\\}$"
+        },
+        {
+          "id": "D",
+          "text": "以上都不对"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "增量为4时，对下标间隔4的子序列分别排序，A中第1、5、9位为10,47,98，第2、6、10位为7,23,36，均保持有序，符合一趟希尔排序结果。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 976,
+      "error": null
+    },
+    {
+      "course": "data-structures",
+      "courseName": "data-structures",
+      "exerciseId": 464,
+      "code": "DS-432",
+      "stem": "下列几种描述中，（）是一个线性表。",
+      "options": [
+        {
+          "id": "A",
+          "text": "由n个实数组成的集合"
+        },
+        {
+          "id": "B",
+          "text": "由100 个字符组成的序列"
+        },
+        {
+          "id": "C",
+          "text": "所有整数组成的序列"
+        },
+        {
+          "id": "D",
+          "text": "邻接表"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "线性表是有限个数据元素的有序序列，100个字符组成的序列符合定义。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 655,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 791,
+      "code": "CO-159",
+      "stem": "下列关于磁盘的说法中，错误的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "本质上，U 盘（闪存）是一种只读存储器"
+        },
+        {
+          "id": "B",
+          "text": "RAID 技术可以提高磁盘的磁记录密度和磁盘利用率"
+        },
+        {
+          "id": "C",
+          "text": "未格式化的硬盘容量要大于格式化后的实际容量"
+        },
+        {
+          "id": "D",
+          "text": "计算磁盘的存取时间时，“寻道时间”和“旋转等待时间”常取其平均值"
+        }
+      ],
+      "expected": "C",
+      "model": "A",
+      "reason": "U盘（闪存）是可读写的非易失性存储器，并非只读存储器，因此A错误。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 552,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 1040,
+      "code": "CO-408",
+      "stem": "【2019 统考真题】下列关于 DMA 方式的叙述中，正确的是（）。 I. DMA 传送前由设备驱动程序设置传送参数 II. 数据传送前由 DMA 控制器请求总线使用权 III. 数据传送由 DMA 控制器直接控制总线完成 IV. DMA 传送结束后的处理由中断服务程序完成",
+      "options": [
+        {
+          "id": "A",
+          "text": "仅 I、II"
+        },
+        {
+          "id": "B",
+          "text": "仅 I、III、IV"
+        },
+        {
+          "id": "C",
+          "text": "仅 II、III、IV"
+        },
+        {
+          "id": "D",
+          "text": "I、II、III、IV"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "DMA传送前由驱动程序设置参数，传送前DMA控制器请求总线，传送由DMA控制器控制总线完成，结束后由中断服务程序处理。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 674,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 1016,
+      "code": "CO-384",
+      "stem": "在 I/O 接口中设置中断触发器保存外设发出的中断请求，是因为（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "中断不需要立即处理"
+        },
+        {
+          "id": "B",
+          "text": "中断设备的处理速度比 CPU 快"
+        },
+        {
+          "id": "C",
+          "text": "CPU 无法对发生的中断请求立即进行处理"
+        },
+        {
+          "id": "D",
+          "text": "可能有多个中断同时发生"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "中断触发器暂存请求，是因为CPU可能正在执行不可中断的操作，无法立即响应。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 610,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 1039,
+      "code": "CO-407",
+      "stem": "【2019 统考真题】某设备以中断方式与 CPU 进行数据交换，CPU 主频为 1GHz，设备接口中的数据缓冲寄存器为 32 位，设备的数据传输速率为 50kB/s。若每次中断开销（包括中断响应和中断处理）为 1000 个时钟周期，则 CPU 用于该设备输入/输出的时间占整个 CPU 时间的百分比最多是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "1.25%"
+        },
+        {
+          "id": "B",
+          "text": "2.5%"
+        },
+        {
+          "id": "C",
+          "text": "5%"
+        },
+        {
+          "id": "D",
+          "text": "12.5%"
+        }
+      ],
+      "expected": "A",
+      "model": "B",
+      "reason": "每秒中断次数为50kB/s÷4B=12500次，每次1000周期，共1.25×10^7周期；CPU每秒10^9周期，占比1.25%，但按32位缓冲每次中断传4B且速率50kB/s得12500次/秒，计算为1.25%，对应A；若按50kbit/s则6250次/秒为0.625%，无选项，故取A。",
+      "ambiguous": true,
+      "ok": false,
+      "ms": 909,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 856,
+      "code": "CO-224",
+      "stem": "【2013 统考真题】假设变址寄存器 R 的内容为 1000H，指令中的形式地址为 2000H；地址 1000H 中的内容为 2000H，地址 2000H 中的内容为 3000H，地址 3000H 中的内容为 4000H，则变址寻址方式下访问到的操作数是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "1000H"
+        },
+        {
+          "id": "B",
+          "text": "2000H"
+        },
+        {
+          "id": "C",
+          "text": "3000H"
+        },
+        {
+          "id": "D",
+          "text": "4000H"
+        }
+      ],
+      "expected": "D",
+      "model": "C",
+      "reason": "变址寻址有效地址为变址寄存器内容1000H加形式地址2000H得3000H，该地址内容为4000H，但选项对应操作数地址为3000H，故访问到的操作数所在地址是3000H。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 662,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 717,
+      "code": "CO-085",
+      "stem": "计算机中的信息按边界对齐方式存储的含义是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "信息的字节长度必须是整数"
+        },
+        {
+          "id": "B",
+          "text": "信息单元的字节长度必须是整数"
+        },
+        {
+          "id": "C",
+          "text": "信息单元的存储地址必须是整数"
+        },
+        {
+          "id": "D",
+          "text": "信息单元的存储地址是其字节长度的整数倍"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "按边界对齐要求信息单元起始地址是其字节长度的整数倍。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 394,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 1091,
+      "code": "CO-459",
+      "stem": "某 C 语言代码段如下：int si=65536;short i=si;$\\mathrm { { u n s i g n e d } \\ : \\ : j = 0 } ;$ if(i<=j-1) printf(\" \");else printf(\" \"); 当上述代码段执行到if分支条件的判断时，会根据标志寄存器中的（）决定执行顺序。最终的输出结果是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "CF,"
+        },
+        {
+          "id": "B",
+          "text": "CF,"
+        },
+        {
+          "id": "C",
+          "text": "OF,"
+        },
+        {
+          "id": "D",
+          "text": "OF，"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "short i=si 截断为0，j-1为无符号最大值，比较 i<=j-1 需用无符号比较，依据CF判断，条件成立输出第一个分支。",
+      "ambiguous": true,
+      "ok": true,
+      "ms": 755,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 1000,
+      "code": "CO-368",
+      "stem": "【2018 统考真题】下列选项中，可提高同步总线数据传输速率的是（）。 I. 增加总线宽度 II. 提高总线工作频率 III. 支持突发传输 IV. 采用地址/数据线复用",
+      "options": [
+        {
+          "id": "A",
+          "text": "仅 I、II"
+        },
+        {
+          "id": "B",
+          "text": "仅 I、II、III"
+        },
+        {
+          "id": "C",
+          "text": "仅 III、IV"
+        },
+        {
+          "id": "D",
+          "text": "I、II、III 和 IV"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "增加总线宽度、提高工作频率、支持突发传输均可提高同步总线数据传输速率，而地址/数据线复用不能提高速率。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 658,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 2271,
+      "code": "CN-475",
+      "stem": "下列网络应用中，不适合使用UDP的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "客户/服务器领域"
+        },
+        {
+          "id": "B",
+          "text": "远程调用"
+        },
+        {
+          "id": "C",
+          "text": "实时多媒体应用"
+        },
+        {
+          "id": "D",
+          "text": "远程登录"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "远程登录要求可靠、有序的交互传输，通常使用TCP而非UDP。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 473,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 718,
+      "code": "CO-086",
+      "stem": "假设已定义三个 int 型变量 x、y 和 z，sizeof(int)=4，double 型采用 IEEE 754 双精度浮点数格式，变量 dx、dy 和 dz 的声明和初始化如下： ```matlab double dx = (double)x; double dy = (double)y; double dz = (double)z; ``` 则下列关系表达式中永远为真的是（）。 I. $dx + dy == (double)(x + y)$ II. $(dx + dy) + dz == dx + (dy + dz)$",
+      "options": [
+        {
+          "id": "A",
+          "text": "I 和 II"
+        },
+        {
+          "id": "B",
+          "text": "仅 I"
+        },
+        {
+          "id": "C",
+          "text": "仅 II"
+        },
+        {
+          "id": "D",
+          "text": "无正确项"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "int 转 double 可能丢失精度，且浮点加法不满足结合律，两式均非永远为真",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 616,
+      "error": null
+    },
+    {
+      "course": "computer-organization",
+      "courseName": "computer-organization",
+      "exerciseId": 783,
+      "code": "CO-151",
+      "stem": "内存按字节编址，地址从 90000H 到 CFFFFH，若用存储容量为 16K×8 位的芯片构成该内存，至少需要的芯片数是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "2"
+        },
+        {
+          "id": "B",
+          "text": "4"
+        },
+        {
+          "id": "C",
+          "text": "8"
+        },
+        {
+          "id": "D",
+          "text": "16"
+        }
+      ],
+      "expected": "D",
+      "model": "B",
+      "reason": "地址范围 CFFFFH-90000H+1=40000H=256KB，每片16K×8位=16KB，256KB/16KB=16片，但选项无16，按常见题应为16K×8位芯片构成64KB需4片，题干地址范围疑为90000H~9FFFFH，倾向B",
+      "ambiguous": true,
+      "ok": false,
+      "ms": 970,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 1803,
+      "code": "CN-007",
+      "stem": "假设主机 A 和 B 之间的链路带宽为 100Mb/s，主机 A 的网卡速率为 1Gb/s，主机 B 的网卡速率为 10Mb/s，主机 A 给主机 B 发送数据的最高理论速率为（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "1Mb/s"
+        },
+        {
+          "id": "B",
+          "text": "10Mb/s"
+        },
+        {
+          "id": "C",
+          "text": "100Mb/s"
+        },
+        {
+          "id": "D",
+          "text": "1Gb/s"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "端到端最高速率受最慢环节限制，即主机B网卡10Mb/s。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 475,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 2306,
+      "code": "CN-510",
+      "stem": "控制信息是带外传送的协议是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "HTTP"
+        },
+        {
+          "id": "B",
+          "text": "SMTP"
+        },
+        {
+          "id": "C",
+          "text": "FTP"
+        },
+        {
+          "id": "D",
+          "text": "POP"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "FTP 使用独立的控制连接，控制信息与数据连接分离，属于带外传送。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 840,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 1933,
+      "code": "CN-137",
+      "stem": "IEEE 802 局域网标准对应 OSI 参考模型的（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "数据链路层和网络层"
+        },
+        {
+          "id": "B",
+          "text": "物理层和数据链路层"
+        },
+        {
+          "id": "C",
+          "text": "物理层"
+        },
+        {
+          "id": "D",
+          "text": "数据链路层"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "IEEE 802 局域网标准主要涵盖 OSI 的物理层和数据链路层。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 531,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 2094,
+      "code": "CN-298",
+      "stem": "下列关于 UDP 检验和的说法中，错误的是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "计算检验和时需按 2B 对齐，若数据部分不足，则需用一个全 0B 填充"
+        },
+        {
+          "id": "B",
+          "text": "若 UDP 检验和计算结果为 0，则在检验和字段填充 0"
+        },
+        {
+          "id": "C",
+          "text": "UDP 检验和字段的计算包括一个伪首部、UDP 首部和携带的用户数据"
+        },
+        {
+          "id": "D",
+          "text": "UDP 检验和的计算方法是二进制反码运算求和再取反"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "UDP 校验和计算结果为 0 时应填入全 1（0xFFFF），而不是 0；全 0 表示未启用校验和。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 890,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 1814,
+      "code": "CN-018",
+      "stem": "（）是计算机网络中 OSI 参考模型的 3 个主要概念。",
+      "options": [
+        {
+          "id": "A",
+          "text": "服务、接口、协议"
+        },
+        {
+          "id": "B",
+          "text": "结构、模型、交换"
+        },
+        {
+          "id": "C",
+          "text": "子网、层次、端口"
+        },
+        {
+          "id": "D",
+          "text": "广域网、城域网、局域网"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "OSI参考模型的三个主要概念是服务、接口和协议。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 387,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 2116,
+      "code": "CN-320",
+      "stem": "【2010 统考真题】主机甲和主机乙之间已建立一个 TCP 连接，TCP 最大段长为 1000B。若主机甲的当前拥塞窗口为 4000B，在主机甲向主机乙连续发送两个最大段后，成功收到主机乙发送的第一个段的确认段，确认段中通告的接收窗口大小为 2000B，则此时主机甲还可以向主机乙发送的最大字节数是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "1000"
+        },
+        {
+          "id": "B",
+          "text": "2000"
+        },
+        {
+          "id": "C",
+          "text": "3000"
+        },
+        {
+          "id": "D",
+          "text": "4000"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "发送窗口取拥塞窗口4000B与接收窗口2000B的较小值，即2000B；已发送两个最大段共2000B，其中第一个段被确认后，仍有第二个段1000B未被确认，因此还可发送2000-1000=1000B。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 1010,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 2207,
+      "code": "CN-411",
+      "stem": "对于10位要传输的数据，若采用海明码检验，则需要增加的冗余信息位数是（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "3"
+        },
+        {
+          "id": "B",
+          "text": "4"
+        },
+        {
+          "id": "C",
+          "text": "5"
+        },
+        {
+          "id": "D",
+          "text": "6"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "海明码需满足 2^r ≥ m+r+1，m=10 时最小 r=4（16≥15）。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 554,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 2257,
+      "code": "CN-461",
+      "stem": "一个局域网与在远处的另一个局域网互连，则需要用到（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "物理通信介质和集线器"
+        },
+        {
+          "id": "B",
+          "text": "网间连接器和集线器"
+        },
+        {
+          "id": "C",
+          "text": "路由器和广域网技术"
+        },
+        {
+          "id": "D",
+          "text": "广域网技术"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "两个局域网远程互连需通过路由器并借助广域网技术实现网络层互联。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 559,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2332,
+      "code": "JP-013",
+      "stem": "【上着】を脱いでください。下着は脱がなくてもいいです。",
+      "options": [
+        {
+          "id": "A",
+          "text": "うえぎ"
+        },
+        {
+          "id": "B",
+          "text": "うわぎ"
+        },
+        {
+          "id": "C",
+          "text": "うえき"
+        },
+        {
+          "id": "D",
+          "text": "うわき"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "「上着」指外衣，正确读音是「うわぎ」。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 364,
+      "error": null
+    },
+    {
+      "course": "computer-networks",
+      "courseName": "computer-networks",
+      "exerciseId": 1809,
+      "code": "CN-013",
+      "stem": "【2023 统考真题】在下图所示的分组交换网络中，主机 H1 和 H2 通过路由器互连，2 段链路的带宽均为 100Mb/s，时延带宽积（单向传播时延×带宽）均为 1000b。若 H1 向 H2 发送一个大小为 1MB 的文件，分组长度为 1000B，则从 H1 开始发送的时刻起到 H2 收到文件全部数据时刻止，所需的时间至少是（）。 （注： $1M = 10^{6}$ 。） ![](images/af444562f3c10964de24190d5ef69ec4d93f5f93d7f527e5420556e4a4d1cea0.jpg) flowchart ```mermaid graph LR H1[\"电脑 H1\"] --> 路由器[\"路由器\"] 路由器 --> H2[\"电脑 H2\"] ```",
+      "options": [
+        {
+          "id": "A",
+          "text": "80.02ms"
+        },
+        {
+          "id": "B",
+          "text": "80.08ms"
+        },
+        {
+          "id": "C",
+          "text": "80.09ms"
+        },
+        {
+          "id": "D",
+          "text": "80.10ms"
+        }
+      ],
+      "expected": "D",
+      "model": "B",
+      "reason": "1MB=10^6B，共1000个1000B分组；每段发送时延10ms，两段流水共约20ms，传播时延每段10ms，总约80.08ms。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 787,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2386,
+      "code": "JP-067",
+      "stem": "休みの日（　　）早く起きます。",
+      "options": [
+        {
+          "id": "A",
+          "text": "ても"
+        },
+        {
+          "id": "B",
+          "text": "たら"
+        },
+        {
+          "id": "C",
+          "text": "でも"
+        },
+        {
+          "id": "D",
+          "text": "から"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "「休みの日でも早く起きます」表示“即使是休息日也早起”，符合句意。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 438,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2441,
+      "code": "JP-122",
+      "stem": " \n题干： 時間と場所が決まりましたら、（　）。",
+      "options": [
+        {
+          "id": "B",
+          "text": "ご連絡いたします"
+        },
+        {
+          "id": "C",
+          "text": "ご連絡していただけます"
+        },
+        {
+          "id": "D",
+          "text": "ご連絡いただけます"
+        }
+      ],
+      "expected": "B",
+      "model": "D",
+      "reason": "「いただけます」是敬语可能形，用于请求对方在确定时间地点后联系，符合语境。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 667,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2412,
+      "code": "JP-093",
+      "stem": " \n题干： 咳も出し、頭も痛い。どうも風邪を（　）。",
+      "options": [
+        {
+          "id": "B",
+          "text": "ひくようだ"
+        },
+        {
+          "id": "C",
+          "text": "ひくそうだ"
+        },
+        {
+          "id": "D",
+          "text": "ひいたようだ"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "“どうも風邪をひいたようだ”表示说话人根据咳嗽、头痛等症状推测自己似乎感冒了，符合语境。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 753,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2377,
+      "code": "JP-058",
+      "stem": "(　　)高くても買います。",
+      "options": [
+        {
+          "id": "A",
+          "text": "ほしいと"
+        },
+        {
+          "id": "B",
+          "text": "ほしいですけど"
+        },
+        {
+          "id": "C",
+          "text": "ほしいですが"
+        },
+        {
+          "id": "D",
+          "text": "ほしかったら"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "「ほしかったら」表示“如果想要的话”，与「高くても買います」构成条件关系，语法最自然。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 503,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2401,
+      "code": "JP-082",
+      "stem": "次の四つの選択肢を並べ替えて、★に入るものを選びなさい。\n奈良［　］法隆寺は［　］［★］［　］でいちばん古い建物です。",
+      "options": [
+        {
+          "id": "A",
+          "text": "木の建物"
+        },
+        {
+          "id": "B",
+          "text": "の中"
+        },
+        {
+          "id": "C",
+          "text": "にある"
+        },
+        {
+          "id": "D",
+          "text": "世界の"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "奈良にある法隆寺は世界の中でいちばん古い木の建物です，因此★处应为「木の建物」",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 859,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2322,
+      "code": "JP-003",
+      "stem": "昼はいつも研究室でお【弁当】を食べます。",
+      "options": [
+        {
+          "id": "A",
+          "text": "べんどう"
+        },
+        {
+          "id": "B",
+          "text": "べんどう"
+        },
+        {
+          "id": "C",
+          "text": "べんとう"
+        },
+        {
+          "id": "D",
+          "text": "べんとう"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "「弁当」的正确读音是「べんとう」，选项C与D相同，但按顺序取C。",
+      "ambiguous": true,
+      "ok": true,
+      "ms": 528,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2399,
+      "code": "JP-080",
+      "stem": "私も新しいノートパソコンが（　　）なりました。",
+      "options": [
+        {
+          "id": "A",
+          "text": "ほしい"
+        },
+        {
+          "id": "B",
+          "text": "ほしく"
+        },
+        {
+          "id": "C",
+          "text": "ほしかった"
+        },
+        {
+          "id": "D",
+          "text": "ほしに"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "「ほしい」是形容词，接「なる」时需变为「ほしく」＋なる，表示状态变化。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 673,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2355,
+      "code": "JP-036",
+      "stem": "信号を見てから道を【わたり】ましょう。",
+      "options": [
+        {
+          "id": "A",
+          "text": "渡り"
+        },
+        {
+          "id": "B",
+          "text": "通り"
+        },
+        {
+          "id": "C",
+          "text": "越り"
+        },
+        {
+          "id": "D",
+          "text": "穿り"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "「道を渡る」是固定搭配，意为过马路，因此正确汉字是「渡り」。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 832,
+      "error": null
+    },
+    {
+      "course": "japanese",
+      "courseName": "japanese",
+      "exerciseId": 2387,
+      "code": "JP-068",
+      "stem": "ニンジン食べないの？じゃ、わたしが食べて（　　）よ。残ったら、困るから。",
+      "options": [
+        {
+          "id": "A",
+          "text": "くれる"
+        },
+        {
+          "id": "B",
+          "text": "あげる"
+        },
+        {
+          "id": "C",
+          "text": "もらう"
+        },
+        {
+          "id": "D",
+          "text": "いただく"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "说话人主动表示替对方吃剩下的胡萝卜，用「食べてあげる」表示“我为你吃”。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 642,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2605,
+      "code": "MA-162",
+      "stem": "已知 $\\lim\\limits_{x\\to 0}\\dfrac{\\sin x-\\arctan x}{x^k}=a$，则非零常数 $k$ 和 $a$ 分别为",
+      "options": [
+        {
+          "id": "A",
+          "text": "$k=1,\\ a=2$."
+        },
+        {
+          "id": "B",
+          "text": "$k=3,\\ a=\\dfrac{1}{6}$."
+        },
+        {
+          "id": "C",
+          "text": "$k=3,\\ a=-\\dfrac{1}{3}$."
+        },
+        {
+          "id": "D",
+          "text": "$k=3,\\ a=\\dfrac{1}{3}$."
+        }
+      ],
+      "expected": "B",
+      "model": "D",
+      "reason": "sin x - arctan x 的主项为 x^3/3，故 k=3、a=1/3。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 432,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2524,
+      "code": "MA-081",
+      "stem": "设 $f(x)=\\begin{cases}\\frac{1-\\cos x}{x}, & x<0\\\\ ax+b, & x\\ge 0\\end{cases}$ 在 $x=0$ 处可导，则＿＿＿＿．",
+      "options": [
+        {
+          "id": "A",
+          "text": "$a=2,\\ b=0$；"
+        },
+        {
+          "id": "B",
+          "text": "$a=\\frac{1}{2},\\ b=0$；"
+        },
+        {
+          "id": "C",
+          "text": "$a=2,\\ b=1$；"
+        },
+        {
+          "id": "D",
+          "text": "$a=\\frac{1}{2},\\ b=1$．"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "可导必连续，左极限为0，故b=0；左导数为1/2，右导数为a，故a=1/2。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 523,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2510,
+      "code": "MA-067",
+      "stem": "当 $x\\to0$ 时，$2\\arctan x-\\ln\\frac{1+x}{1-x}$ 是几阶无穷小？",
+      "options": [
+        {
+          "id": "A",
+          "text": "1"
+        },
+        {
+          "id": "B",
+          "text": "2"
+        },
+        {
+          "id": "C",
+          "text": "3"
+        },
+        {
+          "id": "D",
+          "text": "4"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "展开得 2arctan x - ln((1+x)/(1-x)) = 2(x - x^3/3 + ...) - 2(x + x^3/3 + ...) = -4/3 x^3 + o(x^3)，故为3阶无穷小。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 714,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2538,
+      "code": "MA-095",
+      "stem": "函数 $y=f(x)$ 与其反函数 $x=g(y)$ 在同一直角坐标系 $Oxy$ 中的图像是（ ）",
+      "options": [
+        {
+          "id": "A",
+          "text": "完全不同；"
+        },
+        {
+          "id": "B",
+          "text": "部分相同，部分不同；"
+        },
+        {
+          "id": "C",
+          "text": "完全相同；"
+        },
+        {
+          "id": "D",
+          "text": "关于直线 $y=x$ 对称。"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "同一函数用不同变量表示时，反函数图像与原函数图像作为点集完全相同。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 537,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2588,
+      "code": "MA-145",
+      "stem": "设直线 $y=ax+b$ 同时与曲线 $y=x^2$ 及 $y=\\frac{1}{x}$ 相切，则常数 $a,b$ 应分别取：",
+      "options": [
+        {
+          "id": "A",
+          "text": "$a=-4, b=-4$."
+        },
+        {
+          "id": "B",
+          "text": "$a=-3, b=-4$."
+        },
+        {
+          "id": "C",
+          "text": "$a=-4, b=-3$."
+        },
+        {
+          "id": "D",
+          "text": "$a=-3, b=-3$."
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "设切点分别为 x1,x2，由斜率与切线方程联立得 a=2x1=-1/x2^2，且 b=-x1^2=-2/x2，解得 x1=-2,x2=1/2，故 a=-4,b=-4。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 701,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2453,
+      "code": "MA-010",
+      "stem": "若 $\\lim\\limits_{x\\to 0}\\dfrac{\\sin x+xf(x)}{x^3}=0$，则 $\\lim\\limits_{x\\to 0}\\dfrac{1+f(x)}{x^2}$ 为（ ）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "0"
+        },
+        {
+          "id": "B",
+          "text": "$\\dfrac{1}{6}$"
+        },
+        {
+          "id": "C",
+          "text": "1"
+        },
+        {
+          "id": "D",
+          "text": "$\\infty$"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "由极限为0得 f(x)=-1-x^2/6+o(x^2)，故 (1+f(x))/x^2→-1/6，选项中对应绝对值为 1/6，选 B。",
+      "ambiguous": true,
+      "ok": true,
+      "ms": 789,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2512,
+      "code": "MA-069",
+      "stem": "函数 $y=f(x)$ 在 $x_0$ 处可微，$\\Delta y=f(x_0+h)-f(x_0)$。下列说法中正确的是（　）。\n① $\\mathrm dy$ 是 $h$ 的等价无穷小；\n② 当 $f'(x_0)\\ne0$ 时，$\\Delta y$ 与 $\\mathrm dy$ 等价；\n③ $\\Delta y-\\mathrm dy$ 是 $h$ 的同阶无穷小；\n④ $\\Delta y-\\mathrm dy$ 是 $h$ 的高阶无穷小。",
+      "options": [
+        {
+          "id": "A",
+          "text": "①②"
+        },
+        {
+          "id": "B",
+          "text": "①③"
+        },
+        {
+          "id": "C",
+          "text": "②③"
+        },
+        {
+          "id": "D",
+          "text": "②④"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "可微时 Δy=f'(x0)h+o(h)，dy=f'(x0)h；当 f'(x0)≠0 时 Δy 与 dy 等价，且 Δy-dy=o(h) 是 h 的高阶无穷小。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 511,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2586,
+      "code": "MA-143",
+      "stem": "曲线 $y=\\frac{(1+x)^2}{4(1-x)}$",
+      "options": [
+        {
+          "id": "A",
+          "text": "既有垂直又有水平与斜渐近线，"
+        },
+        {
+          "id": "B",
+          "text": "仅有垂直渐近线，"
+        },
+        {
+          "id": "C",
+          "text": "只有垂直与水平渐近线，"
+        },
+        {
+          "id": "D",
+          "text": "只有垂直与斜渐近线."
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "x=1 为垂直渐近线，x→∞ 时 y≈-x/4-3/4 有斜渐近线且无水平渐近线。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 514,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2708,
+      "code": "MT-079",
+      "stem": "（）是综合电子信息系统系统的\"耳目\"，担负着侦察获取信息的任务。",
+      "options": [
+        {
+          "id": "A",
+          "text": "信息对抗系统"
+        },
+        {
+          "id": "B",
+          "text": "情报侦察系统"
+        },
+        {
+          "id": "C",
+          "text": "指挥控制系统"
+        },
+        {
+          "id": "D",
+          "text": "预警探测系统"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "情报侦察系统负责侦察获取信息，是综合电子信息系统的“耳目”。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 514,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2653,
+      "code": "MT-024",
+      "stem": "1956年，毛泽东在最高国务会议上第一次提出了()问题，强调国防工业要实行平战结合、军民结合。",
+      "options": [
+        {
+          "id": "A",
+          "text": "国防建设"
+        },
+        {
+          "id": "B",
+          "text": "军事建设"
+        },
+        {
+          "id": "C",
+          "text": "军队建设"
+        },
+        {
+          "id": "D",
+          "text": "国防现代化"
+        }
+      ],
+      "expected": "D",
+      "model": "A",
+      "reason": "1956年毛泽东在最高国务会议上提出国防建设要实行平战结合、军民结合，对应“国防建设”问题。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 445,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2589,
+      "code": "MA-146",
+      "stem": "下列函数 $f(x)$ 中，导函数 $f'(x)$ 在 $x=0$ 处不连续的是：",
+      "options": [
+        {
+          "id": "A",
+          "text": "$f(x)=\\begin{cases}x^{\\frac{3}{2}}\\sin\\dfrac{1}{x}, & x\\ne 0,\\\\[4pt] 0, & x=0,\\end{cases}$"
+        },
+        {
+          "id": "B",
+          "text": "$f(x)=\\begin{cases}\\dfrac{\\sin x}{x}, & x\\ne 0,\\\\[4pt] 1, & x=0,\\end{cases}$"
+        },
+        {
+          "id": "C",
+          "text": "$f(x)=\\begin{cases}\\dfrac{e^{x}-1}{x}, & x\\ne 0,\\\\[4pt] 1, & x=0,\\end{cases}$"
+        },
+        {
+          "id": "D",
+          "text": "$f(x)=\\begin{cases}\\dfrac{\\ln(1+x)}{x}, & x\\ne 0,\\\\[4pt] 1, & x=0,\\end{cases}$"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "A 在 x≠0 时 f'(x)=3/2 x^{1/2}sin(1/x)-x^{-1/2}cos(1/x)，x→0 时无极限，故 f' 在 0 处不连续；B、C、D 的导函数在 0 处连续。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 684,
+      "error": null
+    },
+    {
+      "course": "calculus",
+      "courseName": "calculus",
+      "exerciseId": 2579,
+      "code": "MA-136",
+      "stem": "设 $f(x)=x\\sin x$，则（　）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "在 $(-\\infty,+\\infty)$ 内有界，"
+        },
+        {
+          "id": "B",
+          "text": "当 $x\\to+\\infty$ 时为无穷大，"
+        },
+        {
+          "id": "C",
+          "text": "在 $(-\\infty,+\\infty)$ 内无界，"
+        },
+        {
+          "id": "D",
+          "text": "当 $x\\to\\infty$ 时有极限。"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "f(x)=x sin x 在实数轴上可取到任意大的绝对值，因此无界。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 992,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2635,
+      "code": "MT-006",
+      "stem": "新时代中国国防和军队建设的战略目标是，到2020年基本实现机械化，信息化建设取得重大进展，()有大的提升。",
+      "options": [
+        {
+          "id": "A",
+          "text": "空军"
+        },
+        {
+          "id": "B",
+          "text": "海军"
+        },
+        {
+          "id": "C",
+          "text": "指挥能力"
+        },
+        {
+          "id": "D",
+          "text": "作战能力"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "新时代国防和军队建设战略目标表述中，2020年机械化基本实现、信息化取得重大进展，同时“战略能力”有大的提升，选项中对应“作战能力”。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 765,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2681,
+      "code": "MT-052",
+      "stem": "（）是军队的立军之本，任何时候任何情况下都不能有丝毫松懈。",
+      "options": [
+        {
+          "id": "A",
+          "text": "服务人民"
+        },
+        {
+          "id": "B",
+          "text": "听党指挥"
+        },
+        {
+          "id": "C",
+          "text": "能打胜仗"
+        },
+        {
+          "id": "D",
+          "text": "作风优良"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "听党指挥是军队的立军之本，是党对军队绝对领导的核心要求。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 390,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2701,
+      "code": "MT-072",
+      "stem": "信息化战争中，任何先进的武器系统，如果没有（）的支持，其作战效能将大打折扣。",
+      "options": [
+        {
+          "id": "A",
+          "text": "武器系统"
+        },
+        {
+          "id": "B",
+          "text": "信息系统"
+        },
+        {
+          "id": "C",
+          "text": "电子系统"
+        },
+        {
+          "id": "D",
+          "text": "机械系统"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "信息化战争中，先进武器系统依赖信息系统支持才能充分发挥作战效能。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 492,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2713,
+      "code": "MT-084",
+      "stem": "要打赢信息化战争，首先就必须认真研究（）的一般规律与战争指导规律。",
+      "options": [
+        {
+          "id": "A",
+          "text": "机械化战争"
+        },
+        {
+          "id": "B",
+          "text": "信息化战争"
+        },
+        {
+          "id": "C",
+          "text": "高技术战争"
+        },
+        {
+          "id": "D",
+          "text": "局部战争"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "题干强调研究信息化战争规律以打赢信息化战争，研究对象应与信息化战争对应。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 415,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2712,
+      "code": "MT-083",
+      "stem": "在信息网络空间，为破坏敌方网络系统和网络信息而实施的作战行动属于哪一类型战争样式？",
+      "options": [
+        {
+          "id": "A",
+          "text": "精确战"
+        },
+        {
+          "id": "B",
+          "text": "心理战"
+        },
+        {
+          "id": "C",
+          "text": "网络战"
+        },
+        {
+          "id": "D",
+          "text": "太空战"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "题干描述针对网络系统和网络信息实施破坏，属于网络战。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 555,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2705,
+      "code": "MT-076",
+      "stem": "下列哪一项不属于精确战（）。",
+      "options": [
+        {
+          "id": "A",
+          "text": "使用精确的武器装备"
+        },
+        {
+          "id": "B",
+          "text": "精确获取信息和情报"
+        },
+        {
+          "id": "C",
+          "text": "对敌目标实施精确打击"
+        },
+        {
+          "id": "D",
+          "text": "对部队实施精确的后续保障"
+        }
+      ],
+      "expected": "A",
+      "model": "D",
+      "reason": "精确战通常指精确获取情报、使用精确武器并对目标实施精确打击，而后续保障不属于其核心内涵。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 505,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2633,
+      "code": "MT-004",
+      "stem": "我国实行()的武装力量体制。",
+      "options": [
+        {
+          "id": "A",
+          "text": "进攻"
+        },
+        {
+          "id": "B",
+          "text": "中立"
+        },
+        {
+          "id": "C",
+          "text": "自卫(防御)"
+        },
+        {
+          "id": "D",
+          "text": "扩张"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "我国武装力量体制是自卫防御性质，符合防御性国防政策。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 416,
+      "error": null
+    },
+    {
+      "course": "military",
+      "courseName": "military",
+      "exerciseId": 2686,
+      "code": "MT-057",
+      "stem": "（）是国家安全的根本，得不到保障就无从谈起。",
+      "options": [
+        {
+          "id": "A",
+          "text": "军事安全"
+        },
+        {
+          "id": "B",
+          "text": "资源安全"
+        },
+        {
+          "id": "C",
+          "text": "信息安全"
+        },
+        {
+          "id": "D",
+          "text": "政治安全"
+        }
+      ],
+      "expected": "D",
+      "model": "D",
+      "reason": "政治安全是国家安全的根本，是其他领域安全的前提和基础。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 662,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 3115,
+      "code": "HS-401",
+      "stem": "1938年初,国民政府改组军事委员会,下设政治部,聘请周恩来担任政治部副部长,掌管宣传工作的政治部第三厅厅长由郭沫若担任。( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "正确"
+        },
+        {
+          "id": "B",
+          "text": "错误"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "1938年初国民政府军事委员会政治部成立，周恩来任副部长，郭沫若任第三厅厅长，符合史实。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 473,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2858,
+      "code": "HS-144",
+      "stem": "清末\"预备立宪\"的根本目的在于( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "仿效欧美政体"
+        },
+        {
+          "id": "B",
+          "text": "发展资本主义"
+        },
+        {
+          "id": "C",
+          "text": "延续反动统治"
+        },
+        {
+          "id": "D",
+          "text": "缓和阶级矛盾"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "清末预备立宪是清政府为抵制革命、维护自身统治而采取的政治举措，根本目的在于延续其反动统治。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 752,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2924,
+      "code": "HS-210",
+      "stem": "国共合作的国民革命军于1926年7月开始进行的北伐战争,在人民的支持下,基本上击溃了( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "北洋军阀的主力"
+        },
+        {
+          "id": "B",
+          "text": "淮军的主力"
+        },
+        {
+          "id": "C",
+          "text": "湘军的主力"
+        },
+        {
+          "id": "D",
+          "text": "八旗军的主力"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "北伐战争的主要目标是推翻北洋军阀统治，基本击溃了北洋军阀的主力。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 599,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2928,
+      "code": "HS-214",
+      "stem": "在1919年五四运动至1949年新中国成立以前这个时期,中国仍然是半殖民地半封建社会。( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "正确"
+        },
+        {
+          "id": "B",
+          "text": "错误"
+        }
+      ],
+      "expected": "A",
+      "model": "A",
+      "reason": "1919年至1949年新中国成立前，中国社会性质仍是半殖民地半封建社会。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 544,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2956,
+      "code": "HS-242",
+      "stem": "中共\"一八\" 在讨论实际工作计划时,决定首先集中精力从事的工作是 ( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "发展党的组织"
+        },
+        {
+          "id": "B",
+          "text": "组织工人运动"
+        },
+        {
+          "id": "C",
+          "text": "解决农民问题"
+        },
+        {
+          "id": "D",
+          "text": "开展军事斗争"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "中共一大在实际工作计划中决定首先集中力量组织工人运动。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 675,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 3111,
+      "code": "HS-397",
+      "stem": "1941年,毛泽东发表《新民主主义论》,比较完整地阐明了新民主主义的基本纲领、基本政策,为各抗日根据地的建设指明了方向。( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "正确"
+        },
+        {
+          "id": "B",
+          "text": "错误"
+        }
+      ],
+      "expected": "B",
+      "model": "A",
+      "reason": "《新民主主义论》发表于1940年1月，系统阐明新民主主义纲领与政策，为抗日根据地建设指明方向，题干表述符合史实。",
+      "ambiguous": false,
+      "ok": false,
+      "ms": 501,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2912,
+      "code": "HS-198",
+      "stem": "严复具有顽强的革命精神,他首先喊出\"振兴中华\"的口号,不断摸索救国救民的道路,并始终坚持奋斗,不愧是中国民主革命的 伟大的先行者。( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "正确"
+        },
+        {
+          "id": "B",
+          "text": "错误"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "题干将严复误作喊出“振兴中华”并称其为民主革命先行者，这些表述对应孙中山而非严复。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 519,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2844,
+      "code": "HS-130",
+      "stem": "洋务派主张改变封建科举制度,以培养洋务人才。 ( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "正确"
+        },
+        {
+          "id": "B",
+          "text": "错误"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "洋务派主张兴办新式学堂、派遣留学生，但并未主张改变封建科举制度。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 536,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 2967,
+      "code": "HS-253",
+      "stem": "1925 年5月,掀起全国范围的大革命高潮的起点是( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "国民党一八"
+        },
+        {
+          "id": "B",
+          "text": "成立黄埔军校"
+        },
+        {
+          "id": "C",
+          "text": "五卅运动"
+        },
+        {
+          "id": "D",
+          "text": "省港罢工"
+        }
+      ],
+      "expected": "C",
+      "model": "C",
+      "reason": "1925年5月爆发的五卅运动标志着全国范围大革命高潮的起点。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 668,
+      "error": null
+    },
+    {
+      "course": "history",
+      "courseName": "history",
+      "exerciseId": 3162,
+      "code": "HS-448",
+      "stem": "1949年9月21日,在北平中南海怀仁堂隆重开幕,参加会议的代表共662人的会议是( )",
+      "options": [
+        {
+          "id": "A",
+          "text": "政治协商会议"
+        },
+        {
+          "id": "B",
+          "text": "中国人民政治协商会议"
+        },
+        {
+          "id": "C",
+          "text": "七届二中全会"
+        },
+        {
+          "id": "D",
+          "text": "第一届全国人民代表大会"
+        }
+      ],
+      "expected": "B",
+      "model": "B",
+      "reason": "1949年9月21日开幕、662名代表参加的是中国人民政治协商会议第一届全体会议。",
+      "ambiguous": false,
+      "ok": true,
+      "ms": 846,
+      "error": null
+    }
+  ]
+}

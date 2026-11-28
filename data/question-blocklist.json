@@ -1,0 +1,18 @@
+[
+  { "course": "military", "code": "MT-005", "reason": "答案与解析自相矛盾：答案选 C（仅中国人民解放军），解析写的是解放军+武警+民兵，且四个选项都没有完整表述。已下线，待补题。" },
+
+  { "course": "data-structures", "code": "DS-148", "reason": "选项原本是图片，抓取后变成空字符串，无法作答。" },
+  { "course": "data-structures", "code": "DS-269", "reason": "选项原本是图片，抓取后变成空字符串，无法作答。" },
+  { "course": "data-structures", "code": "DS-286", "reason": "选项原本是图片，抓取后变成空字符串，无法作答。" },
+  { "course": "data-structures", "code": "DS-288", "reason": "选项原本是图片，抓取后变成空字符串，无法作答。" },
+  { "course": "data-structures", "code": "DS-290", "reason": "选项原本是图片，抓取后变成空字符串，无法作答。" },
+  { "course": "data-structures", "code": "DS-073", "reason": "A、B 两项文字完全相同（均为「队空: end1==end2;」），选 B 会被判错，题目不成立。" },
+
+  { "course": "japanese", "code": "JP-003", "reason": "A、B 两项假名完全相同，C、D 两项也相同，无法区分。" },
+  { "course": "japanese", "code": "JP-004", "reason": "A、B 两项假名完全相同，无法区分。" },
+
+  { "course": "computer-organization", "code": "CO-459", "reason": "A、B 两项文字完全相同（均为「CF,」），无法区分。" },
+
+  { "course": "computer-networks", "code": "CN-237", "reason": "四个选项都只剩「192.168.2.0」，原题的后半段（下一跳/掩码）在抓取时丢失。" },
+  { "course": "computer-networks", "code": "CN-515", "reason": "C、D 两项完全相同，D 项原文应为「UDP, TCP」，抓取时丢失。" }
+]

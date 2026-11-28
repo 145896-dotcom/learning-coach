@@ -1,0 +1,26 @@
+{
+  "name": "learning-coach",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "新生多学科学习陪练 - 首版可运行原型",
+  "engines": { "node": ">=22.5.0" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs",
+    "seed": "node src/scripts/seed.mjs",
+    "passwd": "node src/scripts/passwd.mjs",
+    "import": "node src/scripts/import.mjs",
+    "scrape": "node src/scripts/scrape.mjs",
+    "verify-answers": "node src/scripts/verify-answers.mjs",
+    "audit-quality": "node src/scripts/audit-quality.mjs",
+    "backfill-explain": "node src/scripts/backfill-explanations.mjs",
+    "generate": "node src/scripts/generate.mjs",
+    "rotate-secrets": "node src/scripts/rotate-secrets.mjs",
+    "serve:public": "node src/server.mjs",
+    "reset": "node src/scripts/reset.mjs",
+    "backup": "node src/scripts/backup.mjs",
+    "restore": "node src/scripts/restore.mjs",
+    "test": "node --test"
+  }
+}

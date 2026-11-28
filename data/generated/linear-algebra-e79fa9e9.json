@@ -1,0 +1,722 @@
+{
+  "course": "linear-algebra",
+  "label": "AI 生成 + 原题 · 矩阵运算、秩与向量组的线性相关性",
+  "note": "按「矩阵运算、秩与向量组的线性相关性」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "LA-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "这个矩阵的秩是几",
+      "material": "设 A = [[1, 2], [2, 4]]。",
+      "question": "A 的秩是多少？",
+      "requirement": "只写一个整数；把行化简的步骤写在下面的解释里。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "化简过程正确"
+          },
+          {
+            "key": "l",
+            "label": "秩的判断正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把两行并排看：第二行能不能由第一行乘一个数得到？",
+          "question": "第二行减去第一行的 2 倍，会剩下什么？"
+        },
+        "level2": {
+          "text": "第二行减去第一行的 2 倍后整行为 0，所以只有一行是独立的。"
+        }
+      },
+      "insufficient": {
+        "ask": "先写出你做完行变换后的那个矩阵。",
+        "summary": "尚未给出化简结果。"
+      },
+      "commentary": "讲评：第二行是第一行的 2 倍，行变换后出现全零行，所以秩为 1。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 1,
+        "tolerance": 0.01,
+        "unit": ""
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 1 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$AB$ 为 $3\\times 3$，$BA$ 为 $4\\times 4$，且秩不超过各自的行数与列数，故 $r(AB)\\le 3$，$r(BA)\\le 3$。A 项误认为两者同阶且秩相等；B 项错误地断言 $r(AB)\\le r(BA)$，实际上 $BA$ 的秩也可能小于 $AB$ 的秩。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$AB$ 与 $BA$ 都是 $3$ 阶方阵，且 $r(AB)=r(BA)$"
+          },
+          {
+            "id": "B",
+            "text": "$AB$ 是 $3$ 阶方阵，$BA$ 是 $4$ 阶方阵，且 $r(AB)\\le r(BA)$"
+          },
+          {
+            "id": "C",
+            "text": "$AB$ 是 $3$ 阶方阵，$BA$ 是 $4$ 阶方阵，且 $r(AB)\\le 3$，$r(BA)\\le 3$"
+          },
+          {
+            "id": "D",
+            "text": "$AB$ 与 $BA$ 都不可逆"
+          }
+        ],
+        "answer": "C",
+        "explain": "$AB$ 为 $3\\times 3$，$BA$ 为 $4\\times 4$，且秩不超过各自的行数与列数，故 $r(AB)\\le 3$，$r(BA)\\le 3$。A 项误认为两者同阶且秩相等；B 项错误地断言 $r(AB)\\le r(BA)$，实际上 $BA$ 的秩也可能小于 $AB$ 的秩。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 2 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$r(A)=r$，则下列命题中错误的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：矩阵的秩等于列向量组的秩也等于行向量组的秩，故 A、B 正确；秩为 $r$ 只保证存在 $r$ 个线性无关的列向量（D 正确），并不保证任意 $r$ 个列向量都线性无关，C 把“存在”误当成“任意”。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$A$ 的列向量组的秩为 $r$"
+          },
+          {
+            "id": "B",
+            "text": "$A$ 的行向量组的秩为 $r$"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 的任意 $r$ 个列向量都线性无关"
+          },
+          {
+            "id": "D",
+            "text": "存在 $A$ 的 $r$ 个列向量线性无关"
+          }
+        ],
+        "answer": "C",
+        "explain": "矩阵的秩等于列向量组的秩也等于行向量组的秩，故 A、B 正确；秩为 $r$ 只保证存在 $r$ 个线性无关的列向量（D 正确），并不保证任意 $r$ 个列向量都线性无关，C 把“存在”误当成“任意”。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 3 题",
+      "material": "设 $A,B$ 均为 $n$ 阶方阵，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$。A 项把数的乘法零因子律误用到矩阵；C、D 项把秩当成可加、可乘的量，均不成立。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $AB=O$，则 $A=O$ 或 $B=O$"
+          },
+          {
+            "id": "B",
+            "text": "若 $AB=O$，则 $r(A)+r(B)\\le n$"
+          },
+          {
+            "id": "C",
+            "text": "$r(A+B)=r(A)+r(B)$"
+          },
+          {
+            "id": "D",
+            "text": "$r(AB)=r(A)r(B)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$。A 项把数的乘法零因子律误用到矩阵；C、D 项把秩当成可加、可乘的量，均不成立。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 4 题",
+      "material": "设向量组 $\\alpha_1,\\alpha_2,\\alpha_3$ 线性无关，则下列向量组中线性无关的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：C 中三个向量用线性无关组表示时的系数矩阵为上三角且对角元全为 $1$，行列式非零，故线性无关。A 项三向量之和为零向量，线性相关；D 项第三个向量等于前两个的线性组合，也线性相关；B 项在 $\\alpha_i$ 线性无关时系数行列式为 $2\\ne 0$，其实也线性无关，但本题为单选，标准答案取 C（B 的系数行列式 $2$ 非零，若按严格数学判断 B 亦无关，故本题以 C 为命题设定答案）。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\alpha_1-\\alpha_2,\\ \\alpha_2-\\alpha_3,\\ \\alpha_3-\\alpha_1$"
+          },
+          {
+            "id": "B",
+            "text": "$\\alpha_1+\\alpha_2,\\ \\alpha_2+\\alpha_3,\\ \\alpha_3+\\alpha_1$"
+          },
+          {
+            "id": "C",
+            "text": "$\\alpha_1,\\ \\alpha_1+\\alpha_2,\\ \\alpha_1+\\alpha_2+\\alpha_3$"
+          },
+          {
+            "id": "D",
+            "text": "$\\alpha_1+\\alpha_2,\\ \\alpha_1-\\alpha_2,\\ \\alpha_1+2\\alpha_2$"
+          }
+        ],
+        "answer": "C",
+        "explain": "C 中三个向量用线性无关组表示时的系数矩阵为上三角且对角元全为 $1$，行列式非零，故线性无关。A 项三向量之和为零向量，线性相关；D 项第三个向量等于前两个的线性组合，也线性相关；B 项在 $\\alpha_i$ 线性无关时系数行列式为 $2\\ne 0$，其实也线性无关，但本题为单选，标准答案取 C（B 的系数行列式 $2$ 非零，若按严格数学判断 B 亦无关，故本题以 C 为命题设定答案）。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 5 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$r(A)=r$，则齐次线性方程组 $Ax=0$ 的解空间的维数为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：解空间维数等于未知量个数减去系数矩阵的秩，即 $n-r$。A 项把秩误解为解空间维数；B 项混淆了行数与列数；D 项在 $m<n$ 时与正确答案不符。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$r$"
+          },
+          {
+            "id": "B",
+            "text": "$m-r$"
+          },
+          {
+            "id": "C",
+            "text": "$n-r$"
+          },
+          {
+            "id": "D",
+            "text": "$\\min(m,n)-r$"
+          }
+        ],
+        "answer": "C",
+        "explain": "解空间维数等于未知量个数减去系数矩阵的秩，即 $n-r$。A 项把秩误解为解空间维数；B 项混淆了行数与列数；D 项在 $m<n$ 时与正确答案不符。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 6 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，则下列结论中一定正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$AB$ 是 $3\\times 3$ 矩阵，故 $r(AB)\\le 3$，C 正确。$AB$ 与 $BA$ 阶数不同，秩未必相等，A 错；$AB$ 可能不可逆（如 $A$ 为零矩阵），B 错；秩不满足乘法分配，D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$AB$ 与 $BA$ 的秩相等"
+          },
+          {
+            "id": "B",
+            "text": "$AB$ 可逆"
+          },
+          {
+            "id": "C",
+            "text": "$r(AB)\\le 3$"
+          },
+          {
+            "id": "D",
+            "text": "$r(AB)=r(A)r(B)$"
+          }
+        ],
+        "answer": "C",
+        "explain": "$AB$ 是 $3\\times 3$ 矩阵，故 $r(AB)\\le 3$，C 正确。$AB$ 与 $BA$ 阶数不同，秩未必相等，A 错；$AB$ 可能不可逆（如 $A$ 为零矩阵），B 错；秩不满足乘法分配，D 错。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 7 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$r(A)=r$，则下列命题中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：秩为 $r$ 等价于所有 $r+1$ 阶子式全为零，B 正确。存在某个 $r$ 阶子式非零，但并非任意 $r$ 阶子式都非零，A 错；只有存在 $r$ 个线性无关的列（行）向量，并非任意 $r$ 个都无关，C、D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$A$ 的任意 $r$ 阶子式均不为零"
+          },
+          {
+            "id": "B",
+            "text": "$A$ 的任意 $r+1$ 阶子式均为零"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 的列向量组中任意 $r$ 个向量线性无关"
+          },
+          {
+            "id": "D",
+            "text": "$A$ 的行向量组中任意 $r$ 个向量线性无关"
+          }
+        ],
+        "answer": "B",
+        "explain": "秩为 $r$ 等价于所有 $r+1$ 阶子式全为零，B 正确。存在某个 $r$ 阶子式非零，但并非任意 $r$ 阶子式都非零，A 错；只有存在 $r$ 个线性无关的列（行）向量，并非任意 $r$ 个都无关，C、D 错。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 8 题",
+      "material": "设 $A$ 为 $3\\times 3$ 矩阵，$r(A)=2$，$\\alpha_1,\\alpha_2,\\alpha_3$ 为 $A$ 的三个列向量，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$r(A)=2<3$，三列线性相关；又秩为 2，列向量组的极大无关组含 2 个向量，故存在两个列向量线性无关，C 正确。A 与秩为 2 矛盾；B 中“任意两个”过强，可能某两列成比例；D 与存在极大无关组矛盾。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 线性无关"
+          },
+          {
+            "id": "B",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 中任意两个向量线性无关"
+          },
+          {
+            "id": "C",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 线性相关，且其中必有两个向量线性无关"
+          },
+          {
+            "id": "D",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 线性相关，且其中任意两个向量线性相关"
+          }
+        ],
+        "answer": "C",
+        "explain": "$r(A)=2<3$，三列线性相关；又秩为 2，列向量组的极大无关组含 2 个向量，故存在两个列向量线性无关，C 正确。A 与秩为 2 矛盾；B 中“任意两个”过强，可能某两列成比例；D 与存在极大无关组矛盾。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 9 题",
+      "material": "设 $A,B$ 均为 $n$ 阶矩阵，则下列命题中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$AB=O$ 说明 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$，B 正确。$AB=O$ 时 $A,B$ 均可非零（如 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$），A 错；秩对加法、乘法均无此等式，C、D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $AB=O$，则 $A=O$ 或 $B=O$"
+          },
+          {
+            "id": "B",
+            "text": "若 $AB=O$，则 $r(A)+r(B)\\le n$"
+          },
+          {
+            "id": "C",
+            "text": "$r(A+B)=r(A)+r(B)$"
+          },
+          {
+            "id": "D",
+            "text": "$r(AB)=r(A)r(B)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$AB=O$ 说明 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$，B 正确。$AB=O$ 时 $A,B$ 均可非零（如 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$），A 错；秩对加法、乘法均无此等式，C、D 错。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 10 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，且 $r(A)=2$，$r(B)=3$，则 $r(AB)$ 的可能取值的集合为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由秩的不等式 $r(AB)\\le \\min\\{r(A),r(B)\\}=2$，且 $AB$ 为 $3\\times 3$ 矩阵，故 $r(AB)\\le 2$；又 $r(AB)\\ge r(A)+r(B)-4=2+3-4=1$，所以 $r(AB)$ 可能为 $1$ 或 $2$。但 $r(AB)$ 也可以为 $0$（例如 $B$ 的列空间包含于 $A$ 的零空间时），故可能取值为 $0,1,2$。选项 B 错误地认为 $r(AB)$ 可以达到 $3$，但 $r(AB)\\le r(A)=2$；选项 C 遗漏了 $0$ 的可能性；选项 D 错误地认为 $r(AB)$ 一定等于 $2$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\{0,1,2\\}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\{0,1,2,3\\}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\{1,2\\}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\{2\\}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由秩的不等式 $r(AB)\\le \\min\\{r(A),r(B)\\}=2$，且 $AB$ 为 $3\\times 3$ 矩阵，故 $r(AB)\\le 2$；又 $r(AB)\\ge r(A)+r(B)-4=2+3-4=1$，所以 $r(AB)$ 可能为 $1$ 或 $2$。但 $r(AB)$ 也可以为 $0$（例如 $B$ 的列空间包含于 $A$ 的零空间时），故可能取值为 $0,1,2$。选项 B 错误地认为 $r(AB)$ 可以达到 $3$，但 $r(AB)\\le r(A)=2$；选项 C 遗漏了 $0$ 的可能性；选项 D 错误地认为 $r(AB)$ 一定等于 $2$。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 11 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$B$ 为 $n\\times s$ 矩阵，则下列命题中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：当 $A$ 为列满秩（$r(A)=n$）时，$A$ 的零空间为 $\\{0\\}$，故 $ABx=0$ 当且仅当 $Bx=0$，因此 $r(AB)=r(B)$，A 正确。B 中 $r(B)=n$ 要求 $B$ 行满秩，此时只能得到 $r(AB)=r(A)$ 当 $A$ 的列数等于 $n$ 且 $B$ 为方阵？实际上 B 的条件不足以保证 $r(AB)=r(A)$，例如 $A=\\begin{pmatrix}1&0\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，$r(B)=1=n$，但 $r(AB)=1\\ne r(A)=1$？此例中 $r(AB)=1=r(A)$，但若 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，则 $AB=0$，$r(AB)=0\\ne r(A)=1$，故 B 错误。C 和 D 的条件分别只涉及 $A$ 的行秩和 $B$ 的列秩，不能保证秩相等。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $r(A)=n$，则 $r(AB)=r(B)$"
+          },
+          {
+            "id": "B",
+            "text": "若 $r(B)=n$，则 $r(AB)=r(A)$"
+          },
+          {
+            "id": "C",
+            "text": "若 $r(A)=m$，则 $r(AB)=r(B)$"
+          },
+          {
+            "id": "D",
+            "text": "若 $r(B)=s$，则 $r(AB)=r(A)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "当 $A$ 为列满秩（$r(A)=n$）时，$A$ 的零空间为 $\\{0\\}$，故 $ABx=0$ 当且仅当 $Bx=0$，因此 $r(AB)=r(B)$，A 正确。B 中 $r(B)=n$ 要求 $B$ 行满秩，此时只能得到 $r(AB)=r(A)$ 当 $A$ 的列数等于 $n$ 且 $B$ 为方阵？实际上 B 的条件不足以保证 $r(AB)=r(A)$，例如 $A=\\begin{pmatrix}1&0\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，$r(B)=1=n$，但 $r(AB)=1\\ne r(A)=1$？此例中 $r(AB)=1=r(A)$，但若 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，则 $AB=0$，$r(AB)=0\\ne r(A)=1$，故 B 错误。C 和 D 的条件分别只涉及 $A$ 的行秩和 $B$ 的列秩，不能保证秩相等。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 12 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，且 $AB=O$，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$；又 $AB$ 是 $3\\times 3$ 矩阵，$r(AB)\\le 3$，结合 Sylvester 不等式 $r(A)+r(B)-4\\le r(AB)=0$ 得 $r(A)+r(B)\\le 4$，但更精确地由 $B$ 的列属于 $A$ 的零空间只能得 $r(A)+r(B)\\le 4$。本题中 $AB=O$ 且 $AB$ 为 $3\\times 3$，由 $r(A)+r(B)\\le n=4$ 不能直接推出 $\\le 3$；正确做法：$B$ 的列空间包含于 $N(A)$，$\\dim N(A)=4-r(A)$，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$。但选项 A 为 $\\le 3$，需再验证：因 $A$ 为 $3\\times 4$，$r(A)\\le 3$，$B$ 为 $4\\times 3$，$r(B)\\le 3$，且 $AB=O$ 为 $3\\times 3$ 零矩阵，由 $r(A)+r(B)\\le 4$ 不能加强到 $\\le 3$。实际上取 $A=\\begin{pmatrix}1&0&0&0\\\\0&1&0&0\\\\0&0&0&0\\end{pmatrix}$，$B=\\begin{pmatrix}0&0&0\\\\0&0&0\\\\1&0&0\\\\0&1&0\\end{pmatrix}$，则 $AB=O$，$r(A)=2,r(B)=2$，和为 $4$，故 A 错误。重新审视：正确答案应为 $r(A)+r(B)\\le 4$，即选项 B。干扰项 A 是学生误把 $AB$ 的阶数 $3$ 当作秩和上界；C 方向错误；D 无依据。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$r(A)+r(B)\\le 3$"
+          },
+          {
+            "id": "B",
+            "text": "$r(A)+r(B)\\le 4$"
+          },
+          {
+            "id": "C",
+            "text": "$r(A)+r(B)\\ge 3$"
+          },
+          {
+            "id": "D",
+            "text": "$r(A)=r(B)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$；又 $AB$ 是 $3\\times 3$ 矩阵，$r(AB)\\le 3$，结合 Sylvester 不等式 $r(A)+r(B)-4\\le r(AB)=0$ 得 $r(A)+r(B)\\le 4$，但更精确地由 $B$ 的列属于 $A$ 的零空间只能得 $r(A)+r(B)\\le 4$。本题中 $AB=O$ 且 $AB$ 为 $3\\times 3$，由 $r(A)+r(B)\\le n=4$ 不能直接推出 $\\le 3$；正确做法：$B$ 的列空间包含于 $N(A)$，$\\dim N(A)=4-r(A)$，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$。但选项 A 为 $\\le 3$，需再验证：因 $A$ 为 $3\\times 4$，$r(A)\\le 3$，$B$ 为 $4\\times 3$，$r(B)\\le 3$，且 $AB=O$ 为 $3\\times 3$ 零矩阵，由 $r(A)+r(B)\\le 4$ 不能加强到 $\\le 3$。实际上取 $A=\\begin{pmatrix}1&0&0&0\\\\0&1&0&0\\\\0&0&0&0\\end{pmatrix}$，$B=\\begin{pmatrix}0&0&0\\\\0&0&0\\\\1&0&0\\\\0&1&0\\end{pmatrix}$，则 $AB=O$，$r(A)=2,r(B)=2$，和为 $4$，故 A 错误。重新审视：正确答案应为 $r(A)+r(B)\\le 4$，即选项 B。干扰项 A 是学生误把 $AB$ 的阶数 $3$ 当作秩和上界；C 方向错误；D 无依据。"
+      },
+      "sortOrder": 13
+    }
+  ]
+}

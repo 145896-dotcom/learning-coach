@@ -1,0 +1,65 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { config } from './config.mjs';
+import { nowIso } from './db.mjs';
+
+export function createBackup(db, { label = '' } = {}) {
+  if (config.dbFile === ':memory:') {
+    return { ok: false, reason: '内存数据库无法备份' };
+  }
+  mkdirSync(config.backupDir, { recursive: true });
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch {
+    // 忽略检查点失败，仍然复制主文件
+  }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const name = `learning-coach-${stamp}${label ? `-${label}` : ''}.db`;
+  const target = join(config.backupDir, name);
+  copyFileSync(config.dbFile, target);
+
+  const counts = {};
+  for (const table of ['courses', 'pack_versions', 'exercises', 'participants', 'attempts', 'scores', 'samples']) {
+    try {
+      counts[table] = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+    } catch {
+      counts[table] = null;
+    }
+  }
+  const manifest = { createdAt: nowIso(), file: name, counts, mode: config.mode };
+  writeFileSync(join(config.backupDir, `${name}.json`), JSON.stringify(manifest, null, 2), 'utf8');
+  return { ok: true, file: target, name, size: statSync(target).size, manifest };
+}
+
+export function listBackups() {
+  if (!existsSync(config.backupDir)) return [];
+  return readdirSync(config.backupDir)
+    .filter((name) => name.endsWith('.db'))
+    .map((name) => {
+      const full = join(config.backupDir, name);
+      const stat = statSync(full);
+      return { name, path: full, size: stat.size, modifiedAt: stat.mtime.toISOString() };
+    })
+    .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+}
+
+export function restoreBackup(sourcePath) {
+  if (!existsSync(sourcePath)) throw new Error(`备份文件不存在：${sourcePath}`);
+  if (!config.dbFile.endsWith('.db')) throw new Error('当前数据库路径不支持恢复');
+  const safeName = basename(sourcePath);
+  if (!safeName.endsWith('.db')) throw new Error('只能从 .db 备份恢复');
+  copyFileSync(sourcePath, `${config.dbFile}.before-restore`);
+  copyFileSync(sourcePath, config.dbFile);
+  for (const suffix of ['-wal', '-shm']) {
+    const sidecar = `${config.dbFile}${suffix}`;
+    if (existsSync(sidecar)) {
+      try {
+        // 恢复后旧的 WAL 会使数据不一致，直接清掉
+        rmSync(sidecar);
+      } catch {
+        // 忽略
+      }
+    }
+  }
+  return { restoredFrom: sourcePath, target: config.dbFile };
+}

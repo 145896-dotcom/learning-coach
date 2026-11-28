@@ -1,0 +1,728 @@
+{
+  "course": "physics",
+  "label": "AI 生成 + 原题 · 牛顿运动定律、动量与能量守恒",
+  "note": "按「牛顿运动定律、动量与能量守恒」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "PH-T1",
+      "role": "training",
+      "kind": "choice",
+      "title": "向东 30 米再向西 10 米，平均速度是多少",
+      "material": "题面：向东走 30 米，再向西走 10 米，共用 20 秒。学生说平均速度是 2 米/秒。",
+      "question": "这名学生把哪个量算成了平均速度？",
+      "requirement": "选一项，并说明位移是多少。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "区分路程与位移"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "先算路程，再算位移，二者大小不同。",
+          "question": "一共走了多少米？起点到终点的直线距离是多少？"
+        }
+      },
+      "insufficient": {
+        "ask": "先分别写出路程和位移。",
+        "summary": "尚未区分路程与位移。"
+      },
+      "commentary": "讲评：路程 40 米，位移 20 米向东；平均速率 2 米/秒，平均速度 1 米/秒向东。",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "a",
+            "text": "把平均速率当成了平均速度"
+          },
+          {
+            "id": "b",
+            "text": "把方向算反了"
+          },
+          {
+            "id": "c",
+            "text": "时间用错了"
+          }
+        ],
+        "answer": "a",
+        "explain": "40 米是路程，除以时间是平均速率。"
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 1 题",
+      "material": "一质量为 $m$ 的质点沿 $x$ 轴运动，所受合外力 $F=-kx$（$k>0$ 为常量），在 $t=0$ 时质点位于 $x=A$ 处由静止释放。当质点第一次到达 $x=0$ 时，其动量大小和动能分别为（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由机械能守恒，$\\frac{1}{2}kA^2=\\frac{1}{2}mv^2$，得 $v=A\\sqrt{k/m}$，动量 $p=mv=A\\sqrt{mk}$，动能 $\\frac{1}{2}kA^2$。选项 B 把动量写成 $kA\\sqrt{m/k}$，量纲虽对但数值差因子 $k$，是混淆 $p=mv$ 与 $p=Ft$ 的典型错误；选项 C 把动能错算成 $kA^2$，漏掉了 $\\frac{1}{2}$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\sqrt{mk}\\,A$，$\\frac{1}{2}kA^2$"
+          },
+          {
+            "id": "B",
+            "text": "$kA\\sqrt{m/k}$，$\\frac{1}{2}kA^2$"
+          },
+          {
+            "id": "C",
+            "text": "$\\sqrt{mk}\\,A$，$kA^2$"
+          },
+          {
+            "id": "D",
+            "text": "$mA$，$\\frac{1}{2}kA^2$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由机械能守恒，$\\frac{1}{2}kA^2=\\frac{1}{2}mv^2$，得 $v=A\\sqrt{k/m}$，动量 $p=mv=A\\sqrt{mk}$，动能 $\\frac{1}{2}kA^2$。选项 B 把动量写成 $kA\\sqrt{m/k}$，量纲虽对但数值差因子 $k$，是混淆 $p=mv$ 与 $p=Ft$ 的典型错误；选项 C 把动能错算成 $kA^2$，漏掉了 $\\frac{1}{2}$。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 2 题",
+      "material": "质量为 $2\\,\\mathrm{kg}$ 的物体在水平面上以 $3\\,\\mathrm{m/s}$ 的速率向右运动，与静止的质量为 $1\\,\\mathrm{kg}$ 的物体发生完全非弹性碰撞（碰后粘在一起）。碰撞过程中系统损失的机械能为（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由动量守恒 $2\\times3=(2+1)v$，得 $v=2\\,\\mathrm{m/s}$；初动能 $\\frac{1}{2}\\times2\\times3^2=9\\,\\mathrm{J}$，末动能 $\\frac{1}{2}\\times3\\times2^2=6\\,\\mathrm{J}$，损失 $3\\,\\mathrm{J}$。选项 B 误把末动能当作损失量；选项 D 误认为动量守恒即机械能守恒，完全非弹性碰撞中机械能损失最大。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$3\\,\\mathrm{J}$"
+          },
+          {
+            "id": "B",
+            "text": "$6\\,\\mathrm{J}$"
+          },
+          {
+            "id": "C",
+            "text": "$9\\,\\mathrm{J}$"
+          },
+          {
+            "id": "D",
+            "text": "$0\\,\\mathrm{J}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由动量守恒 $2\\times3=(2+1)v$，得 $v=2\\,\\mathrm{m/s}$；初动能 $\\frac{1}{2}\\times2\\times3^2=9\\,\\mathrm{J}$，末动能 $\\frac{1}{2}\\times3\\times2^2=6\\,\\mathrm{J}$，损失 $3\\,\\mathrm{J}$。选项 B 误把末动能当作损失量；选项 D 误认为动量守恒即机械能守恒，完全非弹性碰撞中机械能损失最大。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 3 题",
+      "material": "一质量为 $m$ 的小球以速率 $v$ 垂直撞击墙面后以相同速率反弹，碰撞时间为 $\\Delta t$。墙面对小球的平均作用力大小为（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：取初速度方向为正，动量变化 $\\Delta p=m(-v)-mv=-2mv$，由动量定理 $\\bar F\\Delta t=\\Delta p$，得平均力大小 $2mv/\\Delta t$。选项 A 只算了动量大小 $mv$，忽略了速度反向导致动量变化为 $2mv$；选项 C 误以为速率不变则动量不变。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{mv}{\\Delta t}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2mv}{\\Delta t}$"
+          },
+          {
+            "id": "C",
+            "text": "$0$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{mv}{2\\Delta t}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "取初速度方向为正，动量变化 $\\Delta p=m(-v)-mv=-2mv$，由动量定理 $\\bar F\\Delta t=\\Delta p$，得平均力大小 $2mv/\\Delta t$。选项 A 只算了动量大小 $mv$，忽略了速度反向导致动量变化为 $2mv$；选项 C 误以为速率不变则动量不变。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 4 题",
+      "material": "质量为 $m$ 的物体从高为 $h$ 的光滑斜面顶端由静止滑下，斜面底端与水平面平滑连接，物体随后在粗糙水平面上滑行距离 $s$ 后停止。物体与水平面间的动摩擦因数为（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：对全程用动能定理：重力做功 $mgh$，摩擦力做功 $-\\mu mgs$，初末动能均为零，故 $mgh=\\mu mgs$，得 $\\mu=h/s$。选项 B 是把动能 $\\frac{1}{2}mv^2$ 中的 $\\frac{1}{2}$ 错误地保留到等式一侧；选项 D 把比值写反，属于代数变形错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{h}{s}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2h}{s}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{h}{2s}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{s}{h}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "对全程用动能定理：重力做功 $mgh$，摩擦力做功 $-\\mu mgs$，初末动能均为零，故 $mgh=\\mu mgs$，得 $\\mu=h/s$。选项 B 是把动能 $\\frac{1}{2}mv^2$ 中的 $\\frac{1}{2}$ 错误地保留到等式一侧；选项 D 把比值写反，属于代数变形错误。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 5 题",
+      "material": "一质量为 $m$ 的人站在质量为 $M$ 的静止小船上，以相对船为 $u$ 的水平速度向船尾方向跳入水中。若水的阻力可忽略，人跳离后船对地的速度大小为（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设船对地速度为 $V$（与人运动方向相反），则人对地速度为 $u-V$。由动量守恒 $m(u-V)=MV$，解得 $V=\\frac{mu}{M+m}$。选项 B 漏掉了人跳离后船速对相对速度的影响，误把 $u$ 当作人对地速度；选项 D 分母写成 $M-m$，是相对速度符号处理错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{mu}{M+m}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{mu}{M}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{Mu}{M+m}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{mu}{M-m}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "设船对地速度为 $V$（与人运动方向相反），则人对地速度为 $u-V$。由动量守恒 $m(u-V)=MV$，解得 $V=\\frac{mu}{M+m}$。选项 B 漏掉了人跳离后船速对相对速度的影响，误把 $u$ 当作人对地速度；选项 D 分母写成 $M-m$，是相对速度符号处理错误。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 6 题",
+      "material": "一质量为 $m$ 的质点沿 $x$ 轴运动，所受合力为 $F=-kx$（$k>0$ 为常量），在 $x=A$ 处由静止释放。当质点第一次到达 $x=0$ 时，其速度大小和速率分别为多少？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由动能定理 $\\frac12 mv^2=\\frac12 kA^2$ 得 $v=A\\sqrt{k/m}$，且速度沿 $x$ 轴负方向、速率为其大小，故两者均为 $A\\sqrt{k/m}$。误选 B 者把“速度”与“速度变化量”或“加速度”混淆，误以为到平衡位置速度为零；误选 D 者漏掉了 $\\frac12$ 因子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "速度大小为 $A\\sqrt{k/m}$，速率为 $A\\sqrt{k/m}$"
+          },
+          {
+            "id": "B",
+            "text": "速度大小为 $0$，速率为 $A\\sqrt{k/m}$"
+          },
+          {
+            "id": "C",
+            "text": "速度大小为 $A\\sqrt{k/m}$，速率为 $0$"
+          },
+          {
+            "id": "D",
+            "text": "速度大小为 $A\\sqrt{2k/m}$，速率为 $A\\sqrt{2k/m}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由动能定理 $\\frac12 mv^2=\\frac12 kA^2$ 得 $v=A\\sqrt{k/m}$，且速度沿 $x$ 轴负方向、速率为其大小，故两者均为 $A\\sqrt{k/m}$。误选 B 者把“速度”与“速度变化量”或“加速度”混淆，误以为到平衡位置速度为零；误选 D 者漏掉了 $\\frac12$ 因子。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 7 题",
+      "material": "质量为 $m$ 的物体以初速度 $v_0$ 竖直上抛，空气阻力大小恒为 $f$（$f<mg$）。从抛出到落回抛出点，重力与空气阻力对物体做的总功分别为多少？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：物体回到抛出点，重力做功只与始末高度差有关，故为零；阻力始终与运动方向相反，总路程为上升与下降路程之和，由运动学可得总路程 $s=v_0^2/g$，故阻力做功 $-fs=-fv_0^2/g$。误选 A 者把总路程误算成 $2v_0^2/g$（相当于忽略阻力对上升和下降高度的影响）。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "重力做功 $0$，空气阻力做功 $-2fv_0^2/g$"
+          },
+          {
+            "id": "B",
+            "text": "重力做功 $0$，空气阻力做功 $-fv_0^2/g$"
+          },
+          {
+            "id": "C",
+            "text": "重力做功 $mgv_0^2/g$，空气阻力做功 $0$"
+          },
+          {
+            "id": "D",
+            "text": "重力做功 $0$，空气阻力做功 $-\\frac{f}{mg}mv_0^2$"
+          }
+        ],
+        "answer": "B",
+        "explain": "物体回到抛出点，重力做功只与始末高度差有关，故为零；阻力始终与运动方向相反，总路程为上升与下降路程之和，由运动学可得总路程 $s=v_0^2/g$，故阻力做功 $-fs=-fv_0^2/g$。误选 A 者把总路程误算成 $2v_0^2/g$（相当于忽略阻力对上升和下降高度的影响）。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 8 题",
+      "material": "光滑水平面上，质量为 $m$ 的小球以速度 $v$ 与静止的质量为 $2m$ 的小球发生完全非弹性碰撞（碰后粘在一起）。碰撞过程中损失的机械能占初动能的比例为多少？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由动量守恒 $mv=3mv'$ 得 $v'=v/3$，末动能 $\\frac12(3m)(v/3)^2=\\frac16 mv^2$，初动能为 $\\frac12 mv^2$，损失比例为 $1-\\frac13=\\frac23$。误选 A 者把“末动能占初动能的比例”当成了损失比例；误选 D 者把速度比 $1/3$ 直接平方当作能量比而漏掉质量因子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac13$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac23$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac12$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac19$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由动量守恒 $mv=3mv'$ 得 $v'=v/3$，末动能 $\\frac12(3m)(v/3)^2=\\frac16 mv^2$，初动能为 $\\frac12 mv^2$，损失比例为 $1-\\frac13=\\frac23$。误选 A 者把“末动能占初动能的比例”当成了损失比例；误选 D 者把速度比 $1/3$ 直接平方当作能量比而漏掉质量因子。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 9 题",
+      "material": "一质量为 $m$ 的质点在外力作用下沿直线运动，其速度随时间变化为 $v(t)=v_0-at$（$v_0>0$，$a>0$），直到速度减为零。在 $t=0$ 到 $t=v_0/a$ 的时间内，合外力对质点做的功为多少？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由动能定理，合外力做功等于动能变化：$W=0-\\frac12 mv_0^2=-\\frac12 mv_0^2$。误选 B 者只取了动能变化的大小而丢掉负号；误选 D 者误以为“速度线性减小、平均速度为零”或把功与冲量混淆。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$-\\frac12 mv_0^2$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac12 mv_0^2$"
+          },
+          {
+            "id": "C",
+            "text": "$-mv_0^2$"
+          },
+          {
+            "id": "D",
+            "text": "$0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由动能定理，合外力做功等于动能变化：$W=0-\\frac12 mv_0^2=-\\frac12 mv_0^2$。误选 B 者只取了动能变化的大小而丢掉负号；误选 D 者误以为“速度线性减小、平均速度为零”或把功与冲量混淆。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 10 题",
+      "material": "质量为 $m$ 的人从高为 $h$ 的平台上由静止跳下，落到地面后双腿弯曲使重心又下降 $d$ 后停止。若把地面支持力视为恒力，则地面对人的平均支持力大小为多少？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：对从静止跳下到停止的全过程用动能定理：$mg(h+d)-Nd=0$，得 $N=mg(h+d)/d=mg(1+h/d)$。误选 B 者漏掉了减速阶段本身的重力做功；误选 D 者误以为支持力只需平衡重力，忽略了减速所需的冲力。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$mg\\left(1+\\frac{h}{d}\\right)$"
+          },
+          {
+            "id": "B",
+            "text": "$mg\\frac{h}{d}$"
+          },
+          {
+            "id": "C",
+            "text": "$mg\\left(1+\\frac{d}{h}\\right)$"
+          },
+          {
+            "id": "D",
+            "text": "$mg$"
+          }
+        ],
+        "answer": "A",
+        "explain": "对从静止跳下到停止的全过程用动能定理：$mg(h+d)-Nd=0$，得 $N=mg(h+d)/d=mg(1+h/d)$。误选 B 者漏掉了减速阶段本身的重力做功；误选 D 者误以为支持力只需平衡重力，忽略了减速所需的冲力。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 11 题",
+      "material": "质量为 $m$ 的质点沿 $x$ 轴运动，所受合外力 $F=F_0-bv$（$F_0>0$、$b>0$ 为常量，$v$ 为质点速度）。质点由静止开始运动，则其最终能达到的最大速率 $v_{\\max}$ 为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由牛顿第二定律 $m\\dfrac{dv}{dt}=F_0-bv$，当加速度为零即 $F_0-bv=0$ 时速率达到最大，故 $v_{\\max}=\\dfrac{F_0}{b}$。选项 C 误把 $F_0/m$ 当作最大加速度对应的速率，忽略了阻力随速率增大而增大；选项 D 则多除了质量 $m$，量纲也不对。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{F_0}{b}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{b}{F_0}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{F_0}{m}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{F_0}{mb}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由牛顿第二定律 $m\\dfrac{dv}{dt}=F_0-bv$，当加速度为零即 $F_0-bv=0$ 时速率达到最大，故 $v_{\\max}=\\dfrac{F_0}{b}$。选项 C 误把 $F_0/m$ 当作最大加速度对应的速率，忽略了阻力随速率增大而增大；选项 D 则多除了质量 $m$，量纲也不对。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "牛顿运动定律、动量与能量守恒 · AI 生成第 12 题",
+      "material": "质量为 $m$ 的子弹以水平速率 $v_0$ 射入静止在光滑水平面上、质量为 $M$ 的木块并留在其中。子弹射入过程中系统损失的机械能 $\\Delta E$ 为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由动量守恒 $mv_0=(m+M)v$ 得 $v=\\dfrac{m}{m+M}v_0$，损失机械能 $\\Delta E=\\dfrac{1}{2}mv_0^2-\\dfrac{1}{2}(m+M)v^2=\\dfrac{M}{m+M}\\cdot\\dfrac{1}{2}mv_0^2$。选项 B 把质量比写反，相当于误认为木块质量越大损失越小；选项 C 忽略了碰后系统仍有动能，是典型的“完全非弹性碰撞动能全失”错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{M}{m+M}\\cdot\\dfrac{1}{2}mv_0^2$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{m}{m+M}\\cdot\\dfrac{1}{2}mv_0^2$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{1}{2}mv_0^2$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{mM}{m+M}\\cdot\\dfrac{1}{2}v_0^2$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由动量守恒 $mv_0=(m+M)v$ 得 $v=\\dfrac{m}{m+M}v_0$，损失机械能 $\\Delta E=\\dfrac{1}{2}mv_0^2-\\dfrac{1}{2}(m+M)v^2=\\dfrac{M}{m+M}\\cdot\\dfrac{1}{2}mv_0^2$。选项 B 把质量比写反，相当于误认为木块质量越大损失越小；选项 C 忽略了碰后系统仍有动能，是典型的“完全非弹性碰撞动能全失”错误。"
+      },
+      "sortOrder": 13
+    }
+  ]
+}

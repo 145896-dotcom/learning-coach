@@ -1,0 +1,722 @@
+{
+  "course": "chemistry",
+  "label": "AI 生成 + 原题 · 物质的量、化学计量与溶液浓度",
+  "note": "按「物质的量、化学计量与溶液浓度」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "CH-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "18 克水是多少摩尔",
+      "material": "H 的相对原子质量取 1，O 取 16。现有 18 g 水（H₂O）。",
+      "question": "这些水的物质的量是多少摩尔？",
+      "requirement": "只写数值（单位 mol 可以不写）。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "摩尔质量取对"
+          },
+          {
+            "key": "l",
+            "label": "单位换算正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "先算 H₂O 的摩尔质量，再用质量除以它。",
+          "question": "H₂O 的摩尔质量是 2×1 + 16 = ？"
+        },
+        "level2": {
+          "text": "M(H₂O) = 18 g/mol，n = m / M。"
+        }
+      },
+      "insufficient": {
+        "ask": "先写出 H₂O 的摩尔质量。",
+        "summary": "尚未算出摩尔质量。"
+      },
+      "commentary": "讲评：M = 18 g/mol，n = 18 / 18 = 1 mol。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 1,
+        "tolerance": 0.01,
+        "unit": "mol"
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 1 题",
+      "material": "将 $1.204\\times10^{24}$ 个 $\\mathrm{H_2O}$ 分子完全电解为 $\\mathrm{H_2}$ 和 $\\mathrm{O_2}$，在标准状况下生成 $\\mathrm{O_2}$ 的体积约为多少升？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：水的物质的量为 $1.204\\times10^{24}/6.02\\times10^{23}=2\\ \\mathrm{mol}$，由 $2\\mathrm{H_2O}\\to2\\mathrm{H_2}+\\mathrm{O_2}$ 得 $n(\\mathrm{O_2})=1\\ \\mathrm{mol}$，标准状况下体积为 $22.4\\ \\mathrm{L}$。误选 A 者常把 $\\mathrm{O_2}$ 与 $\\mathrm{H_2}$ 的化学计量数比弄反，误选 C 者则把 $2\\ \\mathrm{mol}$ 水直接当作 $2\\ \\mathrm{mol}$ 氧气。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$11.2\\ \\mathrm{L}$"
+          },
+          {
+            "id": "B",
+            "text": "$22.4\\ \\mathrm{L}$"
+          },
+          {
+            "id": "C",
+            "text": "$44.8\\ \\mathrm{L}$"
+          },
+          {
+            "id": "D",
+            "text": "$67.2\\ \\mathrm{L}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "水的物质的量为 $1.204\\times10^{24}/6.02\\times10^{23}=2\\ \\mathrm{mol}$，由 $2\\mathrm{H_2O}\\to2\\mathrm{H_2}+\\mathrm{O_2}$ 得 $n(\\mathrm{O_2})=1\\ \\mathrm{mol}$，标准状况下体积为 $22.4\\ \\mathrm{L}$。误选 A 者常把 $\\mathrm{O_2}$ 与 $\\mathrm{H_2}$ 的化学计量数比弄反，误选 C 者则把 $2\\ \\mathrm{mol}$ 水直接当作 $2\\ \\mathrm{mol}$ 氧气。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 2 题",
+      "material": "配制 $500\\ \\mathrm{mL}$ 含 $\\mathrm{Na^+}$ 浓度为 $0.20\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{Na_2SO_4}$ 溶液，需要称取 $\\mathrm{Na_2SO_4}$（摩尔质量 $142\\ \\mathrm{g\\cdot mol^{-1}}$）的质量为多少克？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\mathrm{Na_2SO_4}\\to2\\mathrm{Na^+}$ 可知 $c(\\mathrm{Na_2SO_4})=0.10\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.10\\times0.500=0.050\\ \\mathrm{mol}$，$m=0.050\\times142=7.1\\ \\mathrm{g}$。误选 B 者直接把 $\\mathrm{Na^+}$ 浓度当作 $\\mathrm{Na_2SO_4}$ 的浓度，忽略了每摩尔盐含 $2\\ \\mathrm{mol}$ 钠离子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$7.1\\ \\mathrm{g}$"
+          },
+          {
+            "id": "B",
+            "text": "$14.2\\ \\mathrm{g}$"
+          },
+          {
+            "id": "C",
+            "text": "$28.4\\ \\mathrm{g}$"
+          },
+          {
+            "id": "D",
+            "text": "$71.0\\ \\mathrm{g}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $\\mathrm{Na_2SO_4}\\to2\\mathrm{Na^+}$ 可知 $c(\\mathrm{Na_2SO_4})=0.10\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.10\\times0.500=0.050\\ \\mathrm{mol}$，$m=0.050\\times142=7.1\\ \\mathrm{g}$。误选 B 者直接把 $\\mathrm{Na^+}$ 浓度当作 $\\mathrm{Na_2SO_4}$ 的浓度，忽略了每摩尔盐含 $2\\ \\mathrm{mol}$ 钠离子。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 3 题",
+      "material": "将 $2.0\\ \\mathrm{g}$ 某非电解质溶于水配成 $500\\ \\mathrm{mL}$ 溶液，在 $27\\ ^\\circ\\mathrm{C}$ 时测得渗透压为 $246\\ \\mathrm{kPa}$。该溶质的摩尔质量约为多少 $\\mathrm{g\\cdot mol^{-1}}$？（$R=8.31\\ \\mathrm{J\\cdot mol^{-1}\\cdot K^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\Pi=cRT$ 得 $c=\\dfrac{246\\times10^3}{8.31\\times300}\\approx98.7\\ \\mathrm{mol\\cdot m^{-3}}\\approx0.0987\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.0987\\times0.500\\approx0.0494\\ \\mathrm{mol}$，$M=2.0/0.0494\\approx40\\ \\mathrm{g\\cdot mol^{-1}}$。误选 A 者常把温度直接代 $27$ 而不用热力学温度 $300\\ \\mathrm{K}$，导致结果偏小约一个数量级。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$20$"
+          },
+          {
+            "id": "B",
+            "text": "$40$"
+          },
+          {
+            "id": "C",
+            "text": "$80$"
+          },
+          {
+            "id": "D",
+            "text": "$160$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由 $\\Pi=cRT$ 得 $c=\\dfrac{246\\times10^3}{8.31\\times300}\\approx98.7\\ \\mathrm{mol\\cdot m^{-3}}\\approx0.0987\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.0987\\times0.500\\approx0.0494\\ \\mathrm{mol}$，$M=2.0/0.0494\\approx40\\ \\mathrm{g\\cdot mol^{-1}}$。误选 A 者常把温度直接代 $27$ 而不用热力学温度 $300\\ \\mathrm{K}$，导致结果偏小约一个数量级。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 4 题",
+      "material": "在 $200\\ \\mathrm{mL}$ 某浓度的 $\\mathrm{AlCl_3}$ 溶液中加入 $1.0\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaOH}$ 溶液 $300\\ \\mathrm{mL}$，恰好使 $\\mathrm{Al^{3+}}$ 完全沉淀。原 $\\mathrm{AlCl_3}$ 溶液的物质的量浓度为多少 $\\mathrm{mol\\cdot L^{-1}}$？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\mathrm{Al^{3+}}+3\\mathrm{OH^-}\\to\\mathrm{Al(OH)_3}\\downarrow$，$n(\\mathrm{OH^-})=1.0\\times0.300=0.300\\ \\mathrm{mol}$，故 $n(\\mathrm{Al^{3+}})=0.100\\ \\mathrm{mol}$，$c=0.100/0.200=0.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 D 者漏除以化学计量数 $3$，误选 A 者则把体积比 $200:300$ 直接当作浓度关系。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.25$"
+          },
+          {
+            "id": "B",
+            "text": "$0.50$"
+          },
+          {
+            "id": "C",
+            "text": "$0.75$"
+          },
+          {
+            "id": "D",
+            "text": "$1.50$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由 $\\mathrm{Al^{3+}}+3\\mathrm{OH^-}\\to\\mathrm{Al(OH)_3}\\downarrow$，$n(\\mathrm{OH^-})=1.0\\times0.300=0.300\\ \\mathrm{mol}$，故 $n(\\mathrm{Al^{3+}})=0.100\\ \\mathrm{mol}$，$c=0.100/0.200=0.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 D 者漏除以化学计量数 $3$，误选 A 者则把体积比 $200:300$ 直接当作浓度关系。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 5 题",
+      "material": "将 $100\\ \\mathrm{mL}$ $0.30\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaCl}$ 溶液与 $100\\ \\mathrm{mL}$ $0.20\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{CaCl_2}$ 溶液混合（体积可加和），混合液中 $\\mathrm{Cl^-}$ 的物质的量浓度为多少 $\\mathrm{mol\\cdot L^{-1}}$？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$n(\\mathrm{Cl^-})=0.30\\times0.100+0.20\\times0.100\\times2=0.070\\ \\mathrm{mol}$，混合后体积 $0.200\\ \\mathrm{L}$，故 $c=0.070/0.200=0.35\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只把两种溶液的浓度简单平均，误选 C 者忽略了 $\\mathrm{CaCl_2}$ 每摩尔含 $2\\ \\mathrm{mol}$ 氯离子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.25$"
+          },
+          {
+            "id": "B",
+            "text": "$0.35$"
+          },
+          {
+            "id": "C",
+            "text": "$0.50$"
+          },
+          {
+            "id": "D",
+            "text": "$0.70$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$n(\\mathrm{Cl^-})=0.30\\times0.100+0.20\\times0.100\\times2=0.070\\ \\mathrm{mol}$，混合后体积 $0.200\\ \\mathrm{L}$，故 $c=0.070/0.200=0.35\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只把两种溶液的浓度简单平均，误选 C 者忽略了 $\\mathrm{CaCl_2}$ 每摩尔含 $2\\ \\mathrm{mol}$ 氯离子。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 6 题",
+      "material": "将 $1.204\\times10^{24}$ 个水分子溶于水配成 $500\\ \\mathrm{mL}$ 溶液，所得溶液中水分子的物质的量浓度为（设溶质全部为水分子，$N_A=6.02\\times10^{23}\\ \\mathrm{mol^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：水分子的物质的量 $n=\\frac{1.204\\times10^{24}}{6.02\\times10^{23}}=2.0\\ \\mathrm{mol}$，浓度 $c=\\frac{n}{V}=\\frac{2.0}{0.500}=4.0\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者忘了把 $500\\ \\mathrm{mL}$ 换算成 $0.500\\ \\mathrm{L}$，误选 D 者把体积误当成 $2\\ \\mathrm{L}$ 或把物质的量算错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2.0\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "B",
+            "text": "$4.0\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "C",
+            "text": "$0.5\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "D",
+            "text": "$1.0\\ \\mathrm{mol\\cdot L^{-1}}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "水分子的物质的量 $n=\\frac{1.204\\times10^{24}}{6.02\\times10^{23}}=2.0\\ \\mathrm{mol}$，浓度 $c=\\frac{n}{V}=\\frac{2.0}{0.500}=4.0\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者忘了把 $500\\ \\mathrm{mL}$ 换算成 $0.500\\ \\mathrm{L}$，误选 D 者把体积误当成 $2\\ \\mathrm{L}$ 或把物质的量算错。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 7 题",
+      "material": "配制 $250\\ \\mathrm{mL}$、$0.200\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{Na_2CO_3}$ 溶液，需称取 $\\mathrm{Na_2CO_3}$（摩尔质量 $106\\ \\mathrm{g\\cdot mol^{-1}}$）的质量为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：所需物质的量 $n=cV=0.200\\times0.250=0.0500\\ \\mathrm{mol}$，质量 $m=nM=0.0500\\times106=5.30\\ \\mathrm{g}$。误选 B 者把体积当成 $0.500\\ \\mathrm{L}$，误选 C 者把 $\\mathrm{Na_2CO_3}$ 的物质的量按 $\\mathrm{Na^+}$ 的浓度折算，混淆了溶质与离子的计量关系。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$5.30\\ \\mathrm{g}$"
+          },
+          {
+            "id": "B",
+            "text": "$10.6\\ \\mathrm{g}$"
+          },
+          {
+            "id": "C",
+            "text": "$2.65\\ \\mathrm{g}$"
+          },
+          {
+            "id": "D",
+            "text": "$21.2\\ \\mathrm{g}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "所需物质的量 $n=cV=0.200\\times0.250=0.0500\\ \\mathrm{mol}$，质量 $m=nM=0.0500\\times106=5.30\\ \\mathrm{g}$。误选 B 者把体积当成 $0.500\\ \\mathrm{L}$，误选 C 者把 $\\mathrm{Na_2CO_3}$ 的物质的量按 $\\mathrm{Na^+}$ 的浓度折算，混淆了溶质与离子的计量关系。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 8 题",
+      "material": "$200\\ \\mathrm{mL}$ 某溶液中含有 $0.100\\ \\mathrm{mol}$ $\\mathrm{Al_2(SO_4)_3}$，则该溶液中 $\\mathrm{SO_4^{2-}}$ 的物质的量浓度为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$\\mathrm{Al_2(SO_4)_3}$ 的浓度 $c=\\frac{0.100}{0.200}=0.500\\ \\mathrm{mol\\cdot L^{-1}}$，每摩尔溶质含 $3\\ \\mathrm{mol}$ $\\mathrm{SO_4^{2-}}$，故 $c(\\mathrm{SO_4^{2-}})=3\\times0.500=1.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只算了溶质浓度而漏乘化学式中的离子数目，误选 C 者把 $\\mathrm{Al^{3+}}$ 与 $\\mathrm{SO_4^{2-}}$ 的计量数弄反。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.500\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "B",
+            "text": "$1.50\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "C",
+            "text": "$3.00\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "D",
+            "text": "$0.150\\ \\mathrm{mol\\cdot L^{-1}}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$\\mathrm{Al_2(SO_4)_3}$ 的浓度 $c=\\frac{0.100}{0.200}=0.500\\ \\mathrm{mol\\cdot L^{-1}}$，每摩尔溶质含 $3\\ \\mathrm{mol}$ $\\mathrm{SO_4^{2-}}$，故 $c(\\mathrm{SO_4^{2-}})=3\\times0.500=1.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只算了溶质浓度而漏乘化学式中的离子数目，误选 C 者把 $\\mathrm{Al^{3+}}$ 与 $\\mathrm{SO_4^{2-}}$ 的计量数弄反。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 9 题",
+      "material": "用密度为 $1.84\\ \\mathrm{g\\cdot cm^{-3}}$、质量分数为 $98\\%$ 的浓硫酸配制 $500\\ \\mathrm{mL}$ $1.0\\ \\mathrm{mol\\cdot L^{-1}}$ 的稀硫酸，所需浓硫酸的体积约为（$M(\\mathrm{H_2SO_4})=98\\ \\mathrm{g\\cdot mol^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：浓硫酸浓度 $c=\\frac{1000\\rho w}{M}=\\frac{1000\\times1.84\\times0.98}{98}=18.4\\ \\mathrm{mol\\cdot L^{-1}}$；稀释前后溶质物质的量相等：$18.4\\times V=1.0\\times0.500$，得 $V\\approx0.0272\\ \\mathrm{L}\\approx27\\ \\mathrm{mL}$。误选 B 者把稀溶液体积当成 $1\\ \\mathrm{L}$，误选 D 者直接用质量分数与摩尔质量换算而漏掉密度。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$27\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "B",
+            "text": "$54\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "C",
+            "text": "$13.6\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "D",
+            "text": "$49\\ \\mathrm{mL}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "浓硫酸浓度 $c=\\frac{1000\\rho w}{M}=\\frac{1000\\times1.84\\times0.98}{98}=18.4\\ \\mathrm{mol\\cdot L^{-1}}$；稀释前后溶质物质的量相等：$18.4\\times V=1.0\\times0.500$，得 $V\\approx0.0272\\ \\mathrm{L}\\approx27\\ \\mathrm{mL}$。误选 B 者把稀溶液体积当成 $1\\ \\mathrm{L}$，误选 D 者直接用质量分数与摩尔质量换算而漏掉密度。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 10 题",
+      "material": "将 $V\\ \\mathrm{mL}$ 密度为 $\\rho\\ \\mathrm{g\\cdot cm^{-3}}$、质量分数为 $w$ 的某溶质（摩尔质量为 $M\\ \\mathrm{g\\cdot mol^{-1}}$）溶液用水稀释至 $2V\\ \\mathrm{mL}$，所得溶液的物质的量浓度为（单位：$\\mathrm{mol\\cdot L^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：稀释前溶质的物质的量为 $\\dfrac{V\\rho w}{M}$（$V$ 以 mL 计，$\\rho$ 以 g/mL 计，质量单位为 g），稀释后体积为 $2V\\ \\mathrm{mL}=2V\\times10^{-3}\\ \\mathrm{L}$，故 $c=\\dfrac{V\\rho w/M}{2V\\times10^{-3}}=\\dfrac{500\\rho w}{M}$。选项 A 是稀释前的浓度 $\\dfrac{1000\\rho w}{M}$，属于忘记体积已加倍；选项 D 则是把体积换算系数 $10^{-3}$ 漏掉后错误地只除以 2。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{1000\\rho w}{M}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{500\\rho w}{M}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{2000\\rho w}{M}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{\\rho w}{2M}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "稀释前溶质的物质的量为 $\\dfrac{V\\rho w}{M}$（$V$ 以 mL 计，$\\rho$ 以 g/mL 计，质量单位为 g），稀释后体积为 $2V\\ \\mathrm{mL}=2V\\times10^{-3}\\ \\mathrm{L}$，故 $c=\\dfrac{V\\rho w/M}{2V\\times10^{-3}}=\\dfrac{500\\rho w}{M}$。选项 A 是稀释前的浓度 $\\dfrac{1000\\rho w}{M}$，属于忘记体积已加倍；选项 D 则是把体积换算系数 $10^{-3}$ 漏掉后错误地只除以 2。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 11 题",
+      "material": "在 $\\mathrm{Na_2SO_4}$ 与 $\\mathrm{Al_2(SO_4)_3}$ 的混合溶液中，测得 $c(\\mathrm{Na^+})=0.20\\ \\mathrm{mol\\cdot L^{-1}}$，$c(\\mathrm{Al^{3+}})=0.10\\ \\mathrm{mol\\cdot L^{-1}}$。取该溶液 $100\\ \\mathrm{mL}$，加入 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{BaCl_2}$ 溶液使 $\\mathrm{SO_4^{2-}}$ 恰好完全沉淀，所需 $\\mathrm{BaCl_2}$ 溶液的体积为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由电荷守恒：$2c(\\mathrm{SO_4^{2-}})=c(\\mathrm{Na^+})+3c(\\mathrm{Al^{3+}})=0.20+0.30=0.50\\ \\mathrm{mol\\cdot L^{-1}}$，故 $c(\\mathrm{SO_4^{2-}})=0.25\\ \\mathrm{mol\\cdot L^{-1}}$；$100\\ \\mathrm{mL}$ 中 $n(\\mathrm{SO_4^{2-}})=0.025\\ \\mathrm{mol}$，需 $\\mathrm{Ba^{2+}}$ 也为 $0.025\\ \\mathrm{mol}$，体积 $V=\\dfrac{0.025}{0.10}=0.25\\ \\mathrm{L}=250\\ \\mathrm{mL}$。选项 A 是把 $\\mathrm{SO_4^{2-}}$ 浓度误算为 $0.15\\ \\mathrm{mol\\cdot L^{-1}}$（漏乘 $\\mathrm{Al^{3+}}$ 的电荷数 3）所致；选项 C 则是把 $\\mathrm{SO_4^{2-}}$ 浓度误当作 $0.30\\ \\mathrm{mol\\cdot L^{-1}}$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$150\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "B",
+            "text": "$250\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "C",
+            "text": "$300\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "D",
+            "text": "$500\\ \\mathrm{mL}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由电荷守恒：$2c(\\mathrm{SO_4^{2-}})=c(\\mathrm{Na^+})+3c(\\mathrm{Al^{3+}})=0.20+0.30=0.50\\ \\mathrm{mol\\cdot L^{-1}}$，故 $c(\\mathrm{SO_4^{2-}})=0.25\\ \\mathrm{mol\\cdot L^{-1}}$；$100\\ \\mathrm{mL}$ 中 $n(\\mathrm{SO_4^{2-}})=0.025\\ \\mathrm{mol}$，需 $\\mathrm{Ba^{2+}}$ 也为 $0.025\\ \\mathrm{mol}$，体积 $V=\\dfrac{0.025}{0.10}=0.25\\ \\mathrm{L}=250\\ \\mathrm{mL}$。选项 A 是把 $\\mathrm{SO_4^{2-}}$ 浓度误算为 $0.15\\ \\mathrm{mol\\cdot L^{-1}}$（漏乘 $\\mathrm{Al^{3+}}$ 的电荷数 3）所致；选项 C 则是把 $\\mathrm{SO_4^{2-}}$ 浓度误当作 $0.30\\ \\mathrm{mol\\cdot L^{-1}}$。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 12 题",
+      "material": "将 $a\\ \\mathrm{g}$ 某金属氯化物 $\\mathrm{MCl_2}$ 溶于水配成 $V\\ \\mathrm{mL}$ 溶液，测得溶液中 $\\mathrm{Cl^-}$ 的浓度为 $c\\ \\mathrm{mol\\cdot L^{-1}}$。若用 $M$ 表示该金属的摩尔质量（单位 $\\mathrm{g\\cdot mol^{-1}}$），则下列关系式正确的是",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $c(\\mathrm{Cl^-})=c$ 得 $n(\\mathrm{Cl^-})=c\\times\\dfrac{V}{1000}\\ \\mathrm{mol}$，故 $n(\\mathrm{MCl_2})=\\dfrac{cV}{2000}\\ \\mathrm{mol}$，于是 $\\dfrac{a}{M+71}=\\dfrac{cV}{2000}$，解得 $M=\\dfrac{2a}{cV}-71$。误选 B 者漏掉了 $\\mathrm{MCl_2}$ 中每个化学式含 2 个 $\\mathrm{Cl^-}$ 这一计量关系；误选 C 者把 $\\mathrm{MCl_2}$ 的摩尔质量误当成 $M+35.5$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$M=\\dfrac{2a}{cV}-71$"
+          },
+          {
+            "id": "B",
+            "text": "$M=\\dfrac{a}{cV}-71$"
+          },
+          {
+            "id": "C",
+            "text": "$M=\\dfrac{2a}{cV}-35.5$"
+          },
+          {
+            "id": "D",
+            "text": "$M=\\dfrac{a}{2cV}-71$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $c(\\mathrm{Cl^-})=c$ 得 $n(\\mathrm{Cl^-})=c\\times\\dfrac{V}{1000}\\ \\mathrm{mol}$，故 $n(\\mathrm{MCl_2})=\\dfrac{cV}{2000}\\ \\mathrm{mol}$，于是 $\\dfrac{a}{M+71}=\\dfrac{cV}{2000}$，解得 $M=\\dfrac{2a}{cV}-71$。误选 B 者漏掉了 $\\mathrm{MCl_2}$ 中每个化学式含 2 个 $\\mathrm{Cl^-}$ 这一计量关系；误选 C 者把 $\\mathrm{MCl_2}$ 的摩尔质量误当成 $M+35.5$。"
+      },
+      "sortOrder": 13
+    }
+  ]
+}

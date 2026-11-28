@@ -1,0 +1,9 @@
+# 构建上下文排除项：数据库、密钥、依赖都不进镜像
+data/
+node_modules/
+.env
+*.log
+.git/
+deploy/
+tests/
+scripts/

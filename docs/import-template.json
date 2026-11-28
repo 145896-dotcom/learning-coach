@@ -1,0 +1,45 @@
+{
+  "course": "calculus",
+  "label": "导入 · 第 2 版（草稿）",
+  "note": "示例：从外部题库转换而来的题目，发布前必须由任课教师核对来源与答案",
+  "exercises": [
+    {
+      "code": "MA-X01",
+      "role": "training",
+      "kind": "numeric",
+      "title": "用定义求 f(x)=x²+1 在 x=2 处的导数",
+      "material": "设 f(x) = x² + 1。用导数定义求 f'(2)。",
+      "question": "f'(2) 等于多少？",
+      "requirement": "只写数值；过程写在解释里。",
+      "rubric": { "items": [{ "key": "k", "label": "结果正确" }, { "key": "l", "label": "写出了增量与差商" }], "passAll": true },
+      "hints": {
+        "level1": { "text": "先算 f(2+h)-f(2)。", "question": "(2+h)² 展开后，h 的一次项系数是多少？" },
+        "level2": { "text": "增量 4h+h²，差商 4+h，取极限得 4。" }
+      },
+      "insufficient": { "ask": "先写出 f(2+h)-f(2)。", "summary": "尚未写出函数增量。" },
+      "commentary": "讲评：常数项在相减时消掉，增量仍是 4h+h²，导数为 4。",
+      "checker": { "kind": "numeric", "expected": 4, "tolerance": 0.01 },
+      "pairCode": "MA-X",
+      "sortOrder": 1
+    },
+    {
+      "code": "MA-X02",
+      "role": "retest",
+      "kind": "open",
+      "title": "复测：为什么常数项不影响导数",
+      "material": "接上题：f(x) = x² + 1 与 g(x) = x²。",
+      "question": "请说明为什么加一个常数不会改变导数，并各写一句你的理由。",
+      "requirement": "复测期间不提供提示；2-3 句。",
+      "rubric": { "items": [{ "key": "k", "label": "说清常数被消去" }, { "key": "l", "label": "举例或算式成立" }], "passAll": true },
+      "hints": {
+        "level1": { "text": "复测期间不提供提示。" },
+        "level2": { "text": "复测期间不提供提示。" }
+      },
+      "insufficient": { "ask": "复测期间不提供提示，请直接作答。", "summary": "复测中未提供提示。" },
+      "commentary": "复测讲评：增量中常数相减为 0，所以差商与取极限的结果都不变。",
+      "checker": { "kind": "open", "ask": "请直接写出你的判断。" },
+      "pairCode": "MA-X",
+      "sortOrder": 2
+    }
+  ]
+}
