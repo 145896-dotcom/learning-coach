@@ -982,3 +982,178 @@ test('追问回复：学生可连续两轮回复，追问按顺序留痕', async
   assert.equal(detail.json.turns.length, 3, '首次追问 + 两轮回复应各留一条记录');
   assert.deepEqual(detail.json.turns.map((t) => t.turnNo), [1, 2, 3]);
 });
+
+test('复测迟到窗口：迟测只标注不改判，超窗拒绝并记缺测', async () => {
+  const now = Date.now();
+  const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = 'english' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+  const makeLateStudent = (code, claim, trainingEndAt) => {
+    const info = db.prepare(`INSERT INTO participants (course_id, anon_code, claim_code, group_code, stratum, allocation, created_at)
+      VALUES ('english', ?, ?, 'coach', 'A', 'assigned', ?)`).run(code, claim, new Date().toISOString());
+    const pid = Number(info.lastInsertRowid);
+    db.prepare(`INSERT INTO pilot_sessions (participant_id, retest_exercise_id, training_end_at, updated_at)
+      VALUES (?, (SELECT id FROM exercises WHERE pack_version_id = ? AND code = 'EN-R1'), ?, ?)`)
+      .run(pid, pack.id, trainingEndAt, new Date().toISOString());
+    return pid;
+  };
+
+  // 74 小时前结束练习：应测时刻 = 26 小时前，按时截止 = 2 小时前 → 正处于迟测窗口
+  makeLateStudent('EN-L01', 'LATE01', new Date(now - 74 * 3600 * 1000).toISOString());
+  const lateStudent = makeClient();
+  const entered = await lateStudent('POST', '/api/student/session', { code: 'EN-L01', claim: 'LATE01' });
+  assert.equal(entered.status, 200);
+  await lateStudent('POST', '/api/student/consent', { share: true, model: false });
+
+  const opened = await lateStudent('GET', '/api/student/retest?course=english');
+  assert.equal(opened.status, 200);
+  assert.equal(opened.json.available, true);
+  assert.equal(opened.json.open, true);
+  assert.equal(opened.json.inLateWindow, true, '应识别为迟测窗口');
+  assert.ok(opened.json.lateUntil);
+  assert.ok(opened.json.lateWindow.lateHours >= 0);
+
+  const submitted = await lateStudent('POST', '/api/student/retest', {
+    course: 'english',
+    body: 'Fifteen of the 25 students we surveyed wanted the library to open earlier, so I suggest opening at 8:00 on Saturdays.',
+  });
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.json.late, true);
+  assert.match(submitted.json.message, /迟测/);
+  const row = db.prepare('SELECT late, early FROM attempts WHERE id = ?').get(submitted.json.attempt.id);
+  assert.equal(row.late, 1);
+  assert.equal(row.early, 0);
+
+  const stats = await teacherEn('GET', '/api/teacher/course/english');
+  assert.ok(stats.json.stats.late.pending >= 1, '迟测待评应单独计数');
+  const csv = await teacherEn('GET', '/api/teacher/export?course=english');
+  assert.match(csv.text, /迟测/);
+  assert.match(csv.text, /迟测窗口截止/);
+
+  // 超过迟测窗口：入口关闭，提交 409
+  makeLateStudent('EN-L02', 'LATE02', new Date(now - 130 * 3600 * 1000).toISOString());
+  const expiredStudent = makeClient();
+  await expiredStudent('POST', '/api/student/session', { code: 'EN-L02', claim: 'LATE02' });
+  await expiredStudent('POST', '/api/student/consent', { share: true, model: false });
+  const closed = await expiredStudent('GET', '/api/student/retest?course=english');
+  assert.equal(closed.json.open, false);
+  assert.match(closed.json.reason, /迟测窗口/);
+  const rejected = await expiredStudent('POST', '/api/student/retest', {
+    course: 'english', body: 'Fifteen of the 25 students we surveyed wanted the library to open earlier.',
+  });
+  assert.equal(rejected.status, 409);
+  assert.equal(rejected.json.error.code, 'retest_window_closed');
+});
+
+test('训练卡点报表：教师可见聚合与下钻，下钻不含作答正文', async () => {
+  const c = makeClient();
+  const session = await c('POST', '/api/student/session', {});
+  const learnerCode = session.json.learner.code;
+  await c('POST', '/api/student/consent', { share: true, model: false });
+  const list = await c('GET', '/api/student/exercises?course=english');
+  const ex = list.json.exercises.find((e) => e.code === 'EN-T1');
+  assert.ok(ex, '应有 EN-T1');
+  const firstBody = 'Everyone needs the library to stay open all night.';
+  const first = await c('POST', '/api/student/attempts', { exerciseId: ex.id, body: firstBody, elapsedSec: 95 });
+  assert.equal(first.status, 200);
+  const attemptId = first.json.attempt.id;
+
+  const hint1 = await c('POST', `/api/student/attempts/${attemptId}/hint`, { level: 1 });
+  assert.equal(hint1.status, 200);
+  const hint2 = await c('POST', `/api/student/attempts/${attemptId}/hint`, { level: 1 });
+  assert.equal(hint2.status, 200);
+  const msg = await c('POST', `/api/student/attempts/${attemptId}/message`, { text: '我想改成只指调查过的学生。' });
+  assert.equal(msg.status, 200);
+  const corr = await c('POST', `/api/student/attempts/${attemptId}/correction`, { body: 'Twelve of the 20 students surveyed wanted longer evening hours.' });
+  assert.equal(corr.status, 200);
+
+  const ins = await teacherEn('GET', '/api/teacher/training-insights?course=english');
+  assert.equal(ins.status, 200);
+  assert.ok(ins.json.totals.attempted >= 1);
+  const item = ins.json.exercises.find((e) => e.code === 'EN-T1');
+  assert.ok(item, '报表应包含 EN-T1');
+  assert.ok(item.hintTotal >= 2, `提示数应累计，实际 ${item.hintTotal}`);
+  assert.ok(item.avgRounds >= 0);
+  assert.ok(item.correctedRows >= 1);
+  assert.ok(typeof item.avgDurationSec === 'number');
+  assert.ok(ins.json.retestWindow && ins.json.retestWindow.lateHours >= 0);
+
+  const drill = await teacherEn('GET', `/api/teacher/training-insights?course=english&exerciseId=${ex.id}`);
+  assert.equal(drill.status, 200);
+  const row = drill.json.rows.find((r) => r.learnerCode === learnerCode);
+  assert.ok(row, '下钻应能找到这名学生');
+  assert.ok(row.hints >= 2 && row.rounds >= 1 && row.corrected === true);
+  assert.ok(!JSON.stringify(drill.json.rows).includes(firstBody), '下钻不得返回训练作答正文');
+  assert.ok(drill.json.rows.every((r) => !Object.hasOwn(r, 'body')));
+
+  // 权限与跨课校验
+  assert.equal((await teacherPg('GET', '/api/teacher/training-insights?course=english')).status, 403);
+  assert.equal((await makeClient()('GET', '/api/teacher/training-insights?course=english')).status, 401);
+  const pgExercise = db.prepare(`
+    SELECT e.id FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id
+    WHERE p.status = 'published' AND p.course_id = 'programming' AND e.role = 'training' LIMIT 1
+  `).get();
+  const cross = await teacherEn('GET', `/api/teacher/training-insights?course=english&exerciseId=${pgExercise.id}`);
+  assert.equal(cross.status, 404);
+});
+
+test('补判重跑：未同意模型不发请求；重跑幂等且不新增评分行', async () => {
+  const { config } = await import('../src/config.mjs');
+  let aiCalls = 0;
+  config.ai.baseUrl = 'http://fake-retry.local';
+  config.ai.apiKey = 'test-key';
+  config.ai.model = 'fake-model';
+  const realFetchImpl = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith('http://fake-retry.local')) {
+      aiCalls += 1;
+      const payload = {
+        k: 1, l: 1, m: 1,
+        reason_k: '有建议', reason_l: '引用了数据', reason_m: '范围合适',
+        evidence: 'Fifteen of the 25 students we surveyed',
+        confidence: 0.9,
+      };
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    return realFetchImpl(url, options);
+  };
+  try {
+    const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = 'english' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+    const exRow = db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND code = 'EN-R1'").get(pack.id);
+    assert.ok(exRow, '应有英语复测题 EN-R1');
+    const body = 'Fifteen of the 25 students we surveyed wanted the library to open earlier at the weekend, so I suggest opening at 8:00 on Saturdays.';
+    const learnerInfo = db.prepare(`INSERT INTO learners (anon_code, consent_share, consent_model, created_at, last_seen_at)
+      VALUES ('S-RETRY01', 1, 0, ?, ?)`).run(new Date().toISOString(), new Date().toISOString());
+    const learnerId = Number(learnerInfo.lastInsertRowid);
+    const attemptInfo = db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+      VALUES (?, 'english', ?, ?, 'retest_first', ?, ?)`).run(learnerId, pack.id, exRow.id, body, new Date().toISOString());
+    const attemptId = Number(attemptInfo.lastInsertRowid);
+    db.prepare("INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (?, 'B-RETRY01', 'pending', '', 'unavailable', ?)")
+      .run(attemptId, new Date().toISOString());
+
+    const denied = await teacherEn('POST', '/api/teacher/grading/retry', { attemptId });
+    assert.equal(denied.status, 409);
+    assert.equal(denied.json.error.code, 'consent_missing');
+    assert.equal(aiCalls, 0, '未同意模型时重跑不得发外部请求');
+
+    db.prepare('UPDATE learners SET consent_model = 1 WHERE id = ?').run(learnerId);
+    const firstRun = await teacherEn('POST', '/api/teacher/grading/retry', { attemptId });
+    assert.equal(firstRun.status, 200);
+    assert.equal(firstRun.json.unchanged, false);
+    assert.equal(firstRun.json.autoGraded.done, true);
+    assert.equal(aiCalls, 1);
+    assert.equal(firstRun.json.score.verdict, 'pass');
+
+    const secondRun = await teacherEn('POST', '/api/teacher/grading/retry', { attemptId });
+    assert.equal(secondRun.status, 200);
+    assert.equal(secondRun.json.unchanged, true, '已锁定的评分重跑应幂等');
+    assert.equal(aiCalls, 1, '第二次重跑不应再调模型');
+    const scoreCount = db.prepare('SELECT COUNT(*) AS n FROM scores WHERE attempt_id = ?').get(attemptId).n;
+    assert.equal(scoreCount, 1, '重跑不得新增评分行');
+  } finally {
+    globalThis.fetch = realFetchImpl;
+    config.ai.baseUrl = '';
+    config.ai.apiKey = '';
+    config.ai.model = '';
+  }
+});

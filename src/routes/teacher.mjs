@@ -3,6 +3,10 @@ import { nowIso, transaction } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { courseStats, adjudicateParticipant } from '../domain/stats.mjs';
 import { assess, sampleResult } from '../domain/checker.mjs';
+import { trainingInsights, exerciseDrilldown } from '../domain/metrics.mjs';
+import { autoGrade } from '../domain/scoring.mjs';
+import { graderStatus } from '../ai/grader.mjs';
+import { reserveAiCall } from '../ai/budget.mjs';
 import { parseExercise, requireCourseAccess, loadCourse, activePack, rubricItemsFor, courseRetestRubric } from './shared.mjs';
 
 function teacherCourses(ctx) {
@@ -52,7 +56,9 @@ export default function register(router) {
           state: row.state,
           reason: row.reason || null,
           early: Boolean(row.early),
+          late: Boolean(row.late),
           dueAt: row.dueAt || null,
+          lateUntil: row.lateUntil || null,
           trainingEndAt: session?.training_end_at || null,
           blindCode: row.blindCode || null,
         };
@@ -392,6 +398,89 @@ export default function register(router) {
     return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
   });
 
+  // ---- 训练卡点报表 ----
+  router.get('/api/teacher/training-insights', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const course = loadCourse(ctx.db, courseCode);
+
+    const exerciseId = Number(ctx.query.get('exerciseId') || 0);
+    if (exerciseId) {
+      const row = ctx.db.prepare(`
+        SELECT e.*, p.course_id AS course_code FROM exercises e
+        JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?
+      `).get(exerciseId);
+      if (!row || row.course_code !== courseCode) throw new HttpError(404, 'exercise_not_found', '没有这道训练题');
+      return {
+        course: { code: course.code, name: course.name },
+        exercise: { id: row.id, code: row.code, title: row.title, kind: row.kind, role: row.role },
+        rows: exerciseDrilldown(ctx.db, courseCode, exerciseId),
+      };
+    }
+
+    const data = trainingInsights(ctx.db, courseCode);
+    const stats = courseStats(ctx.db, courseCode);
+    return {
+      course: { code: course.code, name: course.name },
+      ...data,
+      late: stats?.late || { pass: 0, fail: 0, pending: 0 },
+      retestWindow: stats?.retestWindow || null,
+    };
+  });
+
+  // ---- 补判：把 pending 的复测重新自动判一次（幂等，不新增评分行） ----
+  router.post('/api/teacher/grading/retry', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const attemptId = Number(ctx.body?.attemptId);
+    const attempt = ctx.db.prepare('SELECT * FROM attempts WHERE id = ?').get(attemptId);
+    if (!attempt || attempt.stage !== 'retest_first') throw new HttpError(404, 'attempt_not_found', '没有这次复测作答');
+    requireCourseAccess(user, attempt.course_id);
+    const score = ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId);
+    if (!score) throw new HttpError(404, 'score_not_found', '这一次还没有评分记录');
+    if (score.locked_at) {
+      return { unchanged: true, reason: '这条评分已锁定，重跑不会改变结果', score };
+    }
+
+    const exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(attempt.exercise_id);
+    if (!exerciseRow) throw new HttpError(404, 'exercise_not_found', '这次复测关联的题目不存在');
+    const exercise = parseExercise(exerciseRow);
+    const learner = ctx.db.prepare('SELECT * FROM learners WHERE id = ?').get(attempt.learner_id);
+    if (!learner) throw new HttpError(404, 'learner_not_found', '这次复测关联的学习者不存在');
+
+    const graderReady = graderStatus().configured;
+    const consentModel = Boolean(learner.consent_model);
+    if (!consentModel) {
+      throw new HttpError(409, 'consent_missing', '学生未同意把作答交给外部模型：只能保持待人工复核，不能重跑模型判分');
+    }
+    const allowModel = consentModel && graderReady;
+    let note = null;
+    if (!graderReady) note = '服务端未配置模型：只重跑了规则可判部分';
+    if (allowModel) {
+      const budget = reserveAiCall(ctx.ipHash);
+      if (!budget.ok) throw new HttpError(429, 'ai_budget_exhausted', '模型调用额度已用完，请稍后再试或人工评分');
+    }
+
+    const graded = await autoGrade(ctx.db, {
+      attempt: { id: attemptId, body: attempt.body, explanation: attempt.explanation || '' },
+      exercise,
+      courseCode: attempt.course_id,
+      allowModel,
+    });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'retry_grade', String(attemptId), JSON.stringify({
+        allowModel, graderReady, source: graded.source, verdict: graded.verdict,
+      }));
+    const fresh = ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId);
+    return {
+      unchanged: false,
+      note,
+      autoGraded: { source: graded.source, verdict: graded.verdict, done: graded.verdict !== 'pending' },
+      score: fresh,
+    };
+  });
+
   // ---- 导出 ----
   router.get('/api/teacher/export', async (ctx) => {
     const user = requireUser(ctx, ['teacher', 'admin']);
@@ -401,10 +490,20 @@ export default function register(router) {
     const course = loadCourse(ctx.db, courseCode);
     const pack = activePack(ctx.db, courseCode);
     const participants = ctx.db.prepare('SELECT * FROM participants WHERE course_id = ? ORDER BY anon_code').all(courseCode);
-    const header = ['课程', '匿名编号', '组别', '前测分层', '分配状态', '练习结束时刻', '48小时应测时刻', '实际复测时刻', '到测情况', '复测判定', '盲评码', '题包版本'];
+    const header = ['课程', '匿名编号', '组别', '前测分层', '分配状态', '练习结束时刻', '48小时应测时刻', '实际复测时刻', '到测情况', '复测判定', '盲评码', '题包版本', '迟测窗口截止'];
     const rows = participants.map((p) => {
       const row = adjudicateParticipant(ctx.db, p);
       const session = ctx.db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(p.id);
+      const arrival = row.state === 'missing'
+        ? '缺测'
+        : row.state === 'pending'
+          ? (row.early ? '提前（待核）' : row.late ? '迟测（待评）' : '待结案')
+          : row.early ? '提前（待核）' : row.late ? '迟测' : '按时';
+      const verdictLabel = row.state === 'pass'
+        ? (row.late ? '达标（迟测）' : '达标')
+        : row.state === 'fail'
+          ? (row.late ? '未达标（迟测）' : '未达标')
+          : row.state === 'missing' ? '缺测' : '待定';
       return [
         course.name,
         p.anon_code,
@@ -414,10 +513,11 @@ export default function register(router) {
         session?.training_end_at || '',
         row.dueAt || '',
         session?.retest_at || '',
-        row.state === 'missing' ? '缺测' : row.state === 'pending' ? '待结案' : row.early ? '提前（待核）' : '按时',
-        row.state === 'pass' ? '达标' : row.state === 'fail' ? '未达标' : row.state === 'missing' ? '缺测' : '待定',
+        arrival,
+        verdictLabel,
         row.blindCode || '',
         pack ? `v${pack.version_no}` : '',
+        row.lateUntil || '',
       ];
     });
     // 防 CSV 公式注入：以 = + - @ 开头的单元格加前导单引号，Excel 不会当公式执行

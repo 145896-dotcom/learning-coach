@@ -1,6 +1,7 @@
 import { HttpError } from '../http.mjs';
 import { nowIso } from '../db.mjs';
 import { assess, chooseOption, isPass } from '../domain/checker.mjs';
+import { recordFirstAttemptMetrics, bumpAttemptMetric, upsertAttemptMetrics } from '../domain/metrics.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { appendTurn, getLearner, listTurns, parseExercise, activePack, revealFor } from './shared.mjs';
@@ -196,6 +197,7 @@ export default function registerTraining(router) {
     }
 
     const assessment = assess(exercise, body);
+    recordFirstAttemptMetrics(ctx.db, attemptId, assessment, ctx.body?.elapsedSec);
     // 公开演示时限额度：仅在真正需要调用模型时扣减额度；额度用完退回到规则追问
     const wantsModel = ctx.body?.mode === 'model' && Boolean(learner.consent_model);
     const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
@@ -269,6 +271,7 @@ export default function registerTraining(router) {
     const text = typeof entry === 'string' ? entry : entry.text || '';
     const question = typeof entry === 'object' ? entry.question || '看完提示，你打算先改哪一处？' : '看完提示，你打算先改哪一处？';
     const saved = appendTurn(ctx.db, attempt.id, { kind: 'hint', level, observation: text, question, source: 'rule' });
+    bumpAttemptMetric(ctx.db, attempt.id, 'hint_count');
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), 'student', ctx.learner.anon_code, 'hint', String(attempt.id), JSON.stringify({ level }));
     return { turn: saved, level };
@@ -307,6 +310,7 @@ export default function registerTraining(router) {
       source: turn.source,
       note: turn.needsHuman ? '连续两轮仍未定位，可以生成求助摘要' : turn.note || null,
     });
+    bumpAttemptMetric(ctx.db, attempt.id, 'rounds');
     return {
       turn: saved,
       assessment: { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message) },
@@ -325,8 +329,14 @@ export default function registerTraining(router) {
       VALUES (?, ?, ?, ?, ?, 'correction', ?, 'rule', 0, ?)`)
       .run(attempt.learner_id, attempt.participant_id, attempt.course_id, attempt.pack_version_id, attempt.exercise_id, body, nowIso());
     const assessment = assess(exercise, body);
+    const correctionId = Number(info.lastInsertRowid);
+    upsertAttemptMetrics(ctx.db, correctionId, {
+      verdict: assessment.verdict,
+      findings: assessment.findings || [],
+      durationSec: ctx.body?.elapsedSec,
+    });
     return {
-      correction: { id: Number(info.lastInsertRowid), body, createdAt: nowIso() },
+      correction: { id: correctionId, body, createdAt: nowIso() },
       original: { id: attempt.id, body: attempt.body, createdAt: attempt.created_at },
       assessment: { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message) },
       // 已经订正过，这时给参考答案不算泄题

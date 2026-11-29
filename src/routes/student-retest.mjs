@@ -34,7 +34,7 @@ export default function registerRetest(router) {
       return { available: false, reason: '你不在这门课的试点名单里；复测入口由助教在你的匿名编号下开通。' };
     }
     const session = trainingSession(ctx.db, participant.id);
-    const gate = retestGate({ trainingEndAt: session?.training_end_at, delayHours: config.retestDelayHours });
+    const gate = retestGate({ trainingEndAt: session?.training_end_at });
     const existing = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
       .get(learner.id, courseCode);
     let exerciseRow = session?.retest_exercise_id
@@ -49,9 +49,19 @@ export default function registerRetest(router) {
       available: true,
       open: gate.open && !existing,
       dueAt: gate.dueAt,
+      onTimeUntil: gate.onTimeUntil,
+      lateUntil: gate.lateUntil,
+      inLateWindow: gate.inLateWindow,
       reason: existing ? '你已经提交过复测，首次复测结果已锁定' : gate.reason,
       remainingMs: gate.remainingMs,
       delayHours: config.retestDelayHours,
+      // 应测时刻之后的宽限与迟测窗口：页面上要让学生知道现在提交会不会被标迟测
+      lateWindow: {
+        onTimeGraceHours: gate.onTimeGraceHours,
+        lateHours: gate.lateHours,
+        onTimeUntil: gate.onTimeUntil,
+        lateUntil: gate.lateUntil,
+      },
       // 复测是否会把作答发给外部模型：由学生自己的同意开关决定，页面上要写清楚
       grading: {
         consentModel: Boolean(learner.consent_model),
@@ -73,7 +83,7 @@ export default function registerRetest(router) {
             : null,
         }
         : null,
-      existing: existing ? { id: existing.id, createdAt: existing.created_at, body: existing.body } : null,
+      existing: existing ? { id: existing.id, createdAt: existing.created_at, body: existing.body, late: Boolean(existing.late) } : null,
     };
   });
 
@@ -92,8 +102,12 @@ export default function registerRetest(router) {
     if (!participant) throw new HttpError(403, 'not_enrolled', '你不在这门课的试点名单里');
     const session = trainingSession(ctx.db, participant.id);
     if (!session?.training_end_at) throw new HttpError(409, 'no_training_end', '助教尚未登记你的练习结束时间');
-    const gate = retestGate({ trainingEndAt: session.training_end_at, delayHours: config.retestDelayHours });
-    const classification = classifyRetest({ submittedAt: nowIso(), dueAt: gate.dueAt });
+    const gate = retestGate({ trainingEndAt: session.training_end_at });
+    const submittedAt = nowIso();
+    const classification = classifyRetest({ submittedAt, dueAt: gate.dueAt });
+    if (classification.expired) {
+      throw new HttpError(409, 'retest_window_closed', `已超过迟测窗口（应测时刻后 ${gate.lateHours} 小时），不再接收复测提交；请联系助教登记缺测原因。`);
+    }
 
     const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
       .get(learner.id, courseCode);
@@ -116,12 +130,14 @@ export default function registerRetest(router) {
     }
 
     const recordRepeat = (original) => {
-      ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
-                      VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?)`)
-        .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody, classification.early ? 1 : 0, nowIso());
+      ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, late, created_at)
+                      VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?, ?)`)
+        .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
+          classification.early ? 1 : 0, classification.late ? 1 : 0, nowIso());
       return {
         locked: true,
         repeated: true,
+        late: classification.late,
         message: '首次复测结果已锁定；这次作答只作补记，不改变原有判定。',
         original: { id: original.id, createdAt: original.created_at },
       };
@@ -130,14 +146,13 @@ export default function registerRetest(router) {
     const existing = loadExisting();
     if (existing) return recordRepeat(existing);
 
-    const submittedAt = nowIso();
     let attemptId;
     try {
       attemptId = transaction(ctx.db, (db) => {
-        const info = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, explanation, mode, early, created_at)
-          VALUES (?, ?, ?, ?, ?, 'retest_first', ?, ?, 'rule', ?, ?)`)
+        const info = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, explanation, mode, early, late, created_at)
+          VALUES (?, ?, ?, ?, ?, 'retest_first', ?, ?, 'rule', ?, ?, ?)`)
           .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
-            String(ctx.body?.explanation || '').slice(0, 1500), classification.early ? 1 : 0, submittedAt);
+            String(ctx.body?.explanation || '').slice(0, 1500), classification.early ? 1 : 0, classification.late ? 1 : 0, submittedAt);
         const id = Number(info.lastInsertRowid);
         const code = blindCode(`${courseCode}-${id}`);
         db.prepare('INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -154,6 +169,10 @@ export default function registerRetest(router) {
     }
 
     // 自动判分：规则能判的先判；只有学生明确同意、且服务端配好模型时，才把作答送给外部模型。
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'student', learner.anon_code, 'retest_submit', String(attemptId), JSON.stringify({
+        courseCode, early: classification.early, late: classification.late, dueAt: gate.dueAt,
+      }));
     const graderReady = graderStatus().configured;
     const consentModel = Boolean(learner.consent_model);
     let allowModel = consentModel && graderReady;
@@ -197,12 +216,17 @@ export default function registerRetest(router) {
       locked: true,
       repeated: false,
       early: classification.early,
+      late: classification.late,
+      timing: classification.reason,
+      lateWindow: { onTimeUntil: gate.onTimeUntil, lateUntil: gate.lateUntil, lateHours: gate.lateHours },
       dueAt: gate.dueAt,
       submittedAt,
       autoGraded,
       message: classification.early
         ? '你在 48 小时门槛之前提交了复测，这次记录会标为“提前作答（待核）”，不计入已达标。'
-        : '复测已提交并锁定，评阅完成后才会显示结果。',
+        : classification.late
+          ? `你在应测时刻之后提交，这次记录会标注为“迟测”（不影响判定，单列统计）。`
+          : '复测已提交并锁定，评阅完成后才会显示结果。',
       attempt: { id: attemptId, createdAt: submittedAt },
     };
   });

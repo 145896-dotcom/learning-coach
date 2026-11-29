@@ -54,6 +54,7 @@ const COLUMN_ADDITIONS = [
   ['scores', 'review_note', "TEXT NOT NULL DEFAULT ''"],
   ['scores', 'reviewed_at', 'TEXT'],
   ['attempts', 'explanation', "TEXT NOT NULL DEFAULT ''"],
+  ['attempts', 'late', 'INTEGER NOT NULL DEFAULT 0'],
   ['participants', 'claim_code', "TEXT NOT NULL DEFAULT ''"],
   ['books', 'ebook_status', "TEXT NOT NULL DEFAULT 'unknown'"],
   ['books', 'ebook_note', "TEXT NOT NULL DEFAULT ''"],

@@ -156,7 +156,9 @@ test('统计：缺测计入分母，差值为百分点', () => {
     { code: 'C-C03', group: 'commentary', pass: false },
   ];
   const now = new Date();
-  const trainingEnd = new Date(now.getTime() - 72 * 3600 * 1000).toISOString();
+  // 应测时刻 = trainingEnd + 48h；这里把练习结束放到 121 小时前，
+  // 让「缺测」的判定发生在迟测窗口（应测后 24h 宽限 + 72h 迟测）关闭之后
+  const trainingEnd = new Date(now.getTime() - 121 * 3600 * 1000).toISOString();
   rows.forEach((row, index) => {
     const info = db.prepare(`INSERT INTO participants (course_id, anon_code, group_code, stratum, allocation, created_at)
                              VALUES ('c1', ?, ?, 'A', 'assigned', '2026-01-01T00:00:00.000Z')`)
@@ -168,7 +170,7 @@ test('统计：缺测计入分母，差值为百分点', () => {
     const learner = db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES (?, '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run(row.code);
     const attempt = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
                                 VALUES (?, ?, 'c1', ?, ?, 'retest_first', 'x', ?)`)
-      .run(Number(learner.lastInsertRowid), pid, packId, exerciseId, new Date(now.getTime() - 10 * 3600 * 1000).toISOString());
+      .run(Number(learner.lastInsertRowid), pid, packId, exerciseId, new Date(now.getTime() - 71 * 3600 * 1000).toISOString());
     db.prepare(`INSERT INTO scores (attempt_id, blind_code, k, l, verdict, locked_at, created_at)
                 VALUES (?, ?, 1, ?, ?, ?, '2026-01-01T00:00:00.000Z')`)
       .run(Number(attempt.lastInsertRowid), `B-${index}`, row.pass ? 1 : 0, row.pass ? 'pass' : 'fail', new Date().toISOString());
@@ -456,4 +458,132 @@ test('复测自动判分：未同意模型时不发外部请求，同意后才�
     db.close();
     Object.assign(config.ai, prev);
   }
+});
+
+test('复测：提前/按时/迟测/逾期四态与迟到窗口', () => {
+  const dueAt = '2026-11-30T12:00:00.000Z';
+  const at = (hours) => new Date(new Date(dueAt).getTime() + hours * 3600 * 1000).toISOString();
+
+  assert.equal(classifyRetest({ submittedAt: at(-1), dueAt }).early, true);
+  assert.equal(classifyRetest({ submittedAt: at(0), dueAt }).onTime, true);
+  assert.equal(classifyRetest({ submittedAt: at(24), dueAt }).onTime, true, '按时宽限内（边界）仍算按时');
+  const late = classifyRetest({ submittedAt: at(25), dueAt });
+  assert.equal(late.late, true);
+  assert.equal(late.onTime, false);
+  assert.equal(classifyRetest({ submittedAt: at(72), dueAt }).late, true, '迟测窗口终点（边界）仍受理');
+  assert.equal(classifyRetest({ submittedAt: at(73), dueAt }).expired, true);
+
+  // 把宽限和迟测窗口都关掉时回到严格 48 小时：应测时刻之后即逾期
+  assert.equal(classifyRetest({ submittedAt: at(1), dueAt, onTimeGraceHours: 0, lateHours: 0 }).expired, true);
+  // 只关迟测窗口、保留按时宽限：仍在宽限内算按时
+  assert.equal(classifyRetest({ submittedAt: at(1), dueAt, lateHours: 0 }).onTime, true);
+
+  // 门槛：应测前 / 按时窗口 / 迟测窗口 / 窗口关闭
+  const trainingEndAt = new Date(new Date(dueAt).getTime() - 48 * 3600 * 1000).toISOString();
+  const before = retestGate({ trainingEndAt, now: new Date(new Date(dueAt).getTime() - 1 * 3600 * 1000) });
+  assert.equal(before.open, false);
+  const ontime = retestGate({ trainingEndAt, now: new Date(new Date(dueAt).getTime() + 1 * 3600 * 1000) });
+  assert.equal(ontime.open, true);
+  assert.equal(ontime.inLateWindow, false);
+  const inLate = retestGate({ trainingEndAt, now: new Date(new Date(dueAt).getTime() + 25 * 3600 * 1000) });
+  assert.equal(inLate.open, true);
+  assert.equal(inLate.inLateWindow, true);
+  const closed = retestGate({ trainingEndAt, now: new Date(new Date(dueAt).getTime() + 73 * 3600 * 1000) });
+  assert.equal(closed.open, false);
+  assert.match(closed.reason, /迟测窗口/);
+});
+
+test('统计：迟测通过单列，不进按时达标率分子', () => {
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('c9','迟到测试课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('c9', 1, 'published', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  db.prepare("INSERT INTO exercises (pack_version_id, code, role, kind, title, question) VALUES (1,'T9','retest','choice','t','q')").run();
+  const packId = db.prepare('SELECT id FROM pack_versions').get().id;
+  const exerciseId = db.prepare('SELECT id FROM exercises').get().id;
+  const now = new Date();
+  // 应测时刻 = now - 73h；按时截止 now - 49h；迟测窗口截止 now - 1h
+  const trainingEnd = new Date(now.getTime() - 121 * 3600 * 1000).toISOString();
+
+  const add = (code, { attemptAt, pass, scoreLocked = true } = {}) => {
+    const info = db.prepare(`INSERT INTO participants (course_id, anon_code, group_code, stratum, allocation, created_at)
+                             VALUES ('c9', ?, 'coach', 'A', 'assigned', '2026-01-01T00:00:00.000Z')`).run(code);
+    const pid = Number(info.lastInsertRowid);
+    db.prepare("INSERT INTO pilot_sessions (participant_id, training_end_at, updated_at) VALUES (?, ?, '2026-01-01T00:00:00.000Z')").run(pid, trainingEnd);
+    if (!attemptAt) return;
+    const learner = db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES (?, '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run(code);
+    const late = new Date(attemptAt).getTime() > new Date(now.getTime() - 49 * 3600 * 1000).getTime();
+    const attempt = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, early, late, created_at)
+                                VALUES (?, ?, 'c9', ?, ?, 'retest_first', 'x', 0, ?, ?)`)
+      .run(Number(learner.lastInsertRowid), pid, packId, exerciseId, late ? 1 : 0, attemptAt);
+    db.prepare(`INSERT INTO scores (attempt_id, blind_code, k, l, verdict, locked_at, created_at) VALUES (?, ?, 1, 1, ?, ?, '2026-01-01T00:00:00.000Z')`)
+      .run(Number(attempt.lastInsertRowid), `B-${code}`, pass ? 'pass' : 'fail', scoreLocked ? new Date().toISOString() : null);
+  };
+  const hoursAgo = (h) => new Date(now.getTime() - h * 3600 * 1000).toISOString();
+  add('L-T01', { attemptAt: hoursAgo(60), pass: true });   // 按时通过
+  add('L-T02', { attemptAt: hoursAgo(40), pass: true });   // 迟测通过
+  add('L-T03', { attemptAt: hoursAgo(40), pass: false });  // 迟测未通过
+  add('L-T04');                                            // 超过迟测窗口：缺测
+  const stats = courseStats(db, 'c9', now);
+  assert.equal(stats.groups.coach.assigned, 4);
+  assert.equal(stats.groups.coach.pass, 1, '按时通过只算按时');
+  assert.equal(stats.groups.coach.latePass, 1);
+  assert.equal(stats.groups.coach.lateFail, 1);
+  assert.equal(stats.groups.coach.missing, 1);
+  assert.equal(stats.late.pass, 1);
+  assert.equal(stats.late.fail, 1);
+  assert.equal(stats.groups.coach.rate, 1 / 4, '迟测通过不进按时达标率分子，但仍计入分母');
+  db.close();
+});
+
+test('训练卡点：指标聚合、缺失指标回退、下钻不含作答正文', async () => {
+  const { recordFirstAttemptMetrics, bumpAttemptMetric, trainingInsights, exerciseDrilldown, clampDurationSec } = await import('../src/domain/metrics.mjs');
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('c8','卡点测试课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('c8', 1, 'published', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, checker_json)
+              VALUES (1, 'Q1', 'training', 'choice', '单选题', '选一个', ?)`)
+    .run(JSON.stringify({ kind: 'choice', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }], answer: 'A' }));
+  const packId = db.prepare('SELECT id FROM pack_versions').get().id;
+  const exerciseId = db.prepare('SELECT id FROM exercises').get().id;
+  const nowIsoStr = new Date().toISOString();
+
+  const learner1 = Number(db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('L1', ?, ?)").run(nowIsoStr, nowIsoStr).lastInsertRowid);
+  const learner2 = Number(db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('L2', ?, ?)").run(nowIsoStr, nowIsoStr).lastInsertRowid);
+  const first1 = Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'c8', ?, ?, 'first', 'A，因为……', ?)`).run(learner1, packId, exerciseId, nowIsoStr).lastInsertRowid);
+  recordFirstAttemptMetrics(db, first1, { verdict: 'deny', findings: [{ message: '选错了' }] }, 999999);
+  bumpAttemptMetric(db, first1, 'hint_count');
+  bumpAttemptMetric(db, first1, 'hint_count');
+  bumpAttemptMetric(db, first1, 'rounds');
+  db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'c8', ?, ?, 'correction', 'B', ?)`).run(learner1, packId, exerciseId, nowIsoStr);
+
+  // 第二条首答故意不写指标，靠 coach_turns 回退
+  const first2 = Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'c8', ?, ?, 'first', 'A', ?)`).run(learner2, packId, exerciseId, nowIsoStr).lastInsertRowid);
+  db.prepare(`INSERT INTO coach_turns (attempt_id, turn_no, kind, content, source, created_at) VALUES (?, 1, 'feedback', '追问', 'rule', ?)`).run(first2, nowIsoStr);
+  db.prepare(`INSERT INTO coach_turns (attempt_id, turn_no, kind, content, source, created_at) VALUES (?, 2, 'hint', '提示', 'rule', ?)`).run(first2, nowIsoStr);
+
+  const ins = trainingInsights(db, 'c8');
+  assert.equal(ins.totals.attempted, 2);
+  const row = ins.exercises.find((item) => item.code === 'Q1');
+  assert.equal(row.attempted, 2);
+  assert.equal(row.firstDeny, 1);
+  assert.equal(row.firstPass, 1, '缺指标的首答应能回退判定');
+  assert.equal(row.hintRate, 1);
+  assert.equal(row.avgHints, 1.5);
+  assert.equal(row.needsHelp, 1);
+  assert.ok(row.avgDurationSec === 7200, '耗时上限裁剪到 2 小时');
+
+  const drill = exerciseDrilldown(db, 'c8', exerciseId);
+  assert.equal(drill.length, 2);
+  assert.ok(drill.every((item) => !Object.hasOwn(item, 'body')), '下钻不返回作答正文');
+  assert.ok(drill.some((item) => item.learnerCode === 'L1' && item.hints === 2 && item.corrected === true));
+
+  assert.equal(clampDurationSec(-1), null);
+  assert.equal(clampDurationSec('abc'), null);
+  assert.equal(clampDurationSec(12.6), 13);
+  db.close();
 });

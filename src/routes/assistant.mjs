@@ -5,7 +5,6 @@ import { stratifiedAssign, newSeed } from '../domain/groups.mjs';
 import { claimCode } from '../auth.mjs';
 import { retestGate } from '../domain/retest.mjs';
 import { loadCourse, requireCourseAccess } from './shared.mjs';
-import { config } from '../config.mjs';
 
 function assistantCourses(ctx) {
   requireUser(ctx, ['assistant', 'admin']);
@@ -14,7 +13,8 @@ function assistantCourses(ctx) {
 
 function sessionSummary(db, participant) {
   const session = db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(participant.id);
-  const gate = retestGate({ trainingEndAt: session?.training_end_at, delayHours: config.retestDelayHours });
+  const gate = retestGate({ trainingEndAt: session?.training_end_at });
+  const retest = db.prepare("SELECT late, created_at FROM attempts WHERE participant_id = ? AND stage = 'retest_first'").get(participant.id);
   return {
     participantId: participant.id,
     code: participant.anon_code,
@@ -25,6 +25,10 @@ function sessionSummary(db, participant) {
     allocation: participant.allocation,
     trainingEndAt: session?.training_end_at || null,
     dueAt: gate.dueAt,
+    onTimeUntil: gate.onTimeUntil || null,
+    lateUntil: gate.lateUntil || null,
+    inLateWindow: Boolean(gate.inLateWindow),
+    late: Boolean(retest?.late),
     retestAt: session?.retest_at || null,
     earlyVerified: Boolean(session?.early_verified),
     missingReason: session?.missing_reason || '',

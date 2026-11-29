@@ -8,6 +8,7 @@ const state = {
   course: null,
   courseSub: 'packs',
   reviewFilter: 'needs',
+  insightsExercise: null,
   data: {},
   loginError: '',
   loginUsername: '',
@@ -90,7 +91,8 @@ function pct(rate) { return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`
 function stateBadge(row) {
   const map = { pass: ['badge-ok', '达标'], fail: ['badge-danger', '未达标'], missing: ['badge-warn', '缺测'], pending: ['badge-neutral', '待结案'], excluded: ['badge-neutral', '未分配'] };
   const [cls, label] = map[row.state] || ['badge-neutral', row.state];
-  return `<span class="badge ${cls}">${esc(label)}</span>`;
+  const late = row.late ? '<span class="badge badge-warn" style="margin-left:4px">迟测</span>' : '';
+  return `<span class="badge ${cls}">${esc(label)}</span>${late}`;
 }
 
 function packStatusBadge(status) {
@@ -325,6 +327,12 @@ async function loadCourse() {
   if (!state.course && courses[0]) state.course = courses[0].course.code;
   const detail = await api(`/api/teacher/course/${encodeURIComponent(state.course)}`);
   state.data.course = detail;
+  if (state.courseSub === 'insights') {
+    detail.insights = await api(`/api/teacher/training-insights?course=${encodeURIComponent(state.course)}`);
+    if (state.insightsExercise) {
+      detail.insightsDrilldown = await api(`/api/teacher/training-insights?course=${encodeURIComponent(state.course)}&exerciseId=${state.insightsExercise}`);
+    }
+  }
   renderCoursePanel(courses, detail);
 }
 
@@ -372,6 +380,77 @@ function renderCoursePanel(courses, detail) {
           </tbody>
         </table>
       </div>`;
+  } else if (sub === 'insights') {
+    const ins = detail.insights || { totals: {}, exercises: [], late: {}, retestWindow: null };
+    const totals = ins.totals || {};
+    const late = ins.late || {};
+    const win = ins.retestWindow;
+    const drill = detail.insightsDrilldown || null;
+    const fmtDur = (sec) => (sec == null ? '—' : `${Math.floor(sec / 60)} 分 ${String(sec % 60).padStart(2, '0')} 秒`);
+    const metricCards = `
+      <div class="metric-grid" style="margin:14px 0">
+        <div class="metric-card"><div class="label">训练作答</div><div class="val">${totals.attempted ?? 0}</div></div>
+        <div class="metric-card"><div class="label">覆盖题目</div><div class="val">${totals.exercises ?? 0}</div></div>
+        <div class="metric-card"><div class="label">需要关注</div><div class="val">${totals.needsHelp ?? 0}</div></div>
+        <div class="metric-card"><div class="label">复测待判</div><div class="val">${totals.pendingGrading ?? 0}</div></div>
+        <div class="metric-card"><div class="label">迟测（通过 / 未通过 / 待评）</div><div class="val" style="font-size:16px">${late.pass ?? 0} / ${late.fail ?? 0} / ${late.pending ?? 0}</div></div>
+      </div>`;
+    const windowNote = win
+      ? `<p class="tiny muted" style="margin-bottom:12px">应测时刻后 ${win.onTimeGraceHours} 小时内算按时；之后至应测后 ${win.lateHours} 小时为迟测窗口（照常判分、单列统计，不进按时达标率分子）。</p>`
+      : '';
+    if (drill) {
+      tableHtml = `
+        ${metricCards}
+        <div class="row" style="margin-bottom:12px">
+          <button class="btn btn-sm" data-action="insights-back">← 返回题目列表</button>
+          <strong class="mono">${esc(drill.exercise.code)}</strong>
+          <span>${esc(drill.exercise.title)}</span>
+          <span class="badge badge-neutral">${esc(drill.exercise.kind)}</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>编号</th><th>首答判定</th><th>提示</th><th>追问轮次</th><th>耗时</th><th>已订正</th><th>需关注</th><th>最后作答</th></tr></thead>
+            <tbody>
+              ${drill.rows.map((r) => `
+                <tr>
+                  <td class="mono">${esc(r.learnerCode)}</td>
+                  <td>${r.firstVerdict === 'accept' ? '<span class="badge badge-ok">通过</span>' : r.firstVerdict === 'deny' ? '<span class="badge badge-danger">未通过</span>' : '<span class="badge badge-warn">追问</span>'}</td>
+                  <td class="mono">${r.hints}</td>
+                  <td class="mono">${r.rounds}</td>
+                  <td class="mono tiny">${fmtDur(r.durationSec)}</td>
+                  <td>${r.corrected ? '<span class="badge badge-ok">已订正</span>' : '<span class="muted tiny">未订正</span>'}</td>
+                  <td>${r.needsHelp ? '<span class="badge badge-warn">需关注</span>' : '—'}</td>
+                  <td class="tiny mono muted">${fmtTime(r.lastAt)}</td>
+                </tr>`).join('') || '<tr><td colspan="8" class="empty">这道题还没有训练作答</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+    } else {
+      tableHtml = `
+        ${metricCards}
+        ${windowNote}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>题目</th><th>题型</th><th>作答</th><th>首答通过 / 未通过</th><th>提示率</th><th>平均提示</th><th>平均轮次</th><th>平均耗时</th><th>订正率</th><th>需关注</th><th></th></tr></thead>
+            <tbody>
+              ${ins.exercises.map((item) => `
+                <tr>
+                  <td><span class="mono tiny muted">${esc(item.code)}</span><div class="small">${esc(item.title)}</div></td>
+                  <td class="tiny muted">${esc(item.kind)}</td>
+                  <td class="mono">${item.attempted}</td>
+                  <td class="mono">${item.firstPass} / ${item.firstDeny}</td>
+                  <td class="mono">${pct(item.hintRate)}</td>
+                  <td class="mono">${item.avgHints}</td>
+                  <td class="mono">${item.avgRounds}</td>
+                  <td class="mono tiny">${fmtDur(item.avgDurationSec)}</td>
+                  <td class="mono">${pct(item.correctionRate)}</td>
+                  <td>${item.needsHelp ? `<span class="badge badge-warn">${item.needsHelp}</span>` : '—'}</td>
+                  <td><button class="btn btn-sm" data-action="insights-exercise" data-id="${item.exerciseId}">下钻</button></td>
+                </tr>`).join('') || '<tr><td colspan="11" class="empty">这门课还没有训练作答</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+    }
   } else {
     tableHtml = `
       <div class="table-wrap">
@@ -405,6 +484,7 @@ function renderCoursePanel(courses, detail) {
         <button class="seg-btn ${sub === 'packs' ? 'active' : ''}" data-action="course-sub" data-sub="packs">题包 (${detail.packs.length})</button>
         <button class="seg-btn ${sub === 'participants' ? 'active' : ''}" data-action="course-sub" data-sub="participants">受试者 (${detail.participants.length})</button>
         <button class="seg-btn ${sub === 'samples' ? 'active' : ''}" data-action="course-sub" data-sub="samples">样例 (${detail.samples.length})</button>
+        <button class="seg-btn ${sub === 'insights' ? 'active' : ''}" data-action="course-sub" data-sub="insights">训练卡点</button>
       </div>
     </div>
     ${tableHtml}`,
@@ -459,7 +539,10 @@ function renderReviewPanel(courses, data) {
         ${item.explanation ? `<p class="small muted" style="margin-top:8px">临界值解释：${esc(item.explanation)}</p>` : ''}
         ${item.note ? `<p class="tiny muted" style="margin-top:8px">判定依据：${esc(item.note)}</p>` : ''}
         <div class="row" style="margin-top:14px;justify-content:space-between">
-          <div>${!pending && !reviewed ? `<button class="btn btn-sm btn-primary" data-action="quick-confirm" data-attempt="${item.attemptId}">✓ 确认无误</button>` : ''}</div>
+          <div>
+            ${pending ? `<button class="btn btn-sm" data-action="retry-grade" data-attempt="${item.attemptId}">重跑自动判分</button>` : ''}
+            ${!pending && !reviewed ? `<button class="btn btn-sm btn-primary" data-action="quick-confirm" data-attempt="${item.attemptId}">✓ 确认无误</button>` : ''}
+          </div>
           <details ${pending ? 'open' : ''} style="flex:1">
             <summary style="cursor:pointer;font-size:12.5px;color:var(--accent-bright);text-align:right">${pending ? '填写评分' : '修改判定'}</summary>
             <form data-review-form data-attempt="${item.attemptId}" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
@@ -567,8 +650,25 @@ root.addEventListener('click', async (event) => {
   if (action === 'close-rail') { state.railOpen = false; renderShell(); await loadTab(); return; }
 
   if (action === 'logout') { await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {}); state.user = null; renderLogin(); return; }
-  if (action === 'open-course') { state.course = el.dataset.code; state.tab = 'course'; renderShell(); await loadTab(); return; }
-  if (action === 'course-sub') { state.courseSub = el.dataset.sub; if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course); return; }
+  if (action === 'open-course') { state.course = el.dataset.code; state.tab = 'course'; state.courseSub = 'packs'; state.insightsExercise = null; renderShell(); await loadTab(); return; }
+  if (action === 'course-sub') {
+    state.courseSub = el.dataset.sub;
+    state.insightsExercise = null;
+    if (state.courseSub === 'insights') { await loadCourse(); return; }
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'insights-exercise') { state.insightsExercise = Number(el.dataset.id); await loadCourse(); return; }
+  if (action === 'insights-back') { state.insightsExercise = null; await loadCourse(); return; }
+  if (action === 'retry-grade') {
+    try {
+      const d = await api('/api/teacher/grading/retry', { method: 'POST', body: { attemptId: Number(el.dataset.attempt) } });
+      if (d.unchanged) toast(d.reason || '评分已锁定，无需重跑');
+      else toast(d.autoGraded?.done ? '重跑完成：已自动判定' : `重跑完成：仍待人工（${d.note || '规则可判部分已更新'}）`);
+      await loadTab();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
   if (action === 'review-filter') { state.reviewFilter = el.dataset.filter; if (state.data.review && state.data.overview) renderReviewPanel(state.data.overview.courses, state.data.review); return; }
 
   if (action === 'quick-confirm') {

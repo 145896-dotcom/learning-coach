@@ -143,6 +143,18 @@ CREATE TABLE IF NOT EXISTS coach_turns (
   created_at TEXT NOT NULL
 );
 
+-- 训练卡点指标：每题一次训练/订正的判定摘要、提示依赖与耗时。
+-- 只放可聚合的数字与判定，不放学生作答原文（教师报表不暴露训练正文）。
+CREATE TABLE IF NOT EXISTS attempt_metrics (
+  attempt_id   INTEGER PRIMARY KEY REFERENCES attempts(id) ON DELETE CASCADE,
+  verdict      TEXT,
+  findings_json TEXT NOT NULL DEFAULT '[]',
+  hint_count   INTEGER NOT NULL DEFAULT 0,
+  rounds       INTEGER NOT NULL DEFAULT 0,
+  duration_sec INTEGER,
+  updated_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS favorites (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,

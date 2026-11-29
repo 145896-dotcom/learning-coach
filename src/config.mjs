@@ -52,6 +52,11 @@ export const config = {
   backupDir: resolve(dataDir, 'backups'),
   credentialsFile: resolve(dataDir, 'demo-credentials.txt'),
   retestDelayHours: toInt(process.env.RETEST_DELAY_HOURS, 48),
+  // 应测时刻之后的“按时”宽限：在 dueAt + 这个小时数内提交仍算按时。
+  retestOnTimeGraceHours: Math.max(0, toInt(process.env.RETEST_ON_TIME_GRACE_HOURS, 24)),
+  // 迟测窗口：超过按时宽限、但还没超过 dueAt + 这个小时数，仍可提交，只标记迟到（不改判）。
+  // 设 0 等价于严格 48 小时门槛（迟测窗口关闭）。
+  retestLateHours: Math.max(0, toInt(process.env.RETEST_LATE_HOURS, 72)),
   passGapPoints: Number.parseFloat(process.env.PASS_GAP_POINTS || '15'),
   spotCheckPercent: toInt(process.env.SPOT_CHECK_PERCENT, 10),
   sessionTtlHours: 12,

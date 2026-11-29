@@ -28,6 +28,7 @@ const state = {
   bookDetail: null,
   bookDetailLoading: false,
   exercise: null,
+  exerciseStartedAt: null,
   attempt: null,
   turns: [],
   assessment: null,
@@ -1194,12 +1195,13 @@ function renderRetestView() {
   } else if (r.existing) {
     cardBody = `
       <div class="notice notice-info">
-        <strong>首次复测已提交并锁定</strong>（${fmtTime(r.existing.createdAt)}）。复测期间不提供答案或解析。
+        <strong>首次复测已提交并锁定</strong>（${fmtTime(r.existing.createdAt)}）${r.existing.late ? '<span class="badge badge-warn" style="margin-left:6px">迟测</span>' : ''}。复测期间不提供答案或解析。
       </div>`;
   } else if (!r.open) {
     cardBody = `
       <div class="notice notice-warn">
-        <strong>${esc(r.reason)}</strong> · 开放时间：${fmtTime(r.dueAt)}
+        <strong>${esc(r.reason)}</strong> · 应测时刻：${fmtTime(r.dueAt)}
+        ${r.lateUntil ? `<br><span class="tiny muted">迟测窗口截止：${fmtTime(r.lateUntil)}</span>` : ''}
       </div>`;
   } else {
     const ex = r.exercise || {};
@@ -1223,8 +1225,12 @@ function renderRetestView() {
           <span>可选：允许这次复测由外部 AI 模型参与判分；不勾选则只做规则判定，其余由老师人工复核。</span>
         </label>
       </div>` : '';
+    const lateNotice = r.inLateWindow
+      ? `<div class="notice notice-warn" style="margin-bottom:12px"><strong>已超过应测时刻</strong>：现在提交会标注为“迟测”，判定与评分规则不变；迟测窗口截止 ${fmtTime(r.lateUntil)}。</div>`
+      : '';
     cardBody = `
       <div class="badge badge-ok" style="margin-bottom:12px">已开放 · 无提示新题</div>
+      ${lateNotice}
       ${consentBlock}
       ${gradingNotice}
       <div class="material-box">${richText(ex.material || '')}</div>
@@ -1325,6 +1331,7 @@ async function openCourse(code) {
 async function openExercise(id) {
   const data = await api(`/api/student/exercise/${id}`);
   state.exercise = data.exercise;
+  state.exerciseStartedAt = Date.now();
   const existing = state.exercises.find((e) => e.id === Number(id));
   if (existing?.attemptId) { await openAttempt(existing.attemptId); return; }
   state.nav = 'courses';
@@ -1452,9 +1459,10 @@ root.addEventListener('click', async (event) => {
       state.learner.consentModel = Boolean(model);
     }
     await withBusy(el, async () => {
+      const elapsedSec = state.exerciseStartedAt ? Math.round((Date.now() - state.exerciseStartedAt) / 1000) : null;
       const data = await api('/api/student/attempts', {
         method: 'POST',
-        body: { exerciseId: state.exercise.id, body, mode: state.learner.consentModel ? 'model' : 'rule' },
+        body: { exerciseId: state.exercise.id, body, mode: state.learner.consentModel ? 'model' : 'rule', elapsedSec },
       });
       if (data.alreadySubmitted) toast('展示已保存的首次记录');
       state.attempt = { ...data.attempt, body: data.attempt.body ?? body };
@@ -1502,7 +1510,8 @@ root.addEventListener('click', async (event) => {
       : (document.getElementById('correction-body')?.value || '');
     if (!body.trim()) { toast(isChoice ? '请选一项作为订正' : '请先写下订正内容', 'error'); return; }
     await withBusy(el, async () => {
-      const data = await api(`/api/student/attempts/${state.attempt.id}/correction`, { method: 'POST', body: { body } });
+      const elapsedSec = state.exerciseStartedAt ? Math.round((Date.now() - state.exerciseStartedAt) / 1000) : null;
+      const data = await api(`/api/student/attempts/${state.attempt.id}/correction`, { method: 'POST', body: { body, elapsedSec } });
       state.corrections = [...state.corrections, data.correction];
       state.reference = data.reference || state.reference;
       toast(data.assessment.verdict === 'accept' ? '订正已满足可核对条件' : '订正已保存，参考答案已解锁');
