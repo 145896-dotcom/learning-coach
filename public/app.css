@@ -1106,6 +1106,7 @@ pre.summary {
 .book-card[data-palette="base"] .book-cover { background: linear-gradient(160deg, #4f46e5, #312e81); }
 .book-card[data-palette="pro"]  .book-cover { background: linear-gradient(160deg, #0891b2, #164e63); }
 .book-card[data-palette="gen"]  .book-cover { background: linear-gradient(160deg, #b45309, #78350f); }
+.book-card[data-palette="oer"]  .book-cover { background: linear-gradient(160deg, #059669, #064e3b); }
 
 .book-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .book-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }

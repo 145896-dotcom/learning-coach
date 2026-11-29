@@ -7,8 +7,8 @@ import { requireUser } from '../auth.mjs';
 import { getLearner } from './shared.mjs';
 import { accessForBook, flattenAccess, CHANNELS, CARSI } from '../seed/channels.mjs';
 
-const CATEGORIES = ['公共基础课', '专业课 · 408', '通识与思政'];
-const KINDS = ['教材', '参考书'];
+const CATEGORIES = ['公共基础课', '专业课 · 408', '通识与思政', '开放获取'];
+const KINDS = ['教材', '参考书', '开放教材'];
 const SHELF_STATUS = ['want', 'reading', 'done'];
 const LOAN_DAYS = 14;
 
@@ -30,6 +30,8 @@ function rowToBook(row, courseNames = {}) {
     summary: row.summary,
     link: row.link,
     sortOrder: row.sort_order,
+    ebookStatus: row.ebook_status || 'unknown',
+    ebookNote: row.ebook_note || '',
     updatedAt: row.updated_at,
   };
 }

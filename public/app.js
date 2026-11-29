@@ -464,7 +464,7 @@ function renderLibraryResults() {
 }
 
 function renderBookCard(book) {
-  const palette = book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
+  const palette = book.category.includes('开放获取') ? 'oer' : book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
   const entry = shelfEntryFor(book.id);
   const loan = entry?.loan || null;
   return `
@@ -473,7 +473,7 @@ function renderBookCard(book) {
     <div class="book-body">
       <div class="book-top">
         <h3 class="book-title">${esc(book.title)}</h3>
-        <span class="badge ${book.kind === '参考书' ? 'badge-warn' : 'badge-ok'}">${esc(book.kind)}</span>
+        <span class="badge ${book.kind === '参考书' ? 'badge-warn' : book.kind === '开放教材' ? 'badge-info' : 'badge-ok'}">${esc(book.kind)}</span>
       </div>
       <div class="book-sub">${esc([book.edition, book.publisher, book.year].filter(Boolean).join(' · '))}</div>
       <div class="book-authors">${esc(book.authors)}</div>
@@ -481,7 +481,7 @@ function renderBookCard(book) {
       <div class="book-tags">
         ${entry ? `<span class="chip chip-shelf">${SHELF_LABELS[entry.status]}${entry.status !== 'done' ? ` ${entry.progress}%` : ''}</span>` : ''}
         ${loan ? `<span class="chip ${loan.overdue ? 'chip-danger' : 'chip-warn'}">借阅中${loan.overdue ? '·逾期' : ` · 剩 ${loan.daysLeft} 天`}</span>` : ''}
-        ${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
+        ${book.ebookStatus === 'yes' ? `<span class="chip chip-shelf">有电子版</span>` : book.ebookStatus === 'no' ? `<span class="chip">无电子版</span>` : ''}${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
       </div>
     </div>
   </article>`;
@@ -516,7 +516,7 @@ function renderShelfBoard() {
 
 function renderShelfCard(item) {
   const book = item.book;
-  const palette = book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
+  const palette = book.category.includes('开放获取') ? 'oer' : book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
   return `
   <article class="book-card" data-palette="${palette}" data-action="open-book" data-id="${book.id}" tabindex="0" role="button">
     <div class="book-cover" aria-hidden="true"><span>${esc(book.title.slice(0, 2))}</span></div>
@@ -592,8 +592,8 @@ function renderBookModal() {
       <div class="book-modal-meta">
         ${book.isbn ? `<span class="mono tiny">ISBN ${esc(book.isbn)}</span>` : '<span class="tiny muted">ISBN 未收录</span>'}
         <span class="chip">${esc(book.category)}</span>
-        <span class="badge ${book.kind === '参考书' ? 'badge-warn' : 'badge-ok'}">${esc(book.kind)}</span>
-        ${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
+        <span class="badge ${book.kind === '参考书' ? 'badge-warn' : book.kind === '开放教材' ? 'badge-info' : 'badge-ok'}">${esc(book.kind)}</span>
+        ${book.ebookStatus === 'yes' ? `<span class="chip chip-shelf">有电子版</span>` : book.ebookStatus === 'no' ? `<span class="chip">无电子版</span>` : ''}${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
       </div>
 
       <div class="book-modal-section">

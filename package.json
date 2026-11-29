@@ -18,6 +18,8 @@
     "generate": "node src/scripts/generate.mjs",
     "rotate-secrets": "node src/scripts/rotate-secrets.mjs",
     "seed-books": "node src/scripts/seed-books.mjs",
+    "ebook-checklist": "node src/scripts/ebook-checklist.mjs",
+    "ebook-import": "node src/scripts/ebook-import.mjs",
     "serve:public": "node src/server.mjs",
     "reset": "node src/scripts/reset.mjs",
     "backup": "node src/scripts/backup.mjs",

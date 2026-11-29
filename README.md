@@ -114,6 +114,40 @@ Windows 下也可以在资源管理器里双击项目根目录的 `start.cmd`：
 | 开放获取 | Open Textbook Library、OpenStax、LibreTexts、DOAB、维基教科书 |
 | 馆藏检索 | 国家图书馆书目检索、豆瓣读书 |
 
+### 开放获取替代教材
+
+14 门课各配了 1–2 本免费正版教材（`category = 开放获取`、`kind = 开放教材`），学生端参考书单与图书馆检索都能看到。
+
+| 课程 | 替代教材 | 授权 |
+| --- | --- | --- |
+| 高等数学 | OpenStax *Calculus Volume 1*（第 1–3 章） | CC BY-NC-SA |
+| 线性代数 | Hefferon *Linear Algebra*（第 1–4 章） | GFDL / CC |
+| 概率论 | OpenStax *Introductory Statistics*（第 3 章） | CC BY |
+| 大学物理 | OpenStax *University Physics Vol 1*（第 5 / 8 / 9 章） | CC BY |
+| 大学化学 | OpenStax *Chemistry 2e*（第 3–4 章） | CC BY |
+| 数据结构 | *Open Data Structures* | CC BY |
+| 计算机组成原理 | nand2tetris 课程材料 | 免费开放 |
+| 操作系统 | *OSTEP* | 免费 PDF |
+| 计算机网络 | *Computer Networks: A Systems Approach* | CC BY |
+| 程序设计 | Wikibooks *C Programming* | CC BY-SA |
+| 大学日语 | Tae Kim 语法指南 | CC BY-NC-SA |
+| 学术写作 / 英语 | Purdue OWL | 免费 |
+| 人文通识阅读 | ctext.org 古籍全文 | 公版 |
+
+思政与军事两门没有合适的开放教材，明确标注为无开放替代。
+
+### 正版电子版核对
+
+高教书苑、科学文库、文泉学堂都要登录，而且是前端渲染，没有可自动查询的公开接口，因此不做爬取，改为人工核对流程：
+
+```bash
+npm run ebook-checklist     # 生成 data/ebook-checklist.csv（23 本书 + 国图检索直链 + 三平台入口）
+# 打开 CSV 逐行核对，把「电子版」列填 Y 或 N，备注写平台名
+npm run ebook-import -- data/ebook-checklist.csv
+```
+
+导回后书目带 `ebook_status`（yes / no / unknown），卡片上显示「有电子版 / 无电子版」标记。
+
 匹配规则在 `src/seed/channels.mjs`：先按出版社命中，再叠加通用平台。**只登记入口，不提供任何正文或绕过授权的下载方式。**
 
 接口：

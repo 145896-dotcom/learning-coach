@@ -379,6 +379,24 @@ test('教材库可以检索与筛选', async () => {
   assert.equal(none.json.total, 0);
 });
 
+test('每门课都有开放获取替代教材', async () => {
+  const client = makeClient();
+  const oer = await client('GET', `/api/books?category=${encodeURIComponent('开放获取')}`);
+  assert.ok(oer.json.total >= 12, `开放获取应有至少 12 本，实际 ${oer.json.total}`);
+  assert.ok(oer.json.books.every((b) => b.kind === '开放教材'));
+  assert.ok(oer.json.books.every((b) => b.link.startsWith('https://')), '开放教材必须有可访问链接');
+
+  const covered = new Set();
+  for (const book of oer.json.books) for (const code of book.courses) covered.add(code);
+  // 14 门课有开放获取替代（思政与军事两门没有合适的开放教材）
+  assert.ok(covered.size >= 12, `开放教材应覆盖至少 12 门课，实际 ${covered.size}`);
+
+  const calc = await client('GET', '/api/books?course=calculus');
+  assert.ok(calc.json.books.some((b) => b.kind === '开放教材'), '高数课应能看到开放教材替代');
+
+  const list = await client('GET', '/api/books');
+  assert.ok(list.json.books.every((b) => ['unknown', 'yes', 'no'].includes(b.ebookStatus)), '电子版状态应只有三种取值');
+});
 test('获取途径按出版社匹配，且区分校园网/出版社/开放获取', async () => {
   const client = makeClient();
   const list = await client('GET', '/api/books');

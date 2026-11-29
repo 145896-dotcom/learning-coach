@@ -52,6 +52,8 @@ const COLUMN_ADDITIONS = [
   ['scores', 'reviewed_at', 'TEXT'],
   ['attempts', 'explanation', "TEXT NOT NULL DEFAULT ''"],
   ['participants', 'claim_code', "TEXT NOT NULL DEFAULT ''"],
+  ['books', 'ebook_status', "TEXT NOT NULL DEFAULT 'unknown'"],
+  ['books', 'ebook_note', "TEXT NOT NULL DEFAULT ''"],
 ];
 
 function ensureColumns(db) {
