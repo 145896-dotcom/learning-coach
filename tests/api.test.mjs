@@ -379,6 +379,27 @@ test('教材库可以检索与筛选', async () => {
   assert.equal(none.json.total, 0);
 });
 
+test('获取途径按出版社匹配，且区分校园网/出版社/开放获取', async () => {
+  const client = makeClient();
+  const list = await client('GET', '/api/books');
+  const tsinghua = list.json.books.find((b) => (b.publisher || '').includes('清华大学'));
+  assert.ok(tsinghua, '应有清华社的书');
+
+  const detail = await client('GET', `/api/books/${tsinghua.id}`);
+  const access = detail.json.access;
+  assert.ok(access.campus.some((c) => c.name === '文泉学堂'), '清华社应命中文泉学堂');
+  assert.equal(access.agency.id, 'carsi');
+  assert.ok(access.open.length >= 3, '开放获取至少 3 个来源');
+  assert.ok(access.search.some((s) => s.label.includes('国家图书馆')));
+
+  const hep = list.json.books.find((b) => (b.publisher || '').includes('高等教育'));
+  const hepDetail = await client('GET', `/api/books/${hep.id}`);
+  assert.ok(hepDetail.json.access.publisher.some((p) => p.name.includes('高教书苑')), '高教社应给出高教书苑');
+
+  const channels = await client('GET', '/api/channels');
+  assert.ok(channels.json.channels.length >= 12);
+  assert.equal(channels.json.agency.name, 'CARSI 校外访问');
+});
 test('电子图书馆：书架 / 笔记 / 借阅', async () => {
   const client = makeClient();
   await client('POST', '/api/student/session', {});

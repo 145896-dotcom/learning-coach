@@ -538,6 +538,36 @@ function renderShelfCard(item) {
   </article>`;
 }
 
+const ACCESS_GROUPS = [
+  { key: 'campus', title: '校园网 / CARSI', hint: '需在校园网 IP 内，或用学校 VPN / CARSI 账号认证' },
+  { key: 'publisher', title: '出版社官方', hint: '出版社自建平台，部分可在线阅读或需购买' },
+  { key: 'open', title: '开放获取（免费）', hint: '不限 IP，可直接阅读或下载，多为英文' },
+  { key: 'search', title: '馆藏与版本检索', hint: '查全国馆藏、版本与定价' },
+];
+
+function renderAccessSection(access) {
+  if (!access) return '<div class="tiny muted">暂无获取途径信息。</div>';
+  const groups = ACCESS_GROUPS
+    .map((group) => ({ ...group, items: group.key === 'campus'
+      ? [...(access.campus || []), access.agency].filter(Boolean)
+      : (access[group.key] || []) }))
+    .filter((group) => group.items.length);
+
+  return groups.map((group) => `
+    <div class="access-group">
+      <div class="access-head">
+        <span class="access-title">${esc(group.title)}</span>
+        <span class="tiny muted">${esc(group.hint)}</span>
+      </div>
+      <div class="access-list">
+        ${group.items.map((item) => `
+          <a class="access-item" href="${esc(item.url || item.href)}" target="_blank" rel="noreferrer noopener">
+            <span class="access-name">${esc(item.name || item.label)} ↗</span>
+            ${item.note ? `<span class="access-note">${esc(item.note)}</span>` : ''}
+          </a>`).join('')}
+      </div>
+    </div>`).join('');
+}
 function renderBookModal() {
   const detail = state.bookDetail;
   if (!detail) return '';
@@ -605,11 +635,12 @@ function renderBookModal() {
       </div>` : ''}
 
       <div class="book-modal-section">
-        <div class="section-label">阅读入口</div>
-        <p class="tiny muted" style="margin-bottom:8px">本馆只收书目与章节信息，不提供教材正文。下列入口用于查看版本、试读或查馆藏。</p>
-        <div class="book-links">
-          ${links.map((link) => `<a class="btn btn-sm" href="${esc(link.href)}" target="_blank" rel="noreferrer noopener">${esc(link.label)} ↗</a>`).join('')}
-        </div>
+        <div class="section-label">获取途径</div>
+        <p class="tiny muted" style="margin:0 0 12px">
+          本馆只收书目与章节信息，不提供教材正文。下面按「校园网 / CARSI → 出版社官方 → 开放获取 → 馆藏检索」排列，能否打开取决于你学校是否订购。
+        </p>
+        ${renderAccessSection(detail.access)}
+      </div>
       </div>
 
       <div class="book-modal-section">

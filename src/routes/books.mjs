@@ -5,6 +5,7 @@ import { HttpError } from '../http.mjs';
 import { nowIso } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { getLearner } from './shared.mjs';
+import { accessForBook, flattenAccess, CHANNELS, CARSI } from '../seed/channels.mjs';
 
 const CATEGORIES = ['公共基础课', '专业课 · 408', '通识与思政'];
 const KINDS = ['教材', '参考书'];
@@ -52,22 +53,12 @@ function scoreHit(book, q) {
   return score;
 }
 
-/** 合法阅读入口：出版社页面 + 国家图书馆书目检索 + 豆瓣（只做检索，不提供正文） */
-function readingLinks(book) {
-  const query = book.isbn || `${book.title} ${book.authors}`.trim();
-  const links = [];
-  if (book.link) links.push({ label: '出版社页面', href: book.link, kind: 'publisher' });
-  links.push({
-    label: '国家图书馆书目检索',
-    href: `http://opac.nlc.cn/F?func=find-b&find_code=WRD&request=${encodeURIComponent(query)}`,
-    kind: 'library',
-  });
-  links.push({
-    label: '豆瓣读书（版本与书评）',
-    href: `https://search.douban.com/book/subject_search?search_text=${encodeURIComponent(query)}`,
-    kind: 'community',
-  });
-  return links;
+/** 合法获取途径：校园网/CARSI 平台、出版社官方平台、开放获取、通用检索 */
+function buildAccess(book) {
+  const access = accessForBook(book);
+  const links = flattenAccess(access);
+  if (book.link) links.unshift({ label: '出版社页面', href: book.link, kind: 'publisher', note: '本书的官方介绍页。' });
+  return { access, links };
 }
 
 function shelfFor(db, learnerId, bookId) {
@@ -179,6 +170,11 @@ export default function register(router) {
     };
   });
 
+  // 获取途径总览：校园网 / CARSI 平台、出版社官方、开放获取
+  router.get('/api/channels', async () => ({
+    channels: CHANNELS,
+    agency: CARSI,
+  }));
   router.get('/api/books/:id', async (ctx) => {
     const row = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(Number(ctx.params.id));
     if (!row) throw new HttpError(404, 'book_not_found', '没有这本书');
@@ -186,7 +182,8 @@ export default function register(router) {
     const book = rowToBook(row, courseNameMap(ctx.db));
     return {
       book,
-      links: readingLinks(book),
+      access: buildAccess(book).access,
+      links: buildAccess(book).links,
       shelf: shelfFor(ctx.db, learner?.id, book.id),
       loan: openLoan(ctx.db, learner?.id, book.id),
       notes: notesFor(ctx.db, learner?.id, book.id),
