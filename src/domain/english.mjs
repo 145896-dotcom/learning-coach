@@ -73,7 +73,7 @@ export function analyzeEnglish(text, spec = {}) {
   const dataCited = hasCount || (hasCount && hasTotal);
 
   const lower = trimmed.toLowerCase();
-  const overreach = ABSOLUTE_MARKERS.filter((m) => lower.includes(m.token));
+  const overreach = ABSOLUTE_MARKERS.filter((m) => new RegExp(`\\b${m.token.replace(/\s+/g, '\\s+')}\\b`, 'i').test(lower));
   for (const marker of overreach) {
     findings.push({
       code: 'scope_overreach',

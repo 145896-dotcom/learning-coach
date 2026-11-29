@@ -17,6 +17,7 @@
     "backfill-explain": "node src/scripts/backfill-explanations.mjs",
     "generate": "node src/scripts/generate.mjs",
     "rotate-secrets": "node src/scripts/rotate-secrets.mjs",
+    "seed-books": "node src/scripts/seed-books.mjs",
     "serve:public": "node src/server.mjs",
     "reset": "node src/scripts/reset.mjs",
     "backup": "node src/scripts/backup.mjs",

@@ -6,10 +6,19 @@ import { COURSES } from './seed/content.mjs';
 
 const db = openDatabase();
 
-// 课程目录跟随源码：改标题/摘要不用重建数据库
-const syncCourse = db.prepare('UPDATE courses SET name = ?, summary = ?, status = ?, owner_role = ?, sort_order = ? WHERE code = ?');
+// 课程目录跟随源码：改标题/摘要或新增课程不用重建数据库
+const syncCourse = db.prepare(`
+  INSERT INTO courses (code, name, status, summary, owner_role, sort_order)
+  VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(code) DO UPDATE SET
+    name = excluded.name,
+    summary = excluded.summary,
+    status = excluded.status,
+    owner_role = excluded.owner_role,
+    sort_order = excluded.sort_order
+`);
 for (const course of COURSES) {
-  syncCourse.run(course.name, course.summary, course.status, course.ownerRole, course.sortOrder, course.code);
+  syncCourse.run(course.code, course.name, course.status, course.summary, course.ownerRole, course.sortOrder);
 }
 
 const app = createApp({ db });

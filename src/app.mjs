@@ -1,4 +1,4 @@
-import { HttpError, Router, parseCookies, readJson, resolveStatic, sendJson, serveStatic } from './http.mjs';
+import { HttpError, Router, clientIpHash, parseCookies, readJson, resolveStatic, sendJson, serveStatic } from './http.mjs';
 import { userFromToken } from './auth.mjs';
 import { nowIso } from './db.mjs';
 import registerAuth from './routes/auth.mjs';
@@ -6,6 +6,7 @@ import registerStudent from './routes/student.mjs';
 import registerTeacher from './routes/teacher.mjs';
 import registerAssistant from './routes/assistant.mjs';
 import registerAdmin from './routes/admin.mjs';
+import registerBooks from './routes/books.mjs';
 import { config } from './config.mjs';
 
 const SECURITY_HEADERS = {  'x-content-type-options': 'nosniff',
@@ -22,6 +23,7 @@ export function createRouter() {
   registerTeacher(router);
   registerAssistant(router);
   registerAdmin(router);
+  registerBooks(router);
   return router;
 }
 
@@ -57,6 +59,7 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
         body = await readJson(req);
       }
     }
+    const ipHash = clientIpHash(req, { trustProxy: Boolean(appConfig.trustProxy) });
     return {
       req,
       res,
@@ -71,9 +74,9 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
       user,
       learner,
       sessionToken: token,
-      ipHash: (req.socket && req.socket.remoteAddress) || 'unknown',
+      ipHash,
       isHttps: Boolean(req.socket && req.socket.encrypted)
-        || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https',
+        || (Boolean(appConfig.trustProxy) && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https'),
     };
   }
 
@@ -82,7 +85,7 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
     for (const [key, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(key, value);
     const method = req.method.toUpperCase();
     const isApi = req.url.startsWith('/api/');
-    const ip = (req.socket && req.socket.remoteAddress) || 'unknown';
+    const ip = clientIpHash(req, { trustProxy: Boolean(appConfig.trustProxy) });
 
     try {
       if (req.url === '/healthz') {

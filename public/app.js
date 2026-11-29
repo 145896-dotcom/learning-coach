@@ -1,15 +1,20 @@
-const app = document.getElementById('app');
+const root = document.getElementById('root');
 const toastEl = document.getElementById('toast');
-const codeEl = document.getElementById('student-code');
-const bannerEl = document.getElementById('banner');
+
+const PAGE_SIZE = 24;
 
 const state = {
   learner: null,
   courses: [],
   demo: false,
+  publicDemo: false,
+  // 顶层导航：courses | progress | retest | favorites
+  nav: 'courses',
+  // courses 下的子视图：grid | list | exercise | attempt
+  subview: 'grid',
   course: null,
   exercises: [],
-  view: 'home',
+  books: [],
   exercise: null,
   attempt: null,
   turns: [],
@@ -19,21 +24,66 @@ const state = {
   favorites: [],
   progress: [],
   retest: null,
+  retestCourse: '',
   summary: null,
   pending: false,
   consentDraft: false,
   modelDraft: false,
   entryError: '',
   entryCode: '',
-  exerciseLimit: 20,
-  exerciseFilter: '',
   claimNeeded: false,
-  progressAll: false,
   claimValue: '',
   courseFilter: '',
+  courseCategory: 'all',
+  exerciseFilter: '',
+  exerciseLimit: PAGE_SIZE,
+  railOpen: false,
 };
 
-const PAGE_SIZE = 20;
+const COURSE_CATS = [
+  { key: 'all', label: '全部' },
+  { key: 'stem', label: '数理基础' },
+  { key: 'cs', label: '计算机 408' },
+  { key: 'lang', label: '语言写作' },
+  { key: 'hum', label: '人文通识' },
+];
+
+const CAT_BY_CODE = {
+  physics: { key: 'stem', label: '数理基础' },
+  'engineering-physics': { key: 'stem', label: '数理基础' },
+  calculus: { key: 'stem', label: '数理基础' },
+  'linear-algebra': { key: 'stem', label: '数理基础' },
+  probability: { key: 'stem', label: '数理基础' },
+  chemistry: { key: 'stem', label: '数理基础' },
+  programming: { key: 'cs', label: '计算机 408' },
+  'data-structures': { key: 'cs', label: '计算机 408' },
+  'computer-organization': { key: 'cs', label: '计算机 408' },
+  'operating-systems': { key: 'cs', label: '计算机 408' },
+  'computer-networks': { key: 'cs', label: '计算机 408' },
+  english: { key: 'lang', label: '语言写作' },
+  japanese: { key: 'lang', label: '语言写作' },
+  'academic-writing': { key: 'lang', label: '语言写作' },
+  reading: { key: 'hum', label: '人文通识' },
+  military: { key: 'hum', label: '人文通识' },
+  history: { key: 'hum', label: '人文通识' },
+};
+
+const ICONS = {
+  library: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 5.5A1.5 1.5 0 015.5 4H9v16H5.5A1.5 1.5 0 014 18.5v-13z"/><path d="M9 4h4.5A1.5 1.5 0 0115 5.5v13A1.5 1.5 0 0113.5 20H9"/><path d="M17 5l3 15" stroke-linecap="round"/></svg>',
+  courses: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  progress: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  retest: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>',
+  favorites: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z" stroke-linejoin="round"/></svg>',
+  menu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+};
+
+function categoryOf(code) {
+  return CAT_BY_CODE[code] || { key: 'hum', label: '公共课' };
+}
+
+function kindLabel(kind) {
+  return { english: '英文写作', program: '比较条件', numeric: '数值计算', open: '开放作答', choice: '单项判断' }[kind] || '练习';
+}
 
 class ApiError extends Error {
   constructor(message, code, status) {
@@ -51,10 +101,8 @@ async function api(path, { method = 'GET', body } = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let data = {};
-  try { data = await res.json(); } catch { /* empty body */ }
-  if (!res.ok) {
-    throw new ApiError(data?.error?.message || `请求失败（${res.status}）`, data?.error?.code, res.status);
-  }
+  try { data = await res.json(); } catch { /* empty */ }
+  if (!res.ok) throw new ApiError(data?.error?.message || `请求失败（${res.status}）`, data?.error?.code, res.status);
   return data;
 }
 
@@ -67,28 +115,15 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-// 题库里的数学题是 LaTeX 源码（$...$ / $$...$$），这里渲染成公式；
-// 没有 KaTeX 时退回成等宽文本，至少不会把反斜杠当成乱码。
 function renderTex(tex, displayMode) {
   if (window.katex && typeof window.katex.renderToString === 'function') {
     try {
-      return window.katex.renderToString(tex, {
-        displayMode,
-        throwOnError: false,
-        strict: false,
-        trust: false,
-        output: 'html',
-      });
-    } catch {
-      /* 落到下面的兜底 */
-    }
+      return window.katex.renderToString(tex, { displayMode, throwOnError: false, strict: false, trust: false, output: 'html' });
+    } catch { /* fallback */ }
   }
   return `<code class="tex-fallback">${esc(tex)}</code>`;
 }
 
-/**
- * 把一段文本渲染成 HTML：普通文字转义，$...$ / $$...$$ 交给 KaTeX。
- */
 function richText(value) {
   const raw = String(value ?? '');
   if (!raw.includes('$')) return esc(raw);
@@ -96,17 +131,17 @@ function richText(value) {
   return parts.map((part, index) => {
     if (index % 2 === 0) return esc(part);
     const display = part.startsWith('$$');
-    const tex = display ? part.slice(2, -2) : part.slice(1, -1);
-    return renderTex(tex, display);
+    return renderTex(display ? part.slice(2, -2) : part.slice(1, -1), display);
   }).join('');
 }
 
 let toastTimer = null;
-function toast(message, kind = '') {  if (!toastEl) return;
+function toast(message, kind = '') {
+  if (!toastEl) return;
   toastEl.textContent = message;
   toastEl.className = `toast show ${kind}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 3200);
+  toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 3000);
 }
 
 function fmtTime(iso) {
@@ -124,8 +159,6 @@ function verdictBadge(verdict, kind) {
   return '<span class="badge badge-warn">还需要补充</span>';
 }
 
-const VERDICT_TEXT = { accept: '接受', deny: '否定', ask: '追问' };
-
 async function boot() {
   try {
     const data = await api('/api/student/bootstrap');
@@ -134,38 +167,60 @@ async function boot() {
     state.demo = data.demo;
     state.publicDemo = Boolean(data.publicDemo);
     if (state.learner) {
-      codeEl.hidden = false;
-      codeEl.textContent = `匿名编号 ${state.learner.code}`;
+      state.retestCourse = state.learner.participant?.courseId || state.courses[0]?.code || 'english';
       await Promise.all([loadFavorites(), loadProgress()]);
     }
-    renderBanner();
     render();
   } catch (error) {
-    app.innerHTML = `<div class="card"><p class="notice notice-danger">${esc(error.message)}</p></div>`;
+    root.innerHTML = `<div class="auth-stage"><div class="auth-panel"><p class="notice notice-danger">${esc(error.message)}</p></div></div>`;
   }
 }
 
-function renderBanner() {
-  if (!state.demo) { bannerEl.innerHTML = ''; return; }
-  bannerEl.innerHTML = `
-    <div class="banner"><div class="wrap">
-      <strong>演示模式</strong>
-      <span>当前界面里的统计与名单均为开发验证用的演示数据，不代表真实试点结果。${state.publicDemo ? ' 这是公开演示环境：数据随时可能被清空，请不要填写真实个人信息。' : ''}</span>
-    </div></div>`;
-}
-
 async function loadFavorites() {
-  try {
-    const data = await api('/api/student/favorites');
-    state.favorites = data.favorites;
-  } catch { state.favorites = []; }
+  try { state.favorites = (await api('/api/student/favorites')).favorites; } catch { state.favorites = []; }
 }
 
 async function loadProgress() {
+  try { state.progress = (await api('/api/student/progress')).courses; } catch { state.progress = []; }
+}
+
+async function loadLibrary() {
   try {
-    const data = await api('/api/student/progress');
-    state.progress = data.courses;
-  } catch { state.progress = []; }
+    const data = await api('/api/books');
+    state.library = data.books || [];
+    state.libraryFacets = data.facets || { categories: [], kinds: [], courses: [] };
+    state.libraryLoaded = true;
+  } catch {
+    state.library = [];
+    state.libraryLoaded = true;
+  }
+}
+
+/** 教材库的检索与筛选（书目只有几十本，纯前端过滤即可，输入即时出结果） */
+function filteredLibrary() {
+  const q = state.libraryQuery.trim().toLowerCase();
+  const needle = q.replace(/\s+/g, '');
+  return state.library.filter((book) => {
+    if (state.libraryCategory && book.category !== state.libraryCategory) return false;
+    if (state.libraryKind && book.kind !== state.libraryKind) return false;
+    if (state.libraryCourse && !book.courses.includes(state.libraryCourse)) return false;
+    if (!needle) return true;
+    const haystack = [
+      book.title, book.subtitle, book.authors, book.edition, book.publisher,
+      book.year, book.isbn, book.chapters, book.summary, book.category, book.kind,
+      ...(book.courseNames || []),
+    ].join('').toLowerCase().replace(/\s+/g, '');
+    return haystack.includes(needle);
+  });
+}
+
+async function loadRetest(courseCode) {  const target = courseCode || state.retestCourse || state.learner?.participant?.courseId || 'english';
+  state.retestCourse = target;
+  try { state.retest = await api(`/api/student/retest?course=${encodeURIComponent(target)}`); } catch { state.retest = null; }
+}
+
+function totalProgressCount() {
+  return state.progress.reduce((sum, c) => sum + (c.items?.length || 0), 0);
 }
 
 function render() {
@@ -175,476 +230,663 @@ function render() {
     ? document.activeElement.selectionStart
     : null;
 
-  if (!state.learner) app.innerHTML = renderEntry();
-  else if (state.view === 'exercise') app.innerHTML = renderExercise();
-  else if (state.view === 'attempt') app.innerHTML = renderAttempt();
-  else app.innerHTML = renderHome();
+  if (!state.learner) {
+    root.innerHTML = renderEntry();
+  } else {
+    root.innerHTML = renderShell();
+    if (state.nav === 'courses' && state.subview === 'list') renderExerciseItems();
+  }
 
-  // 全量重绘会丢焦点，键盘/读屏用户每次操作都要重新 Tab，这里尽量还原
   if (activeId) {
     const el = document.getElementById(activeId);
     if (el && typeof el.focus === 'function') {
       el.focus();
       if (caret !== null && typeof el.setSelectionRange === 'function') {
-        try { el.setSelectionRange(caret, caret); } catch { /* 不支持选区就算了 */ }
+        try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
       }
     }
   }
 }
 
-/* ---------------- 入口 ---------------- */
+/* ---------------- Fullscreen Obsidian Entry ---------------- */
 
 function renderEntry() {
-  const live = (state.courses || []).filter((c) => c.status === 'live' && c.pack);
-  const pending = (state.courses || []).filter((c) => !(c.status === 'live' && c.pack));
-  const liveNames = live.slice(0, 6).map((c) => esc(c.name));
+  const totalExercises = state.courses.reduce((sum, c) => sum + (c.trainingCount || 0), 0);
   return `
-  <div class="layout">
-    <section>
-      <div class="card">
-        <h1>带着你写下的那一步进来</h1>
-        <p class="muted" style="margin-top:6px">选一门课、一道练习，写下你自己的尝试。陪练只问一个问题，帮你找到该看的那一处。</p>
-        <div class="divider"></div>
-        <div class="field">
-          <span>匿名编号 <span class="hint">（继续上次的进度就填原来的编号；留空则生成新的）</span></span>
-          <input type="text" id="entry-code" placeholder="例如 E-T01 或 S-7K3M9Q" autocomplete="off" value="${esc(state.entryCode)}" aria-label="匿名编号">
-        </div>
-        <div class="field" id="claim-field" ${state.claimNeeded ? '' : 'hidden'}>
-          <span>激活码 <span class="hint">（助教分配编号时一并给你的 6 位码，没有它绑不上受试者身份）</span></span>
-          <input type="text" id="entry-claim" placeholder="例如 K7QM2P" autocomplete="off" value="${esc(state.claimValue)}" aria-label="激活码">
-        </div>
-        <div class="row">
-          <button class="btn btn-primary" data-action="enter">进入</button>
-          <button class="btn" data-action="new-code">生成新编号</button>
-        </div>
-        ${state.entryError ? `<p class="notice notice-danger" style="margin-top:12px">${esc(state.entryError)}</p>` : ''}
+  <div class="auth-stage">
+    <div class="auth-topbar">
+      <div class="row tight">
+        <span class="brand-gem" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17L12 5l7 12"/><path d="M8.5 14h7"/></svg>
+        </span>
+        <strong style="font-size:14.5px">学习陪练</strong>
       </div>
-      <div class="card">
-        <h3>这个页面会保存什么</h3>
-        <ul class="list-plain">
-          <li>首次作答保存后<strong>不可覆盖</strong>；订正另存一份，界面上对照显示。</li>
-          <li>只有你点了同意，作答才会进入试点记录，助教才能看到你的匿名编号。</li>
-          <li>默认不把原文发送给模型服务；需要更灵活的追问时再单独打开。</li>
-          <li>复测入口在训练结束 <strong>48 个自然小时</strong>后才开放，由服务端核对。</li>
-        </ul>
+      <div class="row tight">
+        ${state.demo ? '<span class="badge badge-warn">演示模式</span>' : ''}
+        <a class="btn btn-sm btn-ghost" href="/staff.html">教学控制台 →</a>
       </div>
-    </section>
-    <aside>
-      <div class="card">
-        <h3>当前可练 ${live.length} 门</h3>
-        <ul class="list-plain">
-          ${liveNames.map((n) => `<li>${n}</li>`).join('')}
-          ${live.length > liveNames.length ? `<li class="muted">等 ${live.length} 门课程</li>` : ''}
-          ${pending.length ? `<li class="muted">${pending.length} 门还没有发布的题包</li>` : ''}
-        </ul>
+    </div>
+
+    <div class="auth-hero">
+      <div class="auth-eyebrow">${state.courses.length} 门公共课 · ${totalExercises.toLocaleString()} 道练习</div>
+      <h1>带着你写下的<br>第一步进来</h1>
+      <p>提交你的尝试，只看一处可核对的细节，只回答一个问题。订正之后对照解析，48 小时后独立复测。</p>
+    </div>
+
+    <div class="auth-panel">
+      <div class="field">
+        <span>匿名编号 <span class="hint">留空则立即为你生成新编号</span></span>
+        <input type="text" id="entry-code" placeholder="输入已有编号（如 E-T01）或直接点击开始" autocomplete="off" value="${esc(state.entryCode)}" aria-label="匿名编号">
       </div>
-    </aside>
+      <div class="field" id="claim-field" ${state.claimNeeded ? '' : 'hidden'}>
+        <span>激活码 <span class="hint">助教发放的 6 位认领码</span></span>
+        <input type="text" id="entry-claim" placeholder="例如 K7QM2P" autocomplete="off" value="${esc(state.claimValue)}" aria-label="激活码">
+      </div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn btn-primary grow" data-action="enter">${state.entryCode ? '进入工作台' : '生成编号并开始 →'}</button>
+        ${state.entryCode ? '<button class="btn" data-action="new-code">新编号</button>' : ''}
+      </div>
+      ${state.entryError ? `<p class="notice notice-danger" style="margin-top:12px">${esc(state.entryError)}</p>` : ''}
+    </div>
+
+    <div class="auth-pillars">
+      <div class="pillar"><strong>一次只问一个问题</strong><span>直接引用你原句或条件里的具体位置，不堆砌提示。</span></div>
+      <div class="pillar"><strong>订正后才给参考答案</strong><span>首稿永久保留不可覆盖，改完再核对标准解析。</span></div>
+      <div class="pillar"><strong>48 小时独立复测</strong><span>服务端核对时间门槛，无提示新题验证真正掌握。</span></div>
+    </div>
   </div>`;
 }
 
-/* ---------------- 首页 ---------------- */
+/* ---------------- Workspace Shell ---------------- */
 
-function renderHome() {
-  const course = state.course ? state.courses.find((c) => c.code === state.course) : null;
+function renderShell() {
+  const isFocus = state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt');
   return `
-  <div class="layout">
-    <section>
-      ${course ? renderExerciseList(course) : renderCourseGrid()}
-    </section>
-    <aside>
-      ${renderRetestPanel()}
-      ${renderProgressPanel()}
-      ${renderFavoritePanel()}
+  <div class="workspace ${state.railOpen ? 'rail-open' : ''}">
+    <div class="rail-backdrop" data-action="close-rail"></div>
+    <aside class="rail">
+      <div class="rail-brand">
+        <span class="brand-gem" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17L12 5l7 12"/><path d="M8.5 14h7"/></svg>
+        </span>
+        <div>
+          <strong>学习陪练</strong>
+          <span>Obsidian Studio</span>
+        </div>
+      </div>
+
+      <div class="rail-section">工作区</div>
+      <nav class="rail-nav" aria-label="主导航">
+        <button class="nav-item ${state.nav === 'courses' ? 'active' : ''}" data-action="go-nav" data-nav="courses">
+          ${ICONS.courses}<span>探索课程</span><span class="nav-count">${state.courses.length}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'progress' ? 'active' : ''}" data-action="go-nav" data-nav="progress">
+          ${ICONS.progress}<span>我的进度</span><span class="nav-count">${totalProgressCount()}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'retest' ? 'active' : ''}" data-action="go-nav" data-nav="retest">
+          ${ICONS.retest}<span>48h 复测</span>
+        </button>
+        <button class="nav-item ${state.nav === 'favorites' ? 'active' : ''}" data-action="go-nav" data-nav="favorites">
+          ${ICONS.favorites}<span>自查收藏</span><span class="nav-count">${state.favorites.length}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'library' ? 'active' : ''}" data-action="go-nav" data-nav="library">
+          ${ICONS.library}<span>教材库</span><span class="nav-count">${state.library.length || ''}</span>
+        </button>
+      </nav>
+
+      <div class="rail-spacer"></div>
+
+      ${state.demo ? `
+      <div class="rail-demo">
+        <strong>演示环境</strong>
+        统计与示例题包仅供体验${state.publicDemo ? '，数据随时可能清空' : ''}。
+      </div>` : ''}
+
+      <div class="rail-footer">
+        <div class="identity-box">
+          <span class="identity-dot"></span>
+          <div class="grow" style="min-width:0">
+            <div class="id-main">${esc(state.learner.code)}</div>
+            <div class="id-sub">匿名学习编号</div>
+          </div>
+          <button class="btn btn-sm btn-ghost" data-action="clear-local" title="清除本机编号与草稿">切换</button>
+        </div>
+        <a class="nav-item" href="/staff.html" style="font-size:12.5px">
+          <span>进入教学控制台</span><span style="margin-left:auto">→</span>
+        </a>
+      </div>
     </aside>
+
+    <div class="stage">
+      ${renderCmdBar()}
+      <main class="canvas ${isFocus ? 'canvas-focus' : ''}">
+        ${renderMainView()}
+      </main>
+    </div>
   </div>`;
 }
+
+/* ---------------- 教材库 ---------------- */
+
+function renderLibraryView() {
+  const facets = state.libraryFacets || { categories: [], kinds: [], courses: [] };
+  return `
+  <section class="view library-view">
+    <header class="view-head">
+      <div>
+        <h1 class="view-title">教材库</h1>
+        <p class="view-sub">覆盖 ${state.courses.length} 门课的 ${state.library.length} 本教材与参考书。可按书名、作者、ISBN、出版社或章节检索。</p>
+      </div>
+    </header>
+
+    <div class="lib-bar">
+      <label class="lib-search">
+        <svg class="lib-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+        <input id="lib-q" type="search" placeholder="搜索书名、作者、ISBN、出版社、章节…" value="${esc(state.libraryQuery)}" aria-label="检索教材" autocomplete="off">
+      </label>
+      <div class="lib-selects">
+        <select id="lib-course" aria-label="按课程筛选">
+          <option value="">全部课程</option>
+          ${(facets.courses || []).map((c) => `<option value="${esc(c.code)}" ${state.libraryCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+        </select>
+        <select id="lib-category" aria-label="按分类筛选">
+          <option value="">全部分类</option>
+          ${(facets.categories || []).map((c) => `<option value="${esc(c)}" ${state.libraryCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <select id="lib-kind" aria-label="按类型筛选">
+          <option value="">全部类型</option>
+          ${(facets.kinds || []).map((k) => `<option value="${esc(k)}" ${state.libraryKind === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <div id="library-results">${renderLibraryResults()}</div>
+  </section>`;
+}
+
+function renderLibraryResults() {
+  if (!state.libraryLoaded) return '<div class="empty">正在加载书目…</div>';
+  const items = filteredLibrary();
+  if (!items.length) {
+    return '<div class="empty">没有匹配的书目。试试「数据结构」「同济」「概率」，或清空筛选。</div>';
+  }
+  const active = [state.libraryCourse, state.libraryCategory, state.libraryKind].filter(Boolean).length;
+  return `
+  <div class="lib-count">
+    共 <strong>${items.length}</strong> 本${state.libraryQuery.trim() ? `，匹配「${esc(state.libraryQuery.trim())}」` : ''}${active ? `，已套用 ${active} 个筛选` : ''}
+  </div>
+  <div class="book-grid">${items.map(renderBookCard).join('')}</div>`;
+}
+
+function renderBookCard(book) {
+  const palette = book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
+  return `
+  <article class="book-card" data-palette="${palette}">
+    <div class="book-cover" aria-hidden="true"><span>${esc(book.title.slice(0, 2))}</span></div>
+    <div class="book-body">
+      <div class="book-top">
+        <h3 class="book-title">${esc(book.title)}</h3>
+        <span class="badge ${book.kind === '参考书' ? 'badge-warn' : 'badge-ok'}">${esc(book.kind)}</span>
+      </div>
+      <div class="book-sub">${esc([book.edition, book.publisher, book.year].filter(Boolean).join(' · '))}</div>
+      <div class="book-authors">${esc(book.authors)}</div>
+      ${book.isbn ? `<div class="book-isbn mono">ISBN ${esc(book.isbn)}</div>` : ''}
+      ${book.courseNames && book.courseNames.length ? `<div class="book-tags">${book.courseNames.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}
+      <details class="book-more">
+        <summary>章节与简介</summary>
+        ${book.chapters ? `<p class="small"><strong>对应章节：</strong>${esc(book.chapters)}</p>` : ''}
+        ${book.summary ? `<p class="small muted">${esc(book.summary)}</p>` : ''}
+        ${book.link ? `<p class="small"><a href="${esc(book.link)}" target="_blank" rel="noreferrer noopener">出版社页面 ↗</a></p>` : '<p class="small muted">暂无官方链接</p>'}
+      </details>
+    </div>
+  </article>`;
+}
+
+function refreshLibraryResults() {
+  const box = document.getElementById('library-results');
+  if (box) box.innerHTML = renderLibraryResults();
+}
+
+function renderCmdBar() {  const course = state.course ? state.courses.find((c) => c.code === state.course) : null;
+  let crumb = '<span class="curr">探索课程</span>';
+  let actions = '';
+
+  if (state.nav === 'courses') {
+    if (state.subview === 'list' && course) {
+      crumb = `<button data-action="back-home">探索课程</button><span class="sep">/</span><span class="curr">${esc(course.name)}</span>`;
+      actions = '<button class="btn btn-sm" data-action="back-home">← 全部课程</button>';
+    } else if ((state.subview === 'exercise' || state.subview === 'attempt') && state.exercise) {
+      crumb = `<button data-action="back-home">课程</button>${course ? `<span class="sep">/</span><button data-action="back-course">${esc(course.name)}</button>` : ''}<span class="sep">/</span><span class="curr mono">${esc(state.exercise.code)}</span>`;
+      actions = '<button class="btn btn-sm" data-action="back-course">← 返回题单</button>';
+    }
+  } else if (state.nav === 'progress') {
+    crumb = '<span class="curr">我的进度</span>';
+  } else if (state.nav === 'retest') {
+    crumb = '<span class="curr">48 小时独立复测</span>';
+  } else if (state.nav === 'favorites') {
+    crumb = '<span class="curr">收藏的自查问题</span>';
+  } else if (state.nav === 'library') {
+    crumb = `<button data-action="go-nav" data-nav="courses">工作区</button><span class="sep">/</span><span class="curr">教材库</span>`;
+    actions = '<span class="tiny muted">共 ' + state.library.length + ' 本</span>';
+  } else if (state.nav === 'library') {
+    crumb = '<span class="curr">教材库</span>';
+  }
+
+  return `
+  <header class="cmdbar">
+    <div class="cmdbar-left">
+      <button class="btn btn-sm btn-ghost mobile-menu-btn" data-action="toggle-rail" aria-label="打开菜单">${ICONS.menu}</button>
+      <nav class="crumb" aria-label="路径">${crumb}</nav>
+    </div>
+    <div class="cmdbar-right">${actions}</div>
+  </header>`;
+}
+
+function renderMainView() {
+  if (state.nav === 'library') return renderLibraryView();
+  if (state.nav === 'progress') return renderProgressView();  if (state.nav === 'retest') return renderRetestView();
+  if (state.nav === 'favorites') return renderFavoritesView();
+  if (state.nav === 'library') return renderLibraryView();
+  if (state.subview === 'exercise') return renderExercise();
+  if (state.subview === 'attempt') return renderAttempt();
+  if (state.subview === 'list') {
+    const course = state.courses.find((c) => c.code === state.course);
+    if (course) return renderExerciseList(course);
+  }
+  return renderCourseGrid();
+}
+
+/* ---------------- 1. 课程目录（3列曜石 Bento 网格） ---------------- */
 
 function renderCourseGrid() {
-  const cards = state.courses.map((course) => {
-    const live = course.status === 'live' && course.pack;
-    return `
-      <button class="course-card" data-action="pick-course" data-code="${esc(course.code)}" ${live ? '' : 'disabled'}>
-        <div class="row" style="justify-content:space-between">
-          <h3>${esc(course.name)}</h3>
-          ${live ? '<span class="badge badge-info">可练习</span>' : '<span class="badge badge-neutral">待教师审核</span>'}
-        </div>
-        <p class="small muted" style="margin:6px 0 0">${esc(course.summary)}</p>
-        ${live
-          ? `<p class="tiny muted" style="margin:8px 0 0">题包 v${course.pack.versionNo} · ${course.trainingCount} 项训练 · 独立复测 1 项${course.pack.requiresSignoff ? ' · 待签认示例' : ''}</p>`
-          : '<p class="tiny muted" style="margin:8px 0 0">题包结构已就位，任课教师审核后可开放</p>'}
-      </button>`;
-  }).join('');
+  const kw = state.courseFilter.trim().toLowerCase();
+  const cat = state.courseCategory || 'all';
+  const list = state.courses.filter((c) => {
+    if (cat !== 'all' && categoryOf(c.code).key !== cat) return false;
+    if (kw && !`${c.name} ${c.summary} ${c.code}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+  const totalExercises = state.courses.reduce((sum, c) => sum + (c.trainingCount || 0), 0);
 
   return `
-    <div class="card">
-      <div class="card-head">
-        <div>
-          <h1 class="page-title">选一门课</h1>
-          <p class="card-sub">每门课的材料、追问与评分各自独立；收藏的自查问题可以带到另一门课用。</p>
+  <div class="page-header">
+    <div>
+      <h1>探索课程</h1>
+      <p>${state.courses.length} 门公共课 · ${totalExercises.toLocaleString()} 道训练题 · 每门附参考书单与独立复测</p>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="seg-group" role="tablist" aria-label="学科分类">
+      ${COURSE_CATS.map((item) => `
+        <button class="seg-btn ${cat === item.key ? 'active' : ''}" data-action="filter-cat" data-cat="${item.key}">${esc(item.label)}</button>`).join('')}
+    </div>
+    <div class="search-box">
+      <input type="text" id="course-filter" aria-label="搜索课程" placeholder="搜索课程或知识点…" value="${esc(state.courseFilter)}">
+      <span class="search-kbd">/</span>
+    </div>
+  </div>
+
+  <div class="bento-grid">
+    ${list.map((course) => {
+      const live = course.status === 'live' && course.pack;
+      const meta = categoryOf(course.code);
+      return `
+      <button class="bento-card" data-action="pick-course" data-code="${esc(course.code)}" ${live ? '' : 'disabled'}>
+        <div class="row" style="justify-content:space-between;width:100%">
+          <span class="cat-tag cat-${meta.key}">${esc(meta.label)}</span>
+          ${live ? '' : '<span class="badge badge-neutral">待审核</span>'}
         </div>
-      </div>
-      <div class="stack">${cards}</div>
-    </div>`;
+        <h3>${esc(course.name)}</h3>
+        <p>${esc(course.summary)}</p>
+        <div class="bento-foot">
+          <span>${live ? `${course.trainingCount} 题 · v${course.pack.versionNo}` : '未发布'}</span>
+          ${live ? '<span class="go">进入 →</span>' : ''}
+        </div>
+      </button>`;
+    }).join('') || '<div class="empty" style="grid-column:1/-1">没有匹配的课程</div>'}
+  </div>`;
 }
+
+/* ---------------- 2. 课程题单（Linear Issue List + 横排参考书单） ---------------- */
 
 function renderExerciseList(course) {
   return `
-  <div class="card">
-    <div class="card-head">
-      <div>
-        <h2>${esc(course.name)}</h2>
-        <p class="card-sub">题包 v${course.pack.versionNo} · ${esc(course.pack.label)} · 共 ${state.exercises.length} 道训练题</p>
-      </div>
-      <button class="btn btn-sm" data-action="back-home">换一门课</button>
+  <div class="page-header">
+    <div>
+      <h1>${esc(course.name)}</h1>
+      <p>题包 v${course.pack.versionNo} · 共 ${state.exercises.length} 道训练题${course.pack.requiresSignoff ? ' · 示例题包' : ''}</p>
     </div>
-    ${course.pack.requiresSignoff ? '<p class="notice notice-warn" style="margin-bottom:12px">这套题包标注为示例，任课教师签认前只用于演示与开发验证。</p>' : ''}
     ${state.exercises.length > PAGE_SIZE ? `
-      <div class="field" style="margin-bottom:14px">
-        <input type="text" id="exercise-filter" aria-label="筛选题目" placeholder="按题号或关键词筛选…" value="${esc(state.exerciseFilter)}">
-      </div>` : ''}
-    <div class="stack" id="exercise-list"><div class="empty">正在加载练习…</div></div>
-  </div>`;
+    <div class="search-box">
+      <input type="text" id="exercise-filter" aria-label="筛选题目" placeholder="按题号或关键词筛选…" value="${esc(state.exerciseFilter)}">
+      <span class="search-kbd">/</span>
+    </div>` : ''}
+  </div>
+
+  ${Array.isArray(state.books) && state.books.length ? `
+  <details class="books-drawer">
+    <summary>
+      <span>参考书单 · ${state.books.length} 本核心教材与拓展读物</span>
+      <span class="tiny muted">展开 / 收起</span>
+    </summary>
+    <div class="books-grid">
+      ${state.books.map((b) => `
+      <div class="book-tile">
+        <span class="badge badge-info">${esc(b.tag || '参考书')}</span>
+        <strong>${esc(b.title)}</strong>
+        <div class="author">${esc(b.author || '')}</div>
+        ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
+      </div>`).join('')}
+    </div>
+  </details>` : ''}
+
+  <div id="exercise-list"><div class="empty">正在加载题目…</div></div>`;
 }
 
 function renderExerciseItems() {
-  const list = document.getElementById('exercise-list');
-  if (!list) return;
-  if (!state.exercises.length) {
-    list.innerHTML = '<div class="empty">这门课还没有可练习的题目</div>';
-    return;
-  }
-  const keyword = state.exerciseFilter.trim().toLowerCase();
-  const filtered = keyword
-    ? state.exercises.filter((ex) => `${ex.code} ${ex.title}`.toLowerCase().includes(keyword))
-    : state.exercises;
-  if (!filtered.length) {
-    list.innerHTML = '<div class="empty">没有匹配的题目，换个关键词试试</div>';
-    return;
-  }
+  const box = document.getElementById('exercise-list');
+  if (!box) return;
+  if (!state.exercises.length) { box.innerHTML = '<div class="empty">暂无可练习的题目</div>'; return; }
+  const kw = state.exerciseFilter.trim().toLowerCase();
+  const filtered = kw ? state.exercises.filter((ex) => `${ex.code} ${ex.title}`.toLowerCase().includes(kw)) : state.exercises;
+  if (!filtered.length) { box.innerHTML = '<div class="empty">没有匹配的题目</div>'; return; }
+
   const shown = filtered.slice(0, state.exerciseLimit);
   const rest = filtered.length - shown.length;
-  list.innerHTML = shown.map((ex) => `
-    <button class="exercise-item" data-action="open-exercise" data-id="${ex.id}">
-      <span class="idx">${esc(ex.code)}</span>
-      <span class="grow">
-        <span style="display:block;font-weight:600">${esc(ex.title)}</span>
-        <span class="tiny muted">${ex.kind === 'english' ? '英文写作' : ex.kind === 'program' ? '写比较条件' : ex.kind === 'open' ? '开放作答' : '单项判断'}</span>
-      </span>
-      ${ex.attempted ? '<span class="badge badge-ok">已提交</span>' : '<span class="badge badge-neutral">未开始</span>'}
-    </button>`).join('')
-    + (rest > 0 ? `<button class="btn btn-block" data-action="more-exercises">还有 ${rest} 道，加载更多</button>` : '');
+  box.innerHTML = `
+  <div class="issue-list">
+    ${shown.map((ex) => `
+      <button class="issue-row" data-action="open-exercise" data-id="${ex.id}">
+        <span class="issue-code">${esc(ex.code)}</span>
+        <span class="issue-title">${esc(ex.title)}</span>
+        <span class="badge badge-neutral">${esc(kindLabel(ex.kind))}</span>
+        ${ex.attempted ? '<span class="badge badge-ok">已提交</span>' : ''}
+      </button>`).join('')}
+  </div>
+  ${rest > 0 ? `<button class="btn btn-block" style="margin-top:12px" data-action="more-exercises">加载更多（剩余 ${rest} 道）</button>` : ''}`;
 }
 
-/* ---------------- 练习页 ---------------- */
+/* ---------------- 3. 专注做题页 ---------------- */
 
 function renderExercise() {
   const ex = state.exercise;
-  if (!ex) return '<div class="card"><div class="empty">没有选中练习</div></div>';
+  if (!ex) return '<div class="empty">未选中题目</div>';
   const needsConsent = !state.learner.consentShare;
   return `
-  <div class="layout">
-    <section>
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <span class="tiny mono muted">${esc(ex.code)} · 题包 v${ex.packVersionNo}</span>
-            <h1 class="page-title" style="margin-top:2px">${esc(ex.title)}</h1>
-          </div>
-          <button class="btn btn-sm btn-ghost" data-action="back-home">返回</button>
-        </div>
-        <h4 class="muted" style="margin-bottom:6px">材料</h4>
-        <div class="material">${richText(ex.material)}</div>
-        <h4 class="muted" style="margin:16px 0 6px">题目</h4>
-        <p>${richText(ex.question)}</p>
-        <p class="small muted">${richText(ex.requirement)}</p>
-        <div class="divider"></div>
-        ${Array.isArray(ex.options) && ex.options.length ? `
-        <div class="field">
-          <span>选一项 <span class="hint">先自己判断，再选；选错会有追问</span></span>
-          <div class="stack" id="choice-options">
-            ${ex.options.map((o) => `
-              <label class="choice-row">
-                <input type="radio" name="choice" value="${esc(o.id)}">
-                <span class="choice-key">${esc(o.id)}</span>
-                <span>${richText(o.text)}</span>
-              </label>`).join('')}
-          </div>
-        </div>` : `
-        <div class="field">
-          <span>你的尝试 <span class="hint">${ex.kind === 'program' ? '例如 score >= 60；只解析字段、数字、比较符与 and / or / not'
-            : ex.kind === 'numeric' ? '只写数值，例如 6；过程写在同一个框里也可以'
-            : ex.kind === 'open' ? '先写答案，再写关键步骤或依据'
-            : '写下你自己的句子，不用先写对'}</span></span>
-          <textarea id="first-body" aria-label="你的首次作答" class="${ex.kind === 'program' ? 'mono' : ''}" rows="4" placeholder="${ex.kind === 'program' ? 'score >= 60'
-            : ex.kind === 'numeric' ? '6'
-            : ex.kind === 'open' ? '答案：…… 关键步骤：……'
-            : 'Everyone needs the library to stay open all night.'}"></textarea>
-        </div>`}
-        ${needsConsent ? `
-        <div class="notice notice-info" style="margin-bottom:12px">
-          <label class="row" style="align-items:flex-start;gap:8px">
-            <input type="checkbox" id="consent-share" style="margin-top:4px" ${state.consentDraft ? 'checked' : ''}>
-            <span>我同意把这次匿名作答与后续订正计入试点记录，助教可以看到我的匿名编号与作答内容。</span>
-          </label>
-          <label class="row" style="align-items:flex-start;gap:8px;margin-top:8px">
-            <input type="checkbox" id="consent-model" style="margin-top:4px" ${state.modelDraft ? 'checked' : ''}>
-            <span>可选：允许把原文发送给模型服务以获得更灵活的追问（不勾选时用教师审核过的固定追问）。</span>
-          </label>
-        </div>` : ''}
-        <div class="row">
-          <button class="btn btn-primary" data-action="submit-first">提交第一次尝试</button>
-          <span class="tiny muted">提交后不可覆盖；改稿请用“订正”。</span>
-        </div>
+  <div class="panel">
+    <div class="row tight" style="margin-bottom:8px">
+      <span class="badge badge-info">${esc(kindLabel(ex.kind))}</span>
+      <span class="tiny mono muted">${esc(ex.code)} · v${ex.packVersionNo}</span>
+    </div>
+    <h1 style="font-size:22px;margin-bottom:18px">${esc(ex.title)}</h1>
+
+    <div class="material-box">${richText(ex.material)}</div>
+    <p style="margin-top:16px;font-size:15px;color:var(--ink)">${richText(ex.question)}</p>
+    ${ex.requirement ? `<p class="small muted">${richText(ex.requirement)}</p>` : ''}
+
+    <div class="divider"></div>
+
+    ${Array.isArray(ex.options) && ex.options.length ? `
+    <div class="field">
+      <span>选择你的判断</span>
+      <div class="stack" id="choice-options">
+        ${ex.options.map((o) => `
+          <label class="choice-row">
+            <input type="radio" name="choice" value="${esc(o.id)}">
+            <span class="choice-key">${esc(o.id)}</span>
+            <span>${richText(o.text)}</span>
+          </label>`).join('')}
       </div>
-    </section>
-    <aside>
-      <div class="card">
-        <h3>这一步会发生什么</h3>
-        <ul class="list-plain small">
-          <li>系统先核对材料与规则，指出可以核对的<strong>具体位置</strong>。</li>
-          <li>只问<strong>一个</strong>问题，等你回答后再继续。</li>
-          <li>卡住两轮后，可以生成一段摘要，自己决定要不要交给助教。</li>
-        </ul>
-      </div>
-    </aside>
+    </div>` : `
+    <div class="field">
+      <span>写下你的第一次尝试</span>
+      <textarea id="first-body" aria-label="你的首次作答" class="${ex.kind === 'program' ? 'mono' : ''}" rows="4" placeholder="${ex.kind === 'program' ? 'score >= 60'
+        : ex.kind === 'numeric' ? '写出最终数值与单位'
+        : ex.kind === 'open' ? '先写结论，再写关键步骤或依据'
+        : '写下你自己的句子…'}"></textarea>
+    </div>`}
+
+    ${needsConsent ? `
+    <div class="notice notice-info" style="margin-bottom:14px">
+      <label class="row" style="align-items:flex-start;gap:8px;flex-wrap:nowrap">
+        <input type="checkbox" id="consent-share" style="margin-top:4px;flex:none" ${state.consentDraft ? 'checked' : ''}>
+        <span>同意将本次匿名作答与订正记入学习记录（不可覆盖）。</span>
+      </label>
+      <label class="row" style="align-items:flex-start;gap:8px;margin-top:8px;flex-wrap:nowrap">
+        <input type="checkbox" id="consent-model" style="margin-top:4px;flex:none" ${state.modelDraft ? 'checked' : ''}>
+        <span>可选：开启 AI 模型灵活追问（不勾选则使用教师审核的固定规则）。</span>
+      </label>
+    </div>` : ''}
+
+    <div class="row" style="justify-content:space-between">
+      <span class="tiny muted">首次作答不可覆盖 · 订正后显示参考答案</span>
+      <button class="btn btn-primary" data-action="submit-first">提交首次尝试</button>
+    </div>
   </div>`;
 }
+
+/* ---------------- 4. 专注作答与订正流 ---------------- */
 
 function renderAttempt() {
   const attempt = state.attempt;
-  if (!attempt) return '<div class="card"><div class="empty">没有作答记录</div></div>';
+  if (!attempt || !state.exercise) return '<div class="empty">没有作答记录</div>';
   const ex = state.exercise;
   const turns = state.turns || [];
   const latestQuestion = [...turns].reverse().find((t) => t.question)?.question || '';
+  const isChoice = Array.isArray(ex.options) && ex.options.length > 0;
+
+  const firstBodyHtml = (() => {
+    if (isChoice) {
+      const picked = ex.options.find((o) => o.id === attempt.body);
+      return picked ? `<div class="material-box"><strong>${esc(picked.id)}.</strong> ${richText(picked.text)}</div>` : `<div class="material-box">${esc(attempt.body)}</div>`;
+    }
+    return `<div class="material-box mono">${esc(attempt.body)}</div>`;
+  })();
+
   return `
-  <div class="layout">
-    <section>
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <span class="tiny mono muted">${esc(ex.code)} · ${fmtTime(attempt.createdAt)}</span>
-            <h1 class="page-title" style="margin-top:2px">${esc(ex.title)}</h1>
-          </div>
-          <button class="btn btn-sm btn-ghost" data-action="back-home">返回</button>
-        </div>
-        ${ex.material ? `
-        <details class="attempt-question">
-          <summary>查看原题</summary>
-          <div class="material">${richText(ex.material)}</div>
-          ${ex.question ? `<p class="small" style="margin-top:8px">${richText(ex.question)}</p>` : ''}
-        </details>` : ''}
-        <div class="split">
-          <div>
-            <h4 class="muted" style="margin-bottom:6px">你的首次作答 <span class="badge badge-neutral">不可覆盖</span></h4>
-            ${(() => {
-              const opts = state.exercise?.options;
-              if (Array.isArray(opts) && opts.length) {
-                const picked = opts.find((o) => o.id === attempt.body);
-                return picked
-                  ? `<div class="material"><strong>${esc(picked.id)}.</strong> ${richText(picked.text)}</div>`
-                  : `<div class="material">${esc(attempt.body)}</div>`;
-              }
-              return `<div class="material mono">${esc(attempt.body)}</div>`;
-            })()}
-          </div>
-          <div>
-            <h4 class="muted" style="margin-bottom:6px">系统判定</h4>
-            ${verdictBadge(state.assessment?.verdict, ex.kind)}
-            <ul class="list-plain small" style="margin-top:8px">
-              ${(state.assessment?.findings || []).slice(0, 3).map((f) => `<li>${esc(f)}</li>`).join('')
-                || (ex.kind === 'open' ? '<li class="muted">这道题没有唯一答案，按评价标准逐条看；先写下你的判断和依据。</li>' : '<li class="muted">这一版没有发现可核对的差异。</li>')}
-            </ul>
-          </div>
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <span class="tiny mono muted">${esc(ex.code)} · ${fmtTime(attempt.createdAt)}</span>
+        <h1 style="font-size:21px;margin-top:3px">${esc(ex.title)}</h1>
+      </div>
+      ${verdictBadge(state.assessment?.verdict, ex.kind)}
+    </div>
+
+    ${ex.material ? `
+    <details class="books-drawer" style="margin-bottom:16px">
+      <summary><span>查看原题</span><span class="tiny muted">展开</span></summary>
+      <div style="padding:14px 18px;border-top:1px solid var(--border)">
+        <div class="material-box">${richText(ex.material)}</div>
+        ${ex.question ? `<p class="small" style="margin-top:10px">${richText(ex.question)}</p>` : ''}
+      </div>
+    </details>` : ''}
+
+    <div class="split">
+      <div>
+        <div class="tiny muted" style="margin-bottom:6px">首次作答（不可覆盖）</div>
+        ${firstBodyHtml}
+      </div>
+      <div>
+        <div class="tiny muted" style="margin-bottom:6px">核对要点</div>
+        <div class="material-box" style="border-left-color:var(--border-strong)">
+          ${(state.assessment?.findings || []).slice(0, 3).map((f) => `<div>• ${esc(f)}</div>`).join('')
+            || (ex.kind === 'open' ? '开放题按评分标准逐条评估。' : '未发现可核对的差异。')}
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="card">
-        <div class="card-head"><h3>陪练的追问</h3>
-          <div class="row tight">
-            <button class="btn btn-sm" data-action="hint" data-level="1">要一级提示</button>
-            <button class="btn btn-sm" data-action="hint" data-level="2">要二级提示</button>
-          </div>
-        </div>
-        <div id="turns">
-          ${turns.map((t) => `
-            <div class="turn ${t.kind === 'hint' ? 'turn-hint' : ''}">
-              ${t.observation ? `<div class="turn-obs">${richText(t.observation)}</div>` : ''}
-              ${t.question ? `<div class="turn-q">${richText(t.question)}</div>` : ''}
-              <div class="tiny muted" style="margin-top:6px">${fmtTime(t.createdAt)} · ${t.source === 'model' ? '模型生成' : t.source === 'fallback' ? '模型不可用，已回退固定追问' : '教师审核的规则'}</div>
-            </div>`).join('') || '<div class="empty">还没有追问</div>'}
-        </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h3>陪练追问</h3>
+      <div class="row tight">
+        <button class="btn btn-sm" data-action="hint" data-level="1">一级提示</button>
+        <button class="btn btn-sm" data-action="hint" data-level="2">二级提示</button>
+        <button class="btn btn-sm btn-ghost" data-action="favorite-question" ${latestQuestion ? '' : 'disabled'}>收藏此问</button>
       </div>
+    </div>
+    <div class="${turns.length ? 'timeline' : ''}">
+      ${turns.map((t) => `
+        <div class="turn-card ${t.kind === 'hint' ? 'is-hint' : ''}">
+          ${t.observation ? `<div class="small" style="color:var(--ink-2)">${richText(t.observation)}</div>` : ''}
+          ${t.question ? `<div class="turn-q">${richText(t.question)}</div>` : ''}
+          <div class="tiny muted" style="margin-top:8px">${fmtTime(t.createdAt)} · ${t.source === 'model' ? 'AI 模型' : t.source === 'fallback' ? '规则回退' : '规则引擎'}</div>
+        </div>`).join('') || '<div class="empty">还没有追问</div>'}
+    </div>
+  </div>
 
-      <div class="card">
-        <div class="card-head"><h3>写出你的订正</h3></div>
-        <div class="field">
-          <textarea id="correction-body" aria-label="订正后的内容" rows="4" placeholder="改完再提交，原稿会保留在上面。"></textarea>
-        </div>
-        <div class="row">
-          <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
-          <button class="btn" data-action="favorite-question" ${latestQuestion ? '' : 'disabled'}>收藏这个自查问题</button>
-          <button class="btn" data-action="make-summary">生成求助摘要</button>
-        </div>
-        <div id="corrections" style="margin-top:14px">
-          ${(state.corrections || []).map((c, i) => `
-            <div class="turn">
-              <h4 class="muted">订正 ${i + 1} · ${fmtTime(c.createdAt)}</h4>
-              <div class="material mono" style="margin-top:6px">${esc(c.body)}</div>
-            </div>`).join('')}
-        </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h3>提交订正</h3>
+      <button class="btn btn-sm btn-ghost" data-action="make-summary">生成求助摘要</button>
+    </div>
+    ${isChoice ? `
+    <div class="stack" id="correction-options" style="margin-bottom:14px">
+      ${ex.options.map((o) => `
+        <label class="choice-row">
+          <input type="radio" name="correction-choice" value="${esc(o.id)}">
+          <span class="choice-key">${esc(o.id)}</span>
+          <span>${richText(o.text)}</span>
+        </label>`).join('')}
+    </div>` : `
+    <div class="field">
+      <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。"></textarea>
+    </div>`}
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
+    </div>
+
+    ${(state.corrections || []).length ? `
+    <div class="divider"></div>
+    <div class="stack">
+      ${state.corrections.map((c, i) => {
+        const picked = isChoice ? ex.options.find((o) => String(o.id).toUpperCase() === String(c.body || '').trim().toUpperCase()) : null;
+        return `
+        <div>
+          <div class="tiny muted" style="margin-bottom:5px">订正 ${i + 1} · ${fmtTime(c.createdAt)}</div>
+          <div class="material-box ${picked ? '' : 'mono'}" style="border-left-color:var(--ok)">${picked ? `<strong>${esc(picked.id)}.</strong> ${richText(picked.text)}` : esc(c.body)}</div>
+        </div>`;
+      }).join('')}
+    </div>` : ''}
+  </div>
+
+  ${state.summary ? `
+  <div class="panel">
+    <div class="panel-head"><h3>求助摘要</h3><button class="btn btn-sm" data-action="copy-summary">复制摘要</button></div>
+    <pre class="summary">${esc(state.summary)}</pre>
+  </div>` : ''}
+
+  ${state.reference ? `
+  <div class="panel reference-panel">
+    <div class="panel-head"><h3>参考答案</h3><span class="badge badge-ok">订正后解锁</span></div>
+    ${state.reference.answerText ? `<p style="font-size:15.5px;margin-bottom:12px"><strong>${state.reference.kind === 'choice' && state.reference.answer ? `${esc(state.reference.answer)}. ` : ''}${richText(state.reference.answerText)}</strong></p>` : ''}
+    ${state.reference.explain ? `<div class="material-box" style="border-left-color:var(--ok)">${richText(state.reference.explain)}</div>` : ''}
+  </div>` : ''}`;
+}
+
+/* ---------------- 5. 独立视图：进度 / 复测 / 收藏 ---------------- */
+
+function renderProgressView() {
+  const items = [];
+  for (const c of state.progress) {
+    for (const item of c.items || []) items.push({ ...item, courseName: c.name });
+  }
+  return `
+  <div class="page-header">
+    <div>
+      <h1>我的进度</h1>
+      <p>已完成 ${items.length} 道练习记录；点击任意条目可回看原稿与订正。</p>
+    </div>
+  </div>
+  ${items.length ? `
+  <div class="issue-list">
+    ${items.map((item) => `
+      <button class="issue-row" data-action="resume-attempt" data-id="${item.first?.id || ''}" ${item.first ? '' : 'disabled'}>
+        <span class="issue-code">${esc(item.code)}</span>
+        <span class="issue-title">${esc(item.title)}</span>
+        <span class="tiny muted">${esc(item.courseName)}</span>
+        <span class="badge badge-neutral">订正 ${item.corrections}</span>
+        ${item.retest ? '<span class="badge badge-ok">已复测</span>' : ''}
+      </button>`).join('')}
+  </div>` : '<div class="panel"><div class="empty">还没有作答记录，去「探索课程」挑一道题开始吧。</div></div>'}`;
+}
+
+function renderRetestView() {
+  const r = state.retest;
+  const selectHtml = `
+    <select id="retest-course-select" aria-label="选择复测课程" style="width:auto;min-width:220px">
+      ${state.courses.map((c) => `<option value="${esc(c.code)}" ${state.retestCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+    </select>`;
+
+  let cardBody = '';
+  if (!r || !r.available) {
+    cardBody = `<div class="empty">${esc(r?.reason || '当前编号未加入该课程的试点复测名单，复测由助教开通。')}</div>`;
+  } else if (r.existing) {
+    cardBody = `
+      <div class="notice notice-info">
+        <strong>首次复测已提交并锁定</strong>（${fmtTime(r.existing.createdAt)}）。复测期间不提供答案或解析。
+      </div>`;
+  } else if (!r.open) {
+    cardBody = `
+      <div class="notice notice-warn">
+        <strong>${esc(r.reason)}</strong> · 开放时间：${fmtTime(r.dueAt)}
+      </div>`;
+  } else {
+    cardBody = `
+      <div class="badge badge-ok" style="margin-bottom:12px">已开放 · 无提示新题</div>
+      <div class="material-box">${richText(r.exercise?.material || '')}</div>
+      <p style="margin:14px 0">${richText(r.exercise?.question || '')}</p>
+      <div class="field">
+        <textarea id="retest-body" aria-label="复测作答" rows="4" placeholder="独立写下你的复测作答…"></textarea>
       </div>
-
-      ${state.summary ? `
-      <div class="card">
-        <div class="card-head">
-          <h3>求助摘要</h3>
-          <button class="btn btn-sm" data-action="copy-summary">复制</button>
-        </div>
-        <p class="small muted">这段摘要只包含你的原句、已得到的提示和题包版本，不含姓名。要不要交给助教由你决定。</p>
-        <pre class="summary" id="summary-text">${esc(state.summary)}</pre>
+      ${state.retestCourse === 'programming' ? `
+      <div class="field">
+        <span>临界值解释 <span class="hint">用一句话说明边界为什么这样写</span></span>
+        <textarea id="retest-explanation" aria-label="临界值解释" rows="2" placeholder="例如：不超过 3 包含 3 本身，所以用 <= 3。"></textarea>
       </div>` : ''}
+      <button class="btn btn-primary" data-action="submit-retest">提交复测</button>`;
+  }
 
-      ${state.reference ? `
-      <div class="card reference-card">
-        <div class="card-head">
-          <h3>参考答案</h3>
-          <span class="badge badge-info">订正后可见</span>
-        </div>
-        ${state.reference.answerText ? `
-          <p style="margin-bottom:10px">
-            <span class="muted small">${state.reference.kind === 'choice' ? '正确选项' : '正确答案'}</span>
-            <strong style="margin-left:8px">${state.reference.kind === 'choice' && state.reference.answer ? `${esc(state.reference.answer)}. ` : ''}${richText(state.reference.answerText)}</strong>
-          </p>` : ''}
-        ${state.reference.explain ? `
-          <h4 class="muted" style="margin:10px 0 6px">解析</h4>
-          <div class="material">${richText(state.reference.explain)}</div>` : ''}
-        <p class="tiny muted" style="margin-top:12px">参考答案只在订正之后出现；下次练习仍然先自己判断。</p>
-      </div>` : ''}
-    </section>
-    <aside>
-      <div class="card">
-        <h3>原稿与订正</h3>
-        <div class="kv" style="margin-top:10px">
-          <dt>首次提交</dt><dd>${fmtTime(attempt.createdAt)}</dd>
-          <dt>订正次数</dt><dd>${(state.corrections || []).length}</dd>
-          <dt>题包版本</dt><dd>v${ex.packVersionNo}</dd>
-        </div>
-      </div>
-    </aside>
+  return `
+  <div class="page-header">
+    <div><h1>48 小时独立复测</h1><p>练习结束满 48 小时由服务端解锁，检验长期掌握情况。</p></div>
+    ${selectHtml}
+  </div>
+  <div class="panel">${cardBody}</div>`;
+}
+
+function renderFavoritesView() {
+  return `
+  <div class="page-header">
+    <div><h1>收藏的自查问题</h1><p>跨学科复用你最顺手的自查提问。</p></div>
+  </div>
+  <div class="panel">
+    <div class="row" style="margin-bottom:16px">
+      <input type="text" id="favorite-text" class="grow" aria-label="新增自查问题" placeholder="写下一条通用的自查问题，例如：原文的哪个词支持这个判断？">
+      <button class="btn btn-primary" data-action="add-favorite">收藏</button>
+    </div>
+    ${state.favorites.length ? `
+    <div class="issue-list">
+      ${state.favorites.map((f) => `
+        <div class="issue-row" style="cursor:default">
+          <span class="issue-title" style="white-space:normal">${esc(f.text)}</span>
+          <span class="badge badge-neutral">${esc(f.courseId)}</span>
+          <button class="btn btn-sm btn-ghost" data-action="del-favorite" data-id="${f.id}">删除</button>
+        </div>`).join('')}
+    </div>` : '<div class="empty">还没有收藏任何自查问题。</div>'}
   </div>`;
 }
 
-/* ---------------- 侧栏 ---------------- */
+/* ---------------- 交互逻辑 ---------------- */
 
-function renderRetestPanel() {
-  const r = state.retest;
-  if (!r || !r.available) {
-    return `
-      <div class="card">
-        <h3>48 小时复测</h3>
-        <p class="small muted" style="margin-top:6px">${esc(r?.reason || '复测入口由助教在你的匿名编号下开通。')}</p>
-      </div>`;
-  }
-  if (r.existing) {
-    return `
-      <div class="card">
-        <h3>48 小时复测</h3>
-        <p class="small" style="margin-top:8px"><span class="badge badge-ok">已提交并锁定</span></p>
-        <p class="tiny muted" style="margin-top:6px">提交于 ${fmtTime(r.existing.createdAt)}。首次复测结果锁定，再次提交只作补记。</p>
-      </div>`;
-  }
-  if (!r.open) {
-    return `
-      <div class="card">
-        <h3>48 小时复测</h3>
-        <p class="small" style="margin-top:8px">${esc(r.reason)}</p>
-        <p class="tiny muted">应测时点：${fmtTime(r.dueAt)}</p>
-      </div>`;
-  }
-  return `
-    <div class="card">
-      <h3>48 小时复测</h3>
-      <p class="small" style="margin-top:8px"><span class="badge badge-info">已开放</span> 这是新题，练习与提示都不开放。</p>
-      <div class="material" style="margin-top:10px">${richText(r.exercise?.material || '')}</div>
-      <p class="small" style="margin-top:10px">${richText(r.exercise?.question || '')}</p>
-      <div class="field" style="margin-top:10px">
-        <textarea id="retest-body" aria-label="复测作答" rows="4" placeholder="独立写下你的作答"></textarea>
-      </div>
-      ${state.course === 'programming' ? `
-      <div class="field">
-        <span>再说一句：为什么临界值该这样算 <span class="hint">（评分标准里「能正确解释临界值」看的是这一段）</span></span>
-        <textarea id="retest-explanation" aria-label="临界值解释" rows="3" placeholder="例如：条件是“不超过 3 件”，3 正好在边界上，所以要包含 3。"></textarea>
-      </div>` : ''}
-      <button class="btn btn-primary btn-block" data-action="submit-retest">提交复测</button>
-    </div>`;
-}
-
-function renderProgressPanel() {
-  const items = [];
-  for (const course of state.progress) {
-    for (const item of course.items) {
-      items.push({ ...item, courseName: course.name });
-    }
-  }
-  const shown = state.progressAll ? items : items.slice(0, 8);
-  const body = items.length
-    ? shown.map((item) => `
-        <div class="progress-item">
-          <span class="dot ${item.first ? 'ok' : 'warn'}"></span>
-          <span class="grow">
-            <span style="display:block">${esc(item.title)}</span>
-            <span class="tiny muted">${esc(item.courseName)} · 订正 ${item.corrections} 次 · 提示 ${item.hints} 次${item.retest ? ' · 已复测' : ''}</span>
-          </span>
-          <button class="btn btn-sm btn-ghost" data-action="resume-attempt" data-id="${item.first?.id || ''}" ${item.first ? '' : 'disabled'}>查看</button>
-        </div>`).join('')
-    : '<div class="empty">还没有练习记录</div>';
-  return `
-    <div class="card">
-      <div class="card-head"><h3>我的进度</h3></div>
-      ${body}
-      ${!state.progressAll && items.length > 8 ? `<button class="btn btn-sm btn-block" style="margin-top:10px" data-action="progress-all">还有 ${items.length - 8} 条，查看全部</button>` : ''}
-    </div>`;
-}
-
-function renderFavoritePanel() {
-  const body = state.favorites.length
-    ? state.favorites.map((f) => `
-        <li>
-          <div class="row" style="justify-content:space-between;align-items:flex-start">
-            <span class="grow">${esc(f.text)}</span>
-            <button class="btn btn-sm btn-ghost" data-action="del-favorite" data-id="${f.id}" aria-label="删除收藏">×</button>
-          </div>
-          <span class="tiny muted">来自 ${esc(f.courseId)}</span>
-        </li>`).join('')
-    : '<li class="muted small">收藏一条可以在别的课程里继续用的自查问题。</li>';
-  return `
-    <div class="card">
-      <h3>收藏的自查问题</h3>
-      <ul class="list-plain" style="margin-top:8px">${body}</ul>
-      <div class="row" style="margin-top:10px">
-        <input type="text" id="favorite-text" aria-label="收藏的自查问题" placeholder="例如：原文的哪个词支持这个判断？">
-        <button class="btn btn-sm" data-action="add-favorite">收藏</button>
-      </div>
-      <div class="divider"></div>
-      <button class="btn btn-sm btn-ghost" data-action="clear-local">清除本机草稿</button>
-      <p class="tiny muted" style="margin-top:6px">只清掉这台设备记住的匿名编号和未提交的草稿；已经提交的匿名记录还在，用原编号可以继续。</p>
-    </div>`;
-}
-
-/* ---------------- 交互 ---------------- */
-
-async function withBusy(button, fn) {
+async function withBusy(btn, fn) {
   if (state.pending) return;
   state.pending = true;
-  if (button) { button.disabled = true; }
-  try {
-    await fn();
-  } catch (error) {
-    toast(error.message || '操作失败', 'error');
-  } finally {
-    state.pending = false;
-    if (button && button.isConnected) button.disabled = false;
-  }
+  if (btn) btn.disabled = true;
+  try { await fn(); } catch (error) { toast(error.message || '操作失败', 'error'); }
+  finally { state.pending = false; if (btn && btn.isConnected) btn.disabled = false; }
 }
 
 async function enter(code, claim = '') {
@@ -652,11 +894,28 @@ async function enter(code, claim = '') {
   state.learner = data.learner;
   state.entryError = '';
   state.claimNeeded = false;
-  codeEl.hidden = false;
-  codeEl.textContent = `匿名编号 ${data.learner.code}`;
   const bootData = await api('/api/student/bootstrap');
   state.courses = bootData.courses;
+  state.retestCourse = state.learner.participant?.courseId || state.courses[0]?.code || 'english';
   await Promise.all([loadFavorites(), loadProgress()]);
+  render();
+}
+
+async function openCourse(code) {
+  state.nav = 'courses';
+  state.course = code;
+  state.subview = 'list';
+  state.railOpen = false;
+  const [data, retest] = await Promise.all([
+    api(`/api/student/exercises?course=${encodeURIComponent(code)}`),
+    api(`/api/student/retest?course=${encodeURIComponent(code)}`).catch(() => null),
+  ]);
+  state.exercises = data.exercises;
+  state.books = data.books || [];
+  state.retest = retest;
+  state.retestCourse = code;
+  state.exerciseLimit = PAGE_SIZE;
+  state.exerciseFilter = '';
   render();
 }
 
@@ -664,11 +923,9 @@ async function openExercise(id) {
   const data = await api(`/api/student/exercise/${id}`);
   state.exercise = data.exercise;
   const existing = state.exercises.find((e) => e.id === Number(id));
-  if (existing?.attemptId) {
-    await openAttempt(existing.attemptId);
-    return;
-  }
-  state.view = 'exercise';
+  if (existing?.attemptId) { await openAttempt(existing.attemptId); return; }
+  state.nav = 'courses';
+  state.subview = 'exercise';
   state.attempt = null;
   state.turns = [];
   state.assessment = null;
@@ -682,115 +939,87 @@ async function openAttempt(id) {
   const data = await api(`/api/student/attempts/${id}`);
   state.attempt = data.attempt;
   if (data.attempt.courseId) state.course = data.attempt.courseId;
-  state.exercise = {
-    ...(state.exercise || {}),
-    ...data.exercise,
-    options: data.exercise.options || null,
-  };
+  state.exercise = { ...(state.exercise || {}), ...data.exercise, options: data.exercise.options || null };
   state.turns = data.turns;
   state.assessment = data.assessment;
   state.corrections = data.corrections;
   state.reference = data.reference || null;
   state.summary = null;
-  state.view = 'attempt';
+  state.nav = 'courses';
+  state.subview = 'attempt';
+  state.railOpen = false;
   render();
 }
 
-app.addEventListener('click', async (event) => {
+root.addEventListener('click', async (event) => {
   const el = event.target.closest('[data-action]');
   if (!el) return;
   const action = el.dataset.action;
 
+  if (action === 'toggle-rail') { state.railOpen = !state.railOpen; render(); return; }
+  if (action === 'close-rail') { state.railOpen = false; render(); return; }
+
+  if (action === 'go-nav') {
+    state.nav = el.dataset.nav;
+    state.railOpen = false;
+    if (state.nav === 'courses' && state.subview !== 'grid' && !state.course) state.subview = 'grid';
+    if (state.nav === 'progress') await loadProgress();
+    if (state.nav === 'retest') await loadRetest();
+    if (state.nav === 'favorites') await loadFavorites();
+      if (state.nav === 'library' && !state.libraryLoaded) await loadLibrary();
+    render();
+    return;
+  }
+
   if (action === 'enter') {
-    const value = document.getElementById('entry-code')?.value.trim() || '';
+    const code = document.getElementById('entry-code')?.value.trim() || '';
     const claim = document.getElementById('entry-claim')?.value.trim() || '';
-    state.entryCode = value;
+    state.entryCode = code;
     state.claimValue = claim;
-    if (state.pending) return;
-    state.pending = true;
-    el.disabled = true;
-    try {
-      await enter(value, claim);
-    } catch (error) {
-      if (error?.code === 'claim_required' || error?.code === 'claim_not_issued') {
-        state.claimNeeded = true;
-        state.entryError = error.message;
-        render();
-        document.getElementById('entry-claim')?.focus();
-      } else {
-        toast(error.message || '进不去', 'error');
+    await withBusy(el, async () => {
+      try {
+        await enter(code, claim);
+      } catch (error) {
+        if (error?.code === 'claim_required' || error?.code === 'claim_not_issued') {
+          state.claimNeeded = true;
+          state.entryError = error.message;
+          render();
+          document.getElementById('entry-claim')?.focus();
+          return;
+        }
+        throw error;
       }
-    } finally {
-      state.pending = false;
-      if (el.isConnected) el.disabled = false;
-    }
+    });
     return;
   }
-  if (action === 'new-code') {
-    state.entryCode = '';
-    await withBusy(el, () => enter(''));
-    return;
-  }
-  if (action === 'pick-course') {
-    const code = el.dataset.code;
-    state.course = code;
-    try {
-      const [data, retest] = await Promise.all([
-        api(`/api/student/exercises?course=${encodeURIComponent(code)}`),
-        api(`/api/student/retest?course=${encodeURIComponent(code)}`).catch(() => null),
-      ]);
-      state.exercises = data.exercises;
-      state.retest = retest;
-      state.exerciseLimit = PAGE_SIZE;
-      state.exerciseFilter = '';
-      state.view = 'home';
-      render();
-      renderExerciseItems();
-    } catch (error) {
-      toast(error.message, 'error');
-    }
-    return;
-  }
-  if (action === 'back-home') {
-    state.view = 'home';
-    state.course = null;
-    state.exercises = [];
-    state.exercise = null;
-    state.attempt = null;
-    state.retest = null;
+  if (action === 'new-code') { state.entryCode = ''; await withBusy(el, () => enter('')); return; }
+  if (action === 'filter-cat') { state.courseCategory = el.dataset.cat || 'all'; render(); return; }
+  if (action === 'pick-course') { await withBusy(el, () => openCourse(el.dataset.code)); return; }
+  if (action === 'back-home') { state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; render(); return; }
+  if (action === 'back-course') {
+    if (!state.course) { state.subview = 'grid'; render(); return; }
+    if (!state.exercises.length) { await withBusy(el, () => openCourse(state.course)); return; }
+    state.nav = 'courses';
+    state.subview = 'list';
     render();
     return;
   }
-  if (action === 'open-exercise') {
-    await withBusy(el, () => openExercise(el.dataset.id));
-    return;
-  }
-  if (action === 'progress-all') {
-    state.progressAll = true;
-    render();
-    return;
-  }
-  if (action === 'more-exercises') {
-    state.exerciseLimit += PAGE_SIZE;
-    renderExerciseItems();
-    return;
-  }
-  if (action === 'resume-attempt') {
-    if (el.dataset.id) await withBusy(el, () => openAttempt(el.dataset.id));
-    return;
-  }
+  if (action === 'open-exercise') { await withBusy(el, () => openExercise(el.dataset.id)); return; }
+  if (action === 'more-exercises') { state.exerciseLimit += PAGE_SIZE; renderExerciseItems(); return; }
+  if (action === 'resume-attempt') { if (el.dataset.id) await withBusy(el, () => openAttempt(el.dataset.id)); return; }
+
   if (action === 'submit-first') {
     const isChoice = Array.isArray(state.exercise?.options) && state.exercise.options.length > 0;
     const body = isChoice
       ? (document.querySelector('input[name="choice"]:checked')?.value || '')
       : (document.getElementById('first-body')?.value || '');
-    if (!body.trim()) { toast(isChoice ? '先选一项' : '先写下你的尝试', 'error'); return; }
+    if (!body.trim()) { toast(isChoice ? '请先选一项' : '请先写下你的尝试', 'error'); return; }
     if (!state.learner.consentShare) {
       const share = document.getElementById('consent-share')?.checked;
       const model = document.getElementById('consent-model')?.checked;
       state.consentDraft = Boolean(share);
       state.modelDraft = Boolean(model);
-      if (!share) { toast('请先勾选同意，或改用本机自查', 'error'); return; }
+      if (!share) { toast('请先勾选同意记入学习记录', 'error'); return; }
       await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model) } });
       state.learner.consentShare = true;
       state.learner.consentModel = Boolean(model);
@@ -800,36 +1029,38 @@ app.addEventListener('click', async (event) => {
         method: 'POST',
         body: { exerciseId: state.exercise.id, body, mode: state.learner.consentModel ? 'model' : 'rule' },
       });
-      if (data.alreadySubmitted) toast('这次作答已经保存过，展示的是首次记录');
+      if (data.alreadySubmitted) toast('展示已保存的首次记录');
       state.attempt = { ...data.attempt, body: data.attempt.body ?? body };
       state.assessment = data.assessment;
       state.turns = data.turns || (data.turn ? [data.turn] : []);
       state.corrections = [];
       state.reference = null;
       state.summary = null;
-      state.view = 'attempt';
+      state.subview = 'attempt';
       await loadProgress();
       render();
     });
     return;
   }
   if (action === 'hint') {
-    const level = Number(el.dataset.level);
     await withBusy(el, async () => {
-      const data = await api(`/api/student/attempts/${state.attempt.id}/hint`, { method: 'POST', body: { level } });
+      const data = await api(`/api/student/attempts/${state.attempt.id}/hint`, { method: 'POST', body: { level: Number(el.dataset.level) } });
       state.turns = [...state.turns, data.turn];
       render();
     });
     return;
   }
   if (action === 'submit-correction') {
-    const body = document.getElementById('correction-body')?.value || '';
-    if (!body.trim()) { toast('先写下订正后的内容', 'error'); return; }
+    const isChoice = Array.isArray(state.exercise?.options) && state.exercise.options.length > 0;
+    const body = isChoice
+      ? (document.querySelector('input[name="correction-choice"]:checked')?.value || '')
+      : (document.getElementById('correction-body')?.value || '');
+    if (!body.trim()) { toast(isChoice ? '请选一项作为订正' : '请先写下订正内容', 'error'); return; }
     await withBusy(el, async () => {
       const data = await api(`/api/student/attempts/${state.attempt.id}/correction`, { method: 'POST', body: { body } });
       state.corrections = [...state.corrections, data.correction];
       state.reference = data.reference || state.reference;
-      toast(data.assessment.verdict === 'accept' ? '这一版已经满足可核对的条件' : '订正已保存，可以继续改');
+      toast(data.assessment.verdict === 'accept' ? '订正已满足可核对条件' : '订正已保存，参考答案已解锁');
       await loadProgress();
       render();
     });
@@ -839,17 +1070,12 @@ app.addEventListener('click', async (event) => {
     await withBusy(el, async () => {
       const data = await api(`/api/student/attempts/${state.attempt.id}/summary`, { method: 'POST', body: {} });
       state.summary = data.text;
-      const data2 = await api(`/api/student/attempts/${state.attempt.id}`);
-      state.turns = data2.turns;
       render();
     });
     return;
   }
   if (action === 'copy-summary') {
-    try {
-      await navigator.clipboard.writeText(state.summary || '');
-      toast('已复制');
-    } catch { toast('复制失败，请手动选中复制', 'error'); }
+    try { await navigator.clipboard.writeText(state.summary || ''); toast('已复制到剪贴板'); } catch { toast('复制失败', 'error'); }
     return;
   }
   if (action === 'favorite-question') {
@@ -858,18 +1084,18 @@ app.addEventListener('click', async (event) => {
     await withBusy(el, async () => {
       await api('/api/student/favorites', { method: 'POST', body: { text: latest, courseId: state.attempt.courseId || state.course || 'english' } });
       await loadFavorites();
-      toast('已收藏，可以在别的课程里用');
+      toast('已加入自查收藏');
       render();
     });
     return;
   }
   if (action === 'add-favorite') {
     const text = document.getElementById('favorite-text')?.value.trim();
-    if (!text) { toast('先写一条自查问题', 'error'); return; }
-    const courseId = state.course || 'english';
+    if (!text) { toast('请先输入自查问题', 'error'); return; }
     await withBusy(el, async () => {
-      await api('/api/student/favorites', { method: 'POST', body: { text, courseId } });
+      await api('/api/student/favorites', { method: 'POST', body: { text, courseId: state.course || 'english' } });
       await loadFavorites();
+      toast('已收藏');
       render();
     });
     return;
@@ -883,43 +1109,48 @@ app.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'clear-local') {
-    if (!window.confirm('清除这台设备上的匿名编号和草稿？已提交的记录不会被删除。')) return;
+    if (!window.confirm('退出当前编号并清除本机草稿？（已提交记录保留在服务端，用原编号可续用）')) return;
     await withBusy(el, async () => {
       await api('/api/student/session/clear', { method: 'POST', body: {} });
-      try { localStorage.clear(); } catch { /* 忽略 */ }
+      try { localStorage.clear(); } catch { /* ignore */ }
       state.learner = null;
       state.course = null;
-      state.exercises = [];
-      state.favorites = [];
-      state.progress = [];
-      state.retest = null;
-      codeEl.hidden = true;
+      state.subview = 'grid';
+      state.nav = 'courses';
+      state.railOpen = false;
       render();
-      toast('本机记录已清除');
+      toast('已切换退出');
     });
     return;
   }
   if (action === 'submit-retest') {
     const body = document.getElementById('retest-body')?.value || '';
     const explanation = document.getElementById('retest-explanation')?.value || '';
-    if (!body.trim()) { toast('先写下你的复测作答', 'error'); return; }
-    if (!state.course) { toast('请先选择课程', 'error'); return; }
+    if (!body.trim()) { toast('请先写下复测作答', 'error'); return; }
     await withBusy(el, async () => {
-      const data = await api('/api/student/retest', { method: 'POST', body: { course: state.course, body, explanation } });
+      const data = await api('/api/student/retest', { method: 'POST', body: { course: state.retestCourse, body, explanation } });
       toast(data.message);
-      const r = await api(`/api/student/retest?course=${encodeURIComponent(state.course)}`);
-      state.retest = r;
+      await loadRetest(state.retestCourse);
       await loadProgress();
       render();
     });
   }
 });
 
-app.addEventListener('input', (event) => {
-  if (event.target.id === 'exercise-filter') {
-    state.exerciseFilter = event.target.value;
-    state.exerciseLimit = PAGE_SIZE;
-    renderExerciseItems();
+root.addEventListener('input', (event) => {
+  if (event.target.id === 'entry-code') { state.entryCode = event.target.value; return; }
+  if (event.target.id === 'course-filter') { state.courseFilter = event.target.value; render(); return; }
+  if (event.target.id === 'lib-q') { state.libraryQuery = event.target.value; refreshLibraryResults(); return; }
+  if (event.target.id === 'exercise-filter') { state.exerciseFilter = event.target.value; state.exerciseLimit = PAGE_SIZE; renderExerciseItems(); }
+});
+
+root.addEventListener('change', async (event) => {
+  if (event.target.id === 'lib-course') { state.libraryCourse = event.target.value; refreshLibraryResults(); return; }
+  if (event.target.id === 'lib-category') { state.libraryCategory = event.target.value; refreshLibraryResults(); return; }
+  if (event.target.id === 'lib-kind') { state.libraryKind = event.target.value; refreshLibraryResults(); return; }
+  if (event.target.id === 'retest-course-select') {
+    await loadRetest(event.target.value);
+    render();
   }
 });
 

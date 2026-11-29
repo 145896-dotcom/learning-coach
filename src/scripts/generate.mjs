@@ -188,11 +188,13 @@ if (topUp > 0) console.log(`补生成 ${topUp} 轮，最终 ${accepted.length} �
 
 /* ---------------- 落盘 ---------------- */
 
+const slugHex = Buffer.from(topic).toString('hex').slice(0, 6).toUpperCase();
 const exercises = accepted.slice(0, total).map((q, i) => {
   const stem = String(q.stem).trim();
+  const code = `GEN-${slugHex}-${String(i + 1).padStart(2, '0')}`;
   if (kind === 'open') {
     return {
-      code: `GEN-${String(i + 1).padStart(3, '0')}`,
+      code,
       role: 'training',
       kind: 'open',
       title: `${topic.slice(0, 18)} · AI 生成第 ${i + 1} 题`,
@@ -216,7 +218,7 @@ const exercises = accepted.slice(0, total).map((q, i) => {
   }
   const options = ['A', 'B', 'C', 'D'].map((k) => ({ id: k, text: String(q.options[k]).trim() }));
   return {
-    code: `GEN-${String(i + 1).padStart(3, '0')}`,
+    code,
     role: 'training',
     kind: 'choice',
     title: `${topic.slice(0, 18)} · AI 生成第 ${i + 1} 题`,
@@ -255,13 +257,13 @@ const outDir = resolve(ROOT, 'data', 'generated');
 mkdirSync(outDir, { recursive: true });
 const outFile = resolve(outDir, `${slug}.json`);
 
-// --include-existing：把当前已发布题包里的训练题一并带进新版本，
-// 避免只有一两道手写题的课程被生成题挤掉。
+// --include-existing：把当前已发布题包里的训练题与复测题一并带进新版本，
+// 避免手写示范题或独立复测题被新生成的题挤掉。
 function rowToExercise(row) {
   const parse = (text) => { try { return JSON.parse(text || '{}'); } catch { return {}; } };
   return {
     code: row.code,
-    role: 'training',
+    role: row.role === 'retest' ? 'retest' : 'training',
     kind: row.kind,
     title: row.title,
     material: row.material,
@@ -277,17 +279,35 @@ function rowToExercise(row) {
 }
 
 let carried = [];
+let carriedRetest = [];
 if (includeExisting) {
   const current = db.prepare("SELECT * FROM pack_versions WHERE course_id = ? AND status = 'published' ORDER BY version_no DESC LIMIT 1").get(courseCode);
   if (current) {
     carried = db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'training' ORDER BY sort_order")
       .all(current.id)
       .map(rowToExercise);
-    console.log(`保留原题包中的 ${carried.length} 道训练题（v${current.version_no}）`);
+    carriedRetest = db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order")
+      .all(current.id)
+      .map(rowToExercise);
+    if (!carriedRetest.length) {
+      // 若当前发布版曾丢失复测题，则从该课最近带复测题的历史版本找回
+      const fallbackRetest = db.prepare(`
+        SELECT e.* FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id
+        WHERE p.course_id = ? AND e.role = 'retest'
+        ORDER BY p.version_no DESC, e.sort_order LIMIT 1
+      `).get(courseCode);
+      if (fallbackRetest) carriedRetest = [rowToExercise(fallbackRetest)];
+    }
+    console.log(`保留原题包中的 ${carried.length} 道训练题 + ${carriedRetest.length} 道复测题（v${current.version_no}）`);
   }
 }
 
-const merged = [...carried, ...exercises];
+const usedCodes = new Set([...carried, ...carriedRetest].map((e) => e.code));
+for (const ex of exercises) {
+  while (usedCodes.has(ex.code)) ex.code = `${ex.code}B`;
+  usedCodes.add(ex.code);
+}
+const merged = [...carried, ...exercises, ...carriedRetest];
 merged.forEach((ex, i) => { ex.sortOrder = i + 1; });
 
 const payload = {

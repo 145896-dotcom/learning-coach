@@ -127,9 +127,17 @@ export function clearCookie(res, name) {
   setCookie(res, name, '', { maxAge: 0 });
 }
 
-export function clientIpHash(req) {
-  const ip = (req.socket && req.socket.remoteAddress) || 'unknown';
-  return createHash('sha256').update(ip).digest('hex').slice(0, 12);
+export function clientIp(req, { trustProxy = false } = {}) {
+  if (trustProxy) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (xff) return xff;
+  }
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+export function clientIpHash(req, options = {}) {
+  const ip = clientIp(req, options);
+  return createHash('sha256').update(ip).digest('hex').slice(0, 16);
 }
 
 const PARAM = /:([A-Za-z_][A-Za-z0-9_]*)/g;
@@ -164,7 +172,11 @@ export class Router {
       pathMatched = true;
       if (route.method !== method) continue;
       const params = {};
-      route.names.forEach((name, i) => { params[name] = decodeURIComponent(m[i + 1]); });
+      try {
+        route.names.forEach((name, i) => { params[name] = decodeURIComponent(m[i + 1]); });
+      } catch {
+        throw new HttpError(400, 'invalid_uri', '请求路径编码无效');
+      }
       return { route, params };
     }
     return pathMatched ? { route: null, params: {} } : null;

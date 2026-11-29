@@ -164,3 +164,42 @@ export function revealFor(exercise) {
   }
   return { kind: exercise.kind, answer: '', answerText: '', explain };
 }
+
+const VALID_RUBRIC_KEYS = new Set(['k', 'l', 'm']);
+
+export function defaultRubricFor(courseCode) {
+  if (courseCode === 'english') {
+    return [
+      { key: 'k', label: '建议清楚' },
+      { key: 'l', label: '数据准确' },
+      { key: 'm', label: '结论范围恰当' },
+    ];
+  }
+  return [
+    { key: 'k', label: '全部预置测试通过' },
+    { key: 'l', label: '能正确解释临界值' },
+  ];
+}
+
+/** 从题目 rubric_json 提取有效评分项（k/l/m）；缺省时按课程回退默认项 */
+export function rubricItemsFor(exercise, courseCode) {
+  let rubric = exercise?.rubric || exercise?.rubric_json || null;
+  if (typeof rubric === 'string') {
+    try { rubric = JSON.parse(rubric); } catch { rubric = null; }
+  }
+  const items = Array.isArray(rubric?.items)
+    ? rubric.items
+      .filter((item) => item && VALID_RUBRIC_KEYS.has(item.key) && typeof item.label === 'string' && item.label.trim())
+      .map((item) => ({ key: item.key, label: item.label.trim() }))
+    : [];
+  return items.length > 0 ? items : defaultRubricFor(courseCode);
+}
+
+export function courseRetestRubric(db, courseCode) {
+  const pack = activePack(db, courseCode);
+  if (pack) {
+    const ex = db.prepare("SELECT rubric_json FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id);
+    if (ex) return rubricItemsFor(ex, courseCode);
+  }
+  return defaultRubricFor(courseCode);
+}

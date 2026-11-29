@@ -1,30 +1,22 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="obsidian">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
-  <title>学习陪练 · 教师与助教端</title>
+  <meta name="theme-color" content="#09090b">
+  <title>学习陪练 · 教学控制台</title>
   <link rel="stylesheet" href="/app.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111827'/%3E%3Cpath d='M9 22h14M9 16h9M9 10h14' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090b'/%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='none' stroke='%23a1a1aa' stroke-opacity='.45'/%3E%3Cpath d='M9 22h14M9 16h9M9 10h14' stroke='%23f4f4f5' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <strong>学习陪练 · 教学端</strong>
-        <span>题包、自动判分与抽检、试点登记与结果汇总</span>
-      </div>
-      <div class="spacer"></div>
-      <span id="who" class="code-pill" hidden></span>
-      <a class="btn btn-sm btn-ghost" href="/">学生端</a>
+  <div id="root" class="shell-root">
+    <div class="boot-screen">
+      <div class="boot-spinner"></div>
+      <span>正在进入教学控制台…</span>
     </div>
-  </header>
-  <div id="banner"></div>
-  <main class="wrap" id="app">
-    <div class="empty">正在加载…</div>
-  </main>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/fx.js"></script>
   <script type="module" src="/staff.js"></script>
 </body>
 </html>

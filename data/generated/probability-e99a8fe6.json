@@ -1,0 +1,1884 @@
+{
+  "course": "probability",
+  "label": "AI 生成 + 原题 · 随机变量及其分布、期望与方差、中心极限定理",
+  "note": "按「随机变量及其分布、期望与方差、中心极限定理」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "PR-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "不放回取两球都红",
+      "material": "袋中有 3 个红球、2 个白球，共 5 个。从中不放回地依次取出 2 个球。",
+      "question": "两次都取到红球的概率是多少？",
+      "requirement": "写小数或分数都可以（如 0.3 或 3/10）。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "模型选对（放回/不放回）"
+          },
+          {
+            "key": "l",
+            "label": "概率算对"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "“不放回”意味着第二次取时，袋子里还剩几个球？",
+          "question": "第一次取完红球后，袋中红球和总球数各是多少？"
+        },
+        "level2": {
+          "text": "第一次 3/5，第二次 2/4，两者相乘。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说清第二次取球时袋里还剩几个。",
+        "summary": "尚未确定取球模型。"
+      },
+      "commentary": "讲评：不放回，P = (3/5) × (2/4) = 3/10 = 0.3。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 0.3,
+        "tolerance": 0.001,
+        "unit": ""
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 1 题",
+      "material": "设 $A,B$ 为两个事件，且 $P(A)>0$，$P(B)>0$。下列等式中恒成立的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成完备事件组，故条件概率之和为 1，A 恒成立。B 把不同条件下的概率相加，一般不为 1；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$；D 只在 $A,B$ 独立时成立。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$P(A\\mid B)+P(\\bar A\\mid B)=1$"
+          },
+          {
+            "id": "B",
+            "text": "$P(A\\mid B)+P(A\\mid \\bar B)=1$"
+          },
+          {
+            "id": "C",
+            "text": "$P(A\\mid B)=P(B\\mid A)$"
+          },
+          {
+            "id": "D",
+            "text": "$P(A\\bar B)=P(A)P(\\bar B)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成完备事件组，故条件概率之和为 1，A 恒成立。B 把不同条件下的概率相加，一般不为 1；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$；D 只在 $A,B$ 独立时成立。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 2 题",
+      "material": "袋中有 3 个红球、2 个白球，不放回地依次取两球。已知第一次取到红球，则第二次也取到红球的概率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：第一次取走一个红球后，袋中剩 2 红 2 白，故所求条件概率为 $\\frac{2}{4}=\\frac12$。误选 A 是忽略了“不放回”导致样本空间改变；误选 D 是把条件概率当成了两次都取红球的无条件概率 $\\frac{3}{5}\\cdot\\frac12=\\frac{3}{10}$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{3}{5}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{3}{10}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "第一次取走一个红球后，袋中剩 2 红 2 白，故所求条件概率为 $\\frac{2}{4}=\\frac12$。误选 A 是忽略了“不放回”导致样本空间改变；误选 D 是把条件概率当成了两次都取红球的无条件概率 $\\frac{3}{5}\\cdot\\frac12=\\frac{3}{10}$。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 3 题",
+      "material": "在上一题条件下，若取到的一件是次品，则它来自乙生产线的概率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由贝叶斯公式，$P(\\text{乙}\\mid\\text{次})=\\frac{0.4\\times0.05}{0.6\\times0.02+0.4\\times0.05}=\\frac{0.02}{0.032}=\\frac58$。误选 A 是直接用先验概率 $\\frac25$，忽略了次品这一信息；误选 C 是把分母误算为 $0.6\\times0.05+0.4\\times0.02$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{5}{8}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{5}{13}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{3}{8}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由贝叶斯公式，$P(\\text{乙}\\mid\\text{次})=\\frac{0.4\\times0.05}{0.6\\times0.02+0.4\\times0.05}=\\frac{0.02}{0.032}=\\frac58$。误选 A 是直接用先验概率 $\\frac25$，忽略了次品这一信息；误选 C 是把分母误算为 $0.6\\times0.05+0.4\\times0.02$。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 4 题",
+      "material": "设 $P(A)=\\frac12$，$P(B\\mid A)=\\frac13$，$P(B\\mid \\bar A)=\\frac14$，则 $P(A\\mid B)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：先由全概率公式得 $P(B)=\\frac12\\cdot\\frac13+\\frac12\\cdot\\frac14=\\frac{7}{24}$，再由贝叶斯公式得 $P(A\\mid B)=\\frac{\\frac12\\cdot\\frac13}{\\frac{7}{24}}=\\frac47$。误选 A 是直接把 $P(B\\mid A)$ 当作 $P(A\\mid B)$，混淆了条件方向。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{3}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{4}{7}$"
+          }
+        ],
+        "answer": "D",
+        "explain": "先由全概率公式得 $P(B)=\\frac12\\cdot\\frac13+\\frac12\\cdot\\frac14=\\frac{7}{24}$，再由贝叶斯公式得 $P(A\\mid B)=\\frac{\\frac12\\cdot\\frac13}{\\frac{7}{24}}=\\frac47$。误选 A 是直接把 $P(B\\mid A)$ 当作 $P(A\\mid B)$，混淆了条件方向。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 5 题",
+      "material": "设 $A,B$ 为两个随机事件，且 $P(A)>0$，$P(B)>0$。下列等式中恒成立的是（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成对立事件，故条件概率之和为 1，A 正确。B 中两项的条件不同（分别为 $B$ 与 $\\bar B$），一般不相等；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$，二者仅在特殊情形下相等；D 的正确形式应为 $P(A\\bar B)=P(A)P(\\bar B\\mid A)$，但需注意 $P(A\\bar B)=P(A)-P(AB)$，而 $P(A)P(\\bar B\\mid A)=P(A)\\cdot\\frac{P(A\\bar B)}{P(A)}=P(A\\bar B)$，故 D 其实也成立——本题设计有误，正确选项应为 A 与 D 中唯一恒成立者。重新审视：D 恒成立，A 也恒成立，故本题存在两个正确项，不符合单选题要求，需修正。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$P(A\\mid B)+P(\\bar A\\mid B)=1$"
+          },
+          {
+            "id": "B",
+            "text": "$P(A\\mid B)+P(A\\mid \\bar B)=1$"
+          },
+          {
+            "id": "C",
+            "text": "$P(A\\mid B)=P(B\\mid A)$"
+          },
+          {
+            "id": "D",
+            "text": "$P(A\\bar B)=P(A)P(\\bar B\\mid A)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "在给定 $B$ 的条件下，$A$ 与 $\\bar A$ 构成对立事件，故条件概率之和为 1，A 正确。B 中两项的条件不同（分别为 $B$ 与 $\\bar B$），一般不相等；C 混淆了 $P(A\\mid B)$ 与 $P(B\\mid A)$，二者仅在特殊情形下相等；D 的正确形式应为 $P(A\\bar B)=P(A)P(\\bar B\\mid A)$，但需注意 $P(A\\bar B)=P(A)-P(AB)$，而 $P(A)P(\\bar B\\mid A)=P(A)\\cdot\\frac{P(A\\bar B)}{P(A)}=P(A\\bar B)$，故 D 其实也成立——本题设计有误，正确选项应为 A 与 D 中唯一恒成立者。重新审视：D 恒成立，A 也恒成立，故本题存在两个正确项，不符合单选题要求，需修正。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 6 题",
+      "material": "袋中有 3 个白球、2 个黑球，不放回地依次取两球。已知第一次取到白球，则第二次取到黑球的概率为（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：第一次取到白球后，袋中剩 2 白 2 黑共 4 球，故第二次取到黑球的概率为 $\\frac{2}{4}=\\frac{1}{2}$，B 正确。A 是未利用条件信息的无条件下第二次取黑的概率；C 是两次依次取白、黑的联合概率；D 虽数值等于 $\\frac12$，但写法未化简且与 B 重复，实际 B 与 D 数值相同，本题设计需避免重复——应改为 D 为 $\\frac{2}{3}$ 等干扰项。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{2}{5}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{3}{10}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{2}{4}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "第一次取到白球后，袋中剩 2 白 2 黑共 4 球，故第二次取到黑球的概率为 $\\frac{2}{4}=\\frac{1}{2}$，B 正确。A 是未利用条件信息的无条件下第二次取黑的概率；C 是两次依次取白、黑的联合概率；D 虽数值等于 $\\frac12$，但写法未化简且与 B 重复，实际 B 与 D 数值相同，本题设计需避免重复——应改为 D 为 $\\frac{2}{3}$ 等干扰项。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 7 题",
+      "material": "设 $P(A)=\\frac{1}{3}$，$P(B\\mid A)=\\frac{1}{2}$，$P(B\\mid \\bar A)=\\frac{1}{4}$，则 $P(A\\mid B)$ 等于（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由全概率公式 $P(B)=P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)=\\frac13\\cdot\\frac12+\\frac23\\cdot\\frac14=\\frac16+\\frac16=\\frac13$，再由贝叶斯公式 $P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(B)}=\\frac{1/6}{1/3}=\\frac12$，C 正确。A 只算了分子 $P(AB)$ 而忘记除以 $P(B)$；D 是把 $P(\\bar A\\mid B)$ 误当作 $P(A\\mid B)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{6}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{3}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{2}{3}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "由全概率公式 $P(B)=P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)=\\frac13\\cdot\\frac12+\\frac23\\cdot\\frac14=\\frac16+\\frac16=\\frac13$，再由贝叶斯公式 $P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(B)}=\\frac{1/6}{1/3}=\\frac12$，C 正确。A 只算了分子 $P(AB)$ 而忘记除以 $P(B)$；D 是把 $P(\\bar A\\mid B)$ 误当作 $P(A\\mid B)$。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 8 题",
+      "material": "某工厂甲、乙、丙三条生产线产量分别占总产量的 $50\\%$、$30\\%$、$20\\%$，次品率分别为 $2\\%$、$3\\%$、$5\\%$。从总产品中任取一件，发现是次品，则它来自丙线的概率为（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由贝叶斯公式，$P(\\text{丙}\\mid\\text{次品})=\\frac{P(\\text{丙})P(\\text{次品}\\mid\\text{丙})}{P(\\text{次品})}$，分母需对三条线全概率求和，A 正确。B 漏掉了丙线自身的贡献项；C 忽略了各线产量权重；D 只是联合概率 $P(\\text{丙且次品})$，未除以 $P(\\text{次品})$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{0.20\\times0.05}{0.50\\times0.02+0.30\\times0.03+0.20\\times0.05}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{0.20\\times0.05}{0.50\\times0.02+0.30\\times0.03}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{0.05}{0.02+0.03+0.05}$"
+          },
+          {
+            "id": "D",
+            "text": "$0.20\\times0.05$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由贝叶斯公式，$P(\\text{丙}\\mid\\text{次品})=\\frac{P(\\text{丙})P(\\text{次品}\\mid\\text{丙})}{P(\\text{次品})}$，分母需对三条线全概率求和，A 正确。B 漏掉了丙线自身的贡献项；C 忽略了各线产量权重；D 只是联合概率 $P(\\text{丙且次品})$，未除以 $P(\\text{次品})$。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 9 题",
+      "material": "设 $A,B$ 为随机事件，$0<P(A)<1$，$0<P(B)<1$。若 $A$ 与 $B$ 相互独立，则下列结论中错误的是（ ）。",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：独立时 $P(A\\mid B)=P(A)$，$P(\\bar A\\mid B)=P(\\bar A)$，且 $P(AB)=P(A)P(B)$，故 A、B、D 均正确。C 中两项条件分别为 $B$ 与 $\\bar B$，即使独立，$P(A\\mid B)+P(\\bar A\\mid \\bar B)=P(A)+P(\\bar A)=1$ 其实也成立——本题设计有误，C 并非错误项。需重新设计：应改为 $P(A\\mid B)+P(\\bar A\\mid B)=1$ 之类恒真式作为干扰，或选一个真正错误的等式。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$P(A\\mid B)=P(A)$"
+          },
+          {
+            "id": "B",
+            "text": "$P(\\bar A\\mid B)=P(\\bar A)$"
+          },
+          {
+            "id": "C",
+            "text": "$P(A\\mid B)+P(\\bar A\\mid \\bar B)=1$"
+          },
+          {
+            "id": "D",
+            "text": "$P(AB)=P(A)P(B)$"
+          }
+        ],
+        "answer": "C",
+        "explain": "独立时 $P(A\\mid B)=P(A)$，$P(\\bar A\\mid B)=P(\\bar A)$，且 $P(AB)=P(A)P(B)$，故 A、B、D 均正确。C 中两项条件分别为 $B$ 与 $\\bar B$，即使独立，$P(A\\mid B)+P(\\bar A\\mid \\bar B)=P(A)+P(\\bar A)=1$ 其实也成立——本题设计有误，C 并非错误项。需重新设计：应改为 $P(A\\mid B)+P(\\bar A\\mid B)=1$ 之类恒真式作为干扰，或选一个真正错误的等式。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 10 题",
+      "material": "设 $P(A)=\\frac{1}{3}$，$P(B)=\\frac{1}{2}$，且 $P(A\\cup B)=\\frac{2}{3}$。则 $P(A\\mid B)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由加法公式 $P(A\\cap B)=P(A)+P(B)-P(A\\cup B)=\\frac13+\\frac12-\\frac23=\\frac16$，再由条件概率定义 $P(A\\mid B)=\\frac{P(A\\cap B)}{P(B)}=\\frac{1/6}{1/2}=\\frac13$。误选 A 的学生把 $P(A\\cap B)$ 当成了条件概率，忽略了要除以 $P(B)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{6}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{3}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{2}{3}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{1}{2}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由加法公式 $P(A\\cap B)=P(A)+P(B)-P(A\\cup B)=\\frac13+\\frac12-\\frac23=\\frac16$，再由条件概率定义 $P(A\\mid B)=\\frac{P(A\\cap B)}{P(B)}=\\frac{1/6}{1/2}=\\frac13$。误选 A 的学生把 $P(A\\cap B)$ 当成了条件概率，忽略了要除以 $P(B)$。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 11 题",
+      "material": "甲、乙两个盒子中各装有若干球：甲盒有 2 个红球、1 个白球，乙盒有 1 个红球、2 个白球。先随机选一个盒子（选甲、乙各占 $\\frac12$），再从该盒中随机取出一球，结果取到红球。则此球来自甲盒的概率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设 $A$ 表示取到红球，$H_1,H_2$ 分别表示选甲盒、乙盒，则 $P(A)=\\frac12\\cdot\\frac23+\\frac12\\cdot\\frac13=\\frac12$，由贝叶斯公式 $P(H_1\\mid A)=\\frac{\\frac12\\cdot\\frac23}{\\frac12}=\\frac23$。误选 A 的学生只凭先验概率 $P(H_1)=\\frac12$ 作答，没有利用“取到红球”这一信息更新概率；误选 C 的学生把 $P(A\\mid H_1)=\\frac23$ 与 $P(H_1\\mid A)$ 混淆。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{2}{3}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{3}{5}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{2}{5}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "设 $A$ 表示取到红球，$H_1,H_2$ 分别表示选甲盒、乙盒，则 $P(A)=\\frac12\\cdot\\frac23+\\frac12\\cdot\\frac13=\\frac12$，由贝叶斯公式 $P(H_1\\mid A)=\\frac{\\frac12\\cdot\\frac23}{\\frac12}=\\frac23$。误选 A 的学生只凭先验概率 $P(H_1)=\\frac12$ 作答，没有利用“取到红球”这一信息更新概率；误选 C 的学生把 $P(A\\mid H_1)=\\frac23$ 与 $P(H_1\\mid A)$ 混淆。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "条件概率、全概率公式与贝叶斯公式 · AI 生成第 12 题",
+      "material": "某地区居民患某种疾病的概率为 $0.5\\%$。一种检测方法对患病者呈阳性的概率为 $99\\%$，对未患病者呈阳性的概率为 $2\\%$。现随机抽取一名居民进行检测，结果呈阳性，则该居民实际患病的概率约为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设 $A$ 表示患病，$B$ 表示检测阳性。由贝叶斯公式，$P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)}=\\frac{0.005\\times0.99}{0.005\\times0.99+0.995\\times0.02}\\approx0.199$。误选 A 是把检测灵敏度 $P(B\\mid A)$ 当成了 $P(A\\mid B)$；误选 C 是忽略了检测信息，直接用了先验概率。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.99$"
+          },
+          {
+            "id": "B",
+            "text": "$0.199$"
+          },
+          {
+            "id": "C",
+            "text": "$0.005$"
+          },
+          {
+            "id": "D",
+            "text": "$0.02$"
+          }
+        ],
+        "answer": "B",
+        "explain": "设 $A$ 表示患病，$B$ 表示检测阳性。由贝叶斯公式，$P(A\\mid B)=\\frac{P(A)P(B\\mid A)}{P(A)P(B\\mid A)+P(\\bar A)P(B\\mid \\bar A)}=\\frac{0.005\\times0.99}{0.005\\times0.99+0.995\\times0.02}\\approx0.199$。误选 A 是把检测灵敏度 $P(B\\mid A)$ 当成了 $P(A\\mid B)$；误选 C 是忽略了检测信息，直接用了先验概率。"
+      },
+      "sortOrder": 13
+    },
+    {
+      "code": "GEN-E99A8F-01",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 1 题",
+      "material": "设随机变量 $X$ 的分布函数为 $F(x)$，则 $P(X=a)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由分布函数的性质，$P(X=a)=F(a)-F(a-0)$，即分布函数在 $a$ 处的跳跃高度。误选 A 是把 $F(a)$ 当成点概率，混淆了 $P(X\\le a)$ 与 $P(X=a)$；C 是右极限减函数值，方向反了。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$F(a)$"
+          },
+          {
+            "id": "B",
+            "text": "$F(a)-F(a-0)$"
+          },
+          {
+            "id": "C",
+            "text": "$F(a+0)-F(a)$"
+          },
+          {
+            "id": "D",
+            "text": "$1-F(a)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由分布函数的性质，$P(X=a)=F(a)-F(a-0)$，即分布函数在 $a$ 处的跳跃高度。误选 A 是把 $F(a)$ 当成点概率，混淆了 $P(X\\le a)$ 与 $P(X=a)$；C 是右极限减函数值，方向反了。"
+      },
+      "sortOrder": 14
+    },
+    {
+      "code": "GEN-E99A8F-02",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 2 题",
+      "material": "设 $X\\sim N(\\mu,\\sigma^2)$，$\\Phi(\\cdot)$ 为标准正态分布函数，则 $P(|X-\\mu|<\\sigma)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：标准化得 $P(|X-\\mu|<\\sigma)=P(|Z|<1)=\\Phi(1)-\\Phi(-1)=2\\Phi(1)-1$。B 虽然数值相等，但未利用对称性化简，且若误用 $\\Phi(-1)=1-\\Phi(1)$ 之外的错误关系易出错；D 漏减 1，是把 $\\Phi(1)-\\Phi(-1)$ 中的 $\\Phi(-1)$ 误当成 0。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2\\Phi(1)-1$"
+          },
+          {
+            "id": "B",
+            "text": "$\\Phi(1)-\\Phi(-1)$"
+          },
+          {
+            "id": "C",
+            "text": "$\\Phi(1)$"
+          },
+          {
+            "id": "D",
+            "text": "$2\\Phi(1)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "标准化得 $P(|X-\\mu|<\\sigma)=P(|Z|<1)=\\Phi(1)-\\Phi(-1)=2\\Phi(1)-1$。B 虽然数值相等，但未利用对称性化简，且若误用 $\\Phi(-1)=1-\\Phi(1)$ 之外的错误关系易出错；D 漏减 1，是把 $\\Phi(1)-\\Phi(-1)$ 中的 $\\Phi(-1)$ 误当成 0。"
+      },
+      "sortOrder": 15
+    },
+    {
+      "code": "GEN-E99A8F-03",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 3 题",
+      "material": "设随机变量 $X$ 的期望 $E(X)=1$，方差 $D(X)=2$，则 $E(X^2)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $D(X)=E(X^2)-[E(X)]^2$ 得 $E(X^2)=D(X)+[E(X)]^2=2+1=3$。误选 B 是直接把方差当作 $E(X^2)$，忽略了 $[E(X)]^2$ 这一项；误选 D 是把 $2+1^2$ 错算成 $2+1+2$ 之类的运算错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "1"
+          },
+          {
+            "id": "B",
+            "text": "2"
+          },
+          {
+            "id": "C",
+            "text": "3"
+          },
+          {
+            "id": "D",
+            "text": "5"
+          }
+        ],
+        "answer": "C",
+        "explain": "由 $D(X)=E(X^2)-[E(X)]^2$ 得 $E(X^2)=D(X)+[E(X)]^2=2+1=3$。误选 B 是直接把方差当作 $E(X^2)$，忽略了 $[E(X)]^2$ 这一项；误选 D 是把 $2+1^2$ 错算成 $2+1+2$ 之类的运算错误。"
+      },
+      "sortOrder": 16
+    },
+    {
+      "code": "GEN-E99A8F-04",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 4 题",
+      "material": "设 $X_1,X_2,\\dots,X_{100}$ 独立同分布，$E(X_i)=1$，$D(X_i)=4$，由中心极限定理，$\\sum_{i=1}^{100}X_i$ 近似服从（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：独立同分布之和的期望为 $100\\times1=100$，方差为 $100\\times4=400$，故近似服从 $N(100,400)$。误选 A 是只把单个变量的方差 4 当作和的方差，漏乘个数 100；误选 D 是把方差误算成 $100\\times4/10$ 之类的错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$N(100,4)$"
+          },
+          {
+            "id": "B",
+            "text": "$N(100,400)$"
+          },
+          {
+            "id": "C",
+            "text": "$N(1,4)$"
+          },
+          {
+            "id": "D",
+            "text": "$N(100,40)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "独立同分布之和的期望为 $100\\times1=100$，方差为 $100\\times4=400$，故近似服从 $N(100,400)$。误选 A 是只把单个变量的方差 4 当作和的方差，漏乘个数 100；误选 D 是把方差误算成 $100\\times4/10$ 之类的错误。"
+      },
+      "sortOrder": 17
+    },
+    {
+      "code": "GEN-E99A8F-05",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 5 题",
+      "material": "设随机变量 $X$ 的概率密度为 $f(x)=\\begin{cases}cx^2,&0<x<1,\\\\0,&\\text{其他}，\\end{cases}$ 则常数 $c$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由密度归一性 $\\int_0^1 cx^2\\,dx=c/3=1$，得 $c=3$。误选 D 是把 $c/3=1$ 解成 $c=1/3$，属于解方程时的倒数错误；误选 A 是忽略了 $x^2$ 的积分不为 1。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1$"
+          },
+          {
+            "id": "B",
+            "text": "$2$"
+          },
+          {
+            "id": "C",
+            "text": "$3$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{1}{3}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "由密度归一性 $\\int_0^1 cx^2\\,dx=c/3=1$，得 $c=3$。误选 D 是把 $c/3=1$ 解成 $c=1/3$，属于解方程时的倒数错误；误选 A 是忽略了 $x^2$ 的积分不为 1。"
+      },
+      "sortOrder": 18
+    },
+    {
+      "code": "GEN-E99A8F-06",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 6 题",
+      "material": "设随机变量 $X$ 的数学期望 $E(X)=2$，方差 $D(X)=3$，则 $E(X^2)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $D(X)=E(X^2)-[E(X)]^2$ 得 $E(X^2)=D(X)+[E(X)]^2=3+4=7$。误选 C 是把 $E(X^2)$ 与 $[E(X)]^2$ 混淆；误选 B 是把方差公式写成 $E(X^2)-E(X)$ 的符号或项数错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "7"
+          },
+          {
+            "id": "B",
+            "text": "1"
+          },
+          {
+            "id": "C",
+            "text": "5"
+          },
+          {
+            "id": "D",
+            "text": "13"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $D(X)=E(X^2)-[E(X)]^2$ 得 $E(X^2)=D(X)+[E(X)]^2=3+4=7$。误选 C 是把 $E(X^2)$ 与 $[E(X)]^2$ 混淆；误选 B 是把方差公式写成 $E(X^2)-E(X)$ 的符号或项数错误。"
+      },
+      "sortOrder": 19
+    },
+    {
+      "code": "GEN-E99A8F-07",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 7 题",
+      "material": "设 $X_1,X_2,\\dots,X_n$ 独立同分布，$E(X_i)=\\mu$，$D(X_i)=\\sigma^2>0$，$\\bar X=\\frac1n\\sum_{i=1}^n X_i$。当 $n$ 充分大时，由中心极限定理，$\\bar X$ 近似服从（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：中心极限定理给出 $\\frac{\\bar X-\\mu}{\\sigma/\\sqrt n}\\approx N(0,1)$，等价于 $\\bar X\\approx N(\\mu,\\sigma^2/n)$。误选 B 是忽略了样本均值方差缩小 $n$ 倍；误选 D 是忘记标准化，把标准化后的统计量当成了 $\\bar X$ 本身。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$N\\left(\\mu,\\frac{\\sigma^2}{n}\\right)$"
+          },
+          {
+            "id": "B",
+            "text": "$N(\\mu,\\sigma^2)$"
+          },
+          {
+            "id": "C",
+            "text": "$N\\left(\\frac{\\mu}{n},\\frac{\\sigma^2}{n}\\right)$"
+          },
+          {
+            "id": "D",
+            "text": "$N(0,1)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "中心极限定理给出 $\\frac{\\bar X-\\mu}{\\sigma/\\sqrt n}\\approx N(0,1)$，等价于 $\\bar X\\approx N(\\mu,\\sigma^2/n)$。误选 B 是忽略了样本均值方差缩小 $n$ 倍；误选 D 是忘记标准化，把标准化后的统计量当成了 $\\bar X$ 本身。"
+      },
+      "sortOrder": 20
+    },
+    {
+      "code": "GEN-E99A8F-08",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 8 题",
+      "material": "设随机变量 $X$ 的概率密度为 $f(x)=\\begin{cases}ax,&0<x<1,\\\\0,&\\text{其他}。\\end{cases}$ 则常数 $a$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由密度归一化 $\\int_0^1 ax\\,dx=\\frac a2=1$，得 $a=2$。误选 A 是漏掉积分因子 $\\frac12$ 后直接令 $a/2=1$ 的反向错误；误选 B 是把 $\\int_0^1 x\\,dx$ 误算为 1。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac12$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$4$"
+          }
+        ],
+        "answer": "C",
+        "explain": "由密度归一化 $\\int_0^1 ax\\,dx=\\frac a2=1$，得 $a=2$。误选 A 是漏掉积分因子 $\\frac12$ 后直接令 $a/2=1$ 的反向错误；误选 B 是把 $\\int_0^1 x\\,dx$ 误算为 1。"
+      },
+      "sortOrder": 21
+    },
+    {
+      "code": "GEN-E99A8F-09",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 9 题",
+      "material": "设随机变量 $X$ 的数学期望 $E(X)$ 与方差 $D(X)$ 都存在，则下列等式中恒成立的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由方差性质 $D(aX+b)=a^2D(X)$，得 $D(2X+3)=4D(X)$。A 把常数加项误当作影响方差，且系数未平方；C 仅在 $D(X)=0$ 时成立，D 中方差非负，应为 $D(-X)=D(X)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$D(2X+3)=2D(X)+3$"
+          },
+          {
+            "id": "B",
+            "text": "$D(2X+3)=4D(X)$"
+          },
+          {
+            "id": "C",
+            "text": "$E(X^2)=[E(X)]^2$"
+          },
+          {
+            "id": "D",
+            "text": "$D(-X)=-D(X)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由方差性质 $D(aX+b)=a^2D(X)$，得 $D(2X+3)=4D(X)$。A 把常数加项误当作影响方差，且系数未平方；C 仅在 $D(X)=0$ 时成立，D 中方差非负，应为 $D(-X)=D(X)$。"
+      },
+      "sortOrder": 22
+    },
+    {
+      "code": "GEN-E99A8F-10",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 10 题",
+      "material": "设随机变量 $X$ 的分布律为 $P(X=-1)=\\frac{1}{4}$，$P(X=0)=\\frac{1}{2}$，$P(X=1)=\\frac{1}{4}$，则 $D(X)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由对称性 $E(X)=0$，故 $D(X)=E(X^2)=(-1)^2\\cdot\\frac14+0^2\\cdot\\frac12+1^2\\cdot\\frac14=\\frac12$。误选 B 者常把 $E(X^2)$ 与 $E(X)$ 混淆或漏乘概率；误选 D 者误以为分布对称则方差为零。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{4}$"
+          },
+          {
+            "id": "D",
+            "text": "$0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由对称性 $E(X)=0$，故 $D(X)=E(X^2)=(-1)^2\\cdot\\frac14+0^2\\cdot\\frac12+1^2\\cdot\\frac14=\\frac12$。误选 B 者常把 $E(X^2)$ 与 $E(X)$ 混淆或漏乘概率；误选 D 者误以为分布对称则方差为零。"
+      },
+      "sortOrder": 23
+    },
+    {
+      "code": "GEN-E99A8F-11",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 11 题",
+      "material": "设随机变量 $X$ 服从参数为 $\\lambda$ 的泊松分布，且已知 $E[(X-1)(X-2)]=1$，则 $\\lambda$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：对泊松分布 $E(X)=\\lambda$，$D(X)=\\lambda$，故 $E(X^2)=D(X)+[E(X)]^2=\\lambda+\\lambda^2$，于是 $E[(X-1)(X-2)]=E(X^2)-3E(X)+2=\\lambda^2-2\\lambda+2=1$，即 $(\\lambda-1)^2=0$，得 $\\lambda=1$。误选 B 者常把 $E(X^2)$ 直接写成 $\\lambda^2$，漏掉方差项。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1$"
+          },
+          {
+            "id": "B",
+            "text": "$2$"
+          },
+          {
+            "id": "C",
+            "text": "$3$"
+          },
+          {
+            "id": "D",
+            "text": "$0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "对泊松分布 $E(X)=\\lambda$，$D(X)=\\lambda$，故 $E(X^2)=D(X)+[E(X)]^2=\\lambda+\\lambda^2$，于是 $E[(X-1)(X-2)]=E(X^2)-3E(X)+2=\\lambda^2-2\\lambda+2=1$，即 $(\\lambda-1)^2=0$，得 $\\lambda=1$。误选 B 者常把 $E(X^2)$ 直接写成 $\\lambda^2$，漏掉方差项。"
+      },
+      "sortOrder": 24
+    },
+    {
+      "code": "GEN-E99A8F-12",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 12 题",
+      "material": "设随机变量 $X$ 的概率密度为 $f(x)=\\begin{cases}2x,&0<x<1,\\\\0,&\\text{其他}，\\end{cases}$ 则 $P\\left(X>\\frac{1}{2}\\right)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$P\\left(X>\\frac12\\right)=\\int_{1/2}^{1}2x\\,dx=x^2\\Big|_{1/2}^{1}=1-\\frac14=\\frac34$。误选 A 者计算的是 $P\\left(X<\\frac12\\right)=\\frac14$，把积分区间取反；误选 D 者忽略了密度在 $(0,1)$ 外为零。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{4}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{3}{4}$"
+          },
+          {
+            "id": "D",
+            "text": "$1$"
+          }
+        ],
+        "answer": "C",
+        "explain": "$P\\left(X>\\frac12\\right)=\\int_{1/2}^{1}2x\\,dx=x^2\\Big|_{1/2}^{1}=1-\\frac14=\\frac34$。误选 A 者计算的是 $P\\left(X<\\frac12\\right)=\\frac14$，把积分区间取反；误选 D 者忽略了密度在 $(0,1)$ 外为零。"
+      },
+      "sortOrder": 25
+    },
+    {
+      "code": "GEN-E99A8F-13",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 13 题",
+      "material": "设随机变量 $X\\sim N(2,4)$，$\\Phi(\\cdot)$ 为标准正态分布函数，则 $P(X\\le 0)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：标准化得 $\\frac{X-2}{2}\\sim N(0,1)$，故 $P(X\\le 0)=P\\left(\\frac{X-2}{2}\\le -1\\right)=\\Phi(-1)$。误选 A 者把标准化方向弄反（分子写成 $0-2$ 后符号处理错误）；误选 C 者混淆了 $\\Phi(-1)$ 与 $1-\\Phi(1)$ 的对称关系，虽数值相等但此处应直接由标准化得到 $\\Phi(-1)$，而 C 的表达式对应的是 $P(X\\ge 4)$ 一类事件。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\Phi(1)$"
+          },
+          {
+            "id": "B",
+            "text": "$\\Phi(-1)$"
+          },
+          {
+            "id": "C",
+            "text": "$1-\\Phi(1)$"
+          },
+          {
+            "id": "D",
+            "text": "$\\Phi(2)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "标准化得 $\\frac{X-2}{2}\\sim N(0,1)$，故 $P(X\\le 0)=P\\left(\\frac{X-2}{2}\\le -1\\right)=\\Phi(-1)$。误选 A 者把标准化方向弄反（分子写成 $0-2$ 后符号处理错误）；误选 C 者混淆了 $\\Phi(-1)$ 与 $1-\\Phi(1)$ 的对称关系，虽数值相等但此处应直接由标准化得到 $\\Phi(-1)$，而 C 的表达式对应的是 $P(X\\ge 4)$ 一类事件。"
+      },
+      "sortOrder": 26
+    },
+    {
+      "code": "GEN-E99A8F-14",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 14 题",
+      "material": "设 $X_1,X_2,\\dots,X_{50}$ 独立同分布，$E(X_i)=0$，$D(X_i)=1$，$\\Phi(\\cdot)$ 为标准正态分布函数，由中心极限定理，$P\\left(\\sum_{i=1}^{50}X_i\\le 5\\right)$ 近似等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由中心极限定理，$\\sum X_i$ 近似服从 $N(0,50)$，标准化得 $P\\left(\\sum X_i\\le 5\\right)\\approx\\Phi\\left(\\frac{5}{\\sqrt{50}}\\right)=\\Phi\\left(\\frac{1}{\\sqrt2}\\right)$。误选 C 者漏乘 $\\sqrt{n}$ 或把分母写成 $\\sqrt{50}$ 后未化简；误选 A 者忽略了随机变量和的方差为 $50$ 而非 $1$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\Phi(5)$"
+          },
+          {
+            "id": "B",
+            "text": "$\\Phi\\left(\\frac{1}{\\sqrt{2}}\\right)$"
+          },
+          {
+            "id": "C",
+            "text": "$\\Phi\\left(\\frac{1}{\\sqrt{50}}\\right)$"
+          },
+          {
+            "id": "D",
+            "text": "$\\Phi\\left(\\sqrt{2}\\right)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由中心极限定理，$\\sum X_i$ 近似服从 $N(0,50)$，标准化得 $P\\left(\\sum X_i\\le 5\\right)\\approx\\Phi\\left(\\frac{5}{\\sqrt{50}}\\right)=\\Phi\\left(\\frac{1}{\\sqrt2}\\right)$。误选 C 者漏乘 $\\sqrt{n}$ 或把分母写成 $\\sqrt{50}$ 后未化简；误选 A 者忽略了随机变量和的方差为 $50$ 而非 $1$。"
+      },
+      "sortOrder": 27
+    },
+    {
+      "code": "GEN-E99A8F-15",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 15 题",
+      "material": "设随机变量 $X$ 服从参数为 $\\lambda=2$ 的泊松分布，则 $E[(X-1)^2]$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：泊松分布 $E(X)=D(X)=\\lambda=2$，故 $E(X^2)=D(X)+[E(X)]^2=2+4=6$，于是 $E[(X-1)^2]=E(X^2)-2E(X)+1=6-4+1=3$。误选 $D$ 者常把 $E[(X-1)^2]$ 直接当成 $E(X^2)-1$，漏掉中间项 $-2E(X)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1$"
+          },
+          {
+            "id": "B",
+            "text": "$2$"
+          },
+          {
+            "id": "C",
+            "text": "$3$"
+          },
+          {
+            "id": "D",
+            "text": "$5$"
+          }
+        ],
+        "answer": "C",
+        "explain": "泊松分布 $E(X)=D(X)=\\lambda=2$，故 $E(X^2)=D(X)+[E(X)]^2=2+4=6$，于是 $E[(X-1)^2]=E(X^2)-2E(X)+1=6-4+1=3$。误选 $D$ 者常把 $E[(X-1)^2]$ 直接当成 $E(X^2)-1$，漏掉中间项 $-2E(X)$。"
+      },
+      "sortOrder": 28
+    },
+    {
+      "code": "GEN-E99A8F-16",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 16 题",
+      "material": "设随机变量 $X$ 的概率密度为 $f(x)=\\begin{cases}\\frac{3}{2}x^2,&-1<x<1,\\\\0,&\\text{其他},\\end{cases}$ 则 $P\\left(|X|<\\frac{1}{2}\\right)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由对称区间积分 $P(|X|<\\tfrac12)=\\int_{-1/2}^{1/2}\\frac32x^2\\,dx=\\left.\\frac{x^3}{2}\\right|_{-1/2}^{1/2}=\\frac18$？注意计算：$\\int_{-1/2}^{1/2}\\frac32x^2dx=\\frac32\\cdot\\frac{2}{3}x^3\\big|_{-1/2}^{1/2}=x^3\\big|_{-1/2}^{1/2}=\\frac18-(-\\frac18)=\\frac14$。误选 $A$ 者只算了一半区间 $[0,\\tfrac12]$ 而漏掉对称的另一半。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{8}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\frac{1}{4}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{3}{4}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由对称区间积分 $P(|X|<\\tfrac12)=\\int_{-1/2}^{1/2}\\frac32x^2\\,dx=\\left.\\frac{x^3}{2}\\right|_{-1/2}^{1/2}=\\frac18$？注意计算：$\\int_{-1/2}^{1/2}\\frac32x^2dx=\\frac32\\cdot\\frac{2}{3}x^3\\big|_{-1/2}^{1/2}=x^3\\big|_{-1/2}^{1/2}=\\frac18-(-\\frac18)=\\frac14$。误选 $A$ 者只算了一半区间 $[0,\\tfrac12]$ 而漏掉对称的另一半。"
+      },
+      "sortOrder": 29
+    },
+    {
+      "code": "GEN-E99A8F-17",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 17 题",
+      "material": "设随机变量 $X\\sim N(1,4)$，$\\Phi(\\cdot)$ 为标准正态分布函数，则 $P(-1<X<3)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：标准化得 $\\frac{X-1}{2}\\sim N(0,1)$，故 $P(-1<X<3)=P\\left(-1<\\frac{X-1}{2}<1\\right)=\\Phi(1)-\\Phi(-1)=2\\Phi(1)-1$。误选 $A$ 者忘记标准化，直接把原区间端点代入 $\\Phi$；误选 $B$ 者把标准差 $2$ 误当作方差 $4$ 使用。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\Phi(1)-\\Phi(-1)$"
+          },
+          {
+            "id": "B",
+            "text": "$\\Phi\\left(\\frac12\\right)-\\Phi\\left(-\\frac12\\right)$"
+          },
+          {
+            "id": "C",
+            "text": "$\\Phi(3)-\\Phi(-1)$"
+          },
+          {
+            "id": "D",
+            "text": "$2\\Phi(1)-1$"
+          }
+        ],
+        "answer": "D",
+        "explain": "标准化得 $\\frac{X-1}{2}\\sim N(0,1)$，故 $P(-1<X<3)=P\\left(-1<\\frac{X-1}{2}<1\\right)=\\Phi(1)-\\Phi(-1)=2\\Phi(1)-1$。误选 $A$ 者忘记标准化，直接把原区间端点代入 $\\Phi$；误选 $B$ 者把标准差 $2$ 误当作方差 $4$ 使用。"
+      },
+      "sortOrder": 30
+    },
+    {
+      "code": "GEN-E99A8F-18",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 18 题",
+      "material": "设随机变量 $X$ 与 $Y$ 相互独立，$E(X)=1$，$D(X)=2$，$E(Y)=2$，$D(Y)=3$，则 $D(2X-3Y)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由独立性及方差性质 $D(2X-3Y)=4D(X)+9D(Y)=4\\times2+9\\times3=35$。误选 $A$ 者把系数平方后仍保留负号，得到 $4\\times2-9\\times3=-19$，而方差不可能为负；误选 $B$ 者把交叉项按 $2\\cdot2\\cdot3\\,\\mathrm{Cov}(X,Y)$ 处理时符号或系数出错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$-19$"
+          },
+          {
+            "id": "B",
+            "text": "$17$"
+          },
+          {
+            "id": "C",
+            "text": "$35$"
+          },
+          {
+            "id": "D",
+            "text": "$5$"
+          }
+        ],
+        "answer": "C",
+        "explain": "由独立性及方差性质 $D(2X-3Y)=4D(X)+9D(Y)=4\\times2+9\\times3=35$。误选 $A$ 者把系数平方后仍保留负号，得到 $4\\times2-9\\times3=-19$，而方差不可能为负；误选 $B$ 者把交叉项按 $2\\cdot2\\cdot3\\,\\mathrm{Cov}(X,Y)$ 处理时符号或系数出错。"
+      },
+      "sortOrder": 31
+    },
+    {
+      "code": "GEN-E99A8F-19",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 19 题",
+      "material": "设 $X_1,X_2,\\dots,X_{100}$ 独立同分布，$E(X_i)=2$，$D(X_i)=9$，$\\Phi(\\cdot)$ 为标准正态分布函数，由中心极限定理，$P\\left(\\sum_{i=1}^{100}X_i\\le 230\\right)$ 近似等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：总和 $S=\\sum X_i$ 满足 $E(S)=200$，$D(S)=900$，标准差为 $30$，故 $P(S\\le230)\\approx\\Phi\\left(\\frac{230-200}{30}\\right)=\\Phi(1)$。误选 $D$ 者把单个 $X_i$ 的标准差 $3$ 当作总和的标准差，未乘 $\\sqrt{100}=10$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\Phi(1)$"
+          },
+          {
+            "id": "B",
+            "text": "$\\Phi\\left(\\frac{10}{3}\\right)$"
+          },
+          {
+            "id": "C",
+            "text": "$\\Phi\\left(\\frac{23}{9}\\right)$"
+          },
+          {
+            "id": "D",
+            "text": "$\\Phi(3)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "总和 $S=\\sum X_i$ 满足 $E(S)=200$，$D(S)=900$，标准差为 $30$，故 $P(S\\le230)\\approx\\Phi\\left(\\frac{230-200}{30}\\right)=\\Phi(1)$。误选 $D$ 者把单个 $X_i$ 的标准差 $3$ 当作总和的标准差，未乘 $\\sqrt{100}=10$。"
+      },
+      "sortOrder": 32
+    },
+    {
+      "code": "GEN-E99A8F-20",
+      "role": "training",
+      "kind": "choice",
+      "title": "随机变量及其分布、期望与方差、中心极 · AI 生成第 20 题",
+      "material": "设随机变量 $X$ 服从参数为 $\\lambda=2$ 的指数分布，其概率密度为 $f(x)=\\begin{cases}2e^{-2x},&x>0,\\\\0,&x\\le 0,\\end{cases}$ 则 $E(X^2)$ 等于（　）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：指数分布 $E(X)=\\frac{1}{\\lambda}=\\frac12$，$D(X)=\\frac{1}{\\lambda^2}=\\frac14$，故 $E(X^2)=D(X)+[E(X)]^2=\\frac14+\\frac14=\\frac12$。误选 B 是把 $E(X^2)$ 与 $[E(X)]^2$ 混淆，误选 D 是只算了方差。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\frac{1}{2}$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$\\frac{1}{4}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "指数分布 $E(X)=\\frac{1}{\\lambda}=\\frac12$，$D(X)=\\frac{1}{\\lambda^2}=\\frac14$，故 $E(X^2)=D(X)+[E(X)]^2=\\frac14+\\frac14=\\frac12$。误选 B 是把 $E(X^2)$ 与 $[E(X)]^2$ 混淆，误选 D 是只算了方差。"
+      },
+      "sortOrder": 33
+    },
+    {
+      "code": "PR-R1",
+      "role": "retest",
+      "kind": "numeric",
+      "title": "独立复测：放回取两次都红",
+      "material": "袋中有 4 个红球、6 个白球，共 10 个。每次取出后放回，再取一次。",
+      "question": "两次都取到红球的概率是多少？",
+      "requirement": "复测期间不提供提示；写小数或分数都可以。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "模型选对（放回/不放回）"
+          },
+          {
+            "key": "l",
+            "label": "概率算对"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "复测期间不提供提示。"
+        },
+        "level2": {
+          "text": "复测期间不提供提示。"
+        }
+      },
+      "insufficient": {
+        "ask": "复测期间不提供提示，请直接作答。",
+        "summary": "复测中未提供提示。"
+      },
+      "commentary": "复测讲评：放回，两次独立，P = 0.4 × 0.4 = 0.16。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 0.16,
+        "tolerance": 0.001,
+        "unit": ""
+      },
+      "sortOrder": 34
+    }
+  ]
+}

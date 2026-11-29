@@ -212,3 +212,142 @@ test('统计：提前作答未核实时不计达标', () => {
   assert.equal(verified.state, 'fail');
   db.close();
 });
+
+test('表达式：支持负数与前导小数点', () => {
+  const neg = parseCondition('temp >= -5', { allowedFields: ['temp'] });
+  assert.equal(neg.evaluate({ temp: -6 }), false);
+  assert.equal(neg.evaluate({ temp: -5 }), true);
+
+  const dec = parseCondition('ratio >= .5', { allowedFields: ['ratio'] });
+  assert.equal(dec.evaluate({ ratio: 0.4 }), false);
+  assert.equal(dec.evaluate({ ratio: 0.5 }), true);
+});
+
+test('英语检查：范围词按词边界匹配，不误伤 hallways', () => {
+  const res = analyzeEnglish('Twelve of the 20 students said hallways are noisy, so I suggest quieter study zones.', { expect: { count: 12, total: 20 } });
+  assert.deepEqual(res.overreachTokens, []);
+  assert.equal(res.verdict, 'accept');
+});
+
+test('判定器：单选题接受小写选项字母', () => {
+  const ex = { checker: { kind: 'choice', answer: 'B', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }] } };
+  assert.equal(assess(ex, 'b').verdict, 'accept');
+  assert.equal(assess(ex, 'a').verdict, 'deny');
+});
+
+test('陪练规则回复：程序名单模式失败不误报全部通过，非英语追问不串台', async () => {
+  const { ruleFirstTurn, ruleFollowUp } = await import('../src/domain/coach.mjs');
+  const pgEx = {
+    checker: {
+      kind: 'program',
+      fields: ['stock'],
+      lists: [{ label: '边界名单', rows: [{ stock: 3 }], expectedCount: 1 }],
+    },
+  };
+  const failed = assess(pgEx, 'stock < 3');
+  const turn = ruleFirstTurn(pgEx, failed);
+  assert.match(turn.observation, /边界名单/);
+  assert.doesNotMatch(turn.observation, /都算对了/);
+
+  const passed = assess(pgEx, 'stock <= 3');
+  const follow = ruleFollowUp({ exercise: pgEx, assessment: passed, round: 1 });
+  assert.doesNotMatch(follow.question, /范围说大了/);
+});
+
+test('自动评分：空评分项不得判为通过', async () => {
+  const { config } = await import('../src/config.mjs');
+  const { autoGrade } = await import('../src/domain/scoring.mjs');
+  const prevKey = config.ai.apiKey;
+  config.ai.apiKey = '';
+  const db = openDatabase({ file: ':memory:' });
+  try {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.prepare("INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (1, 'B-EMPTY', 'pending', '', 'unavailable', '2026-01-01T00:00:00.000Z')").run();
+    const res = await autoGrade(db, {
+      attempt: { id: 1, body: 'test', explanation: '' },
+      exercise: { checker: { kind: 'open' }, rubric: { items: [] } },
+      courseCode: 'english',
+    });
+    assert.equal(res.verdict, 'pending');
+  } finally {
+    config.ai.apiKey = prevKey;
+    db.close();
+  }
+});
+
+test('统计：未分组的已分配记录不得误计入陪练组', () => {
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('c3','测试课3','live','','',1)").run();
+  db.prepare("INSERT INTO participants (course_id, anon_code, group_code, stratum, allocation, created_at) VALUES ('c3','U-1',NULL,'A','assigned','2026-01-01T00:00:00.000Z')").run();
+  const stats = courseStats(db, 'c3');
+  assert.equal(stats.groups.coach.assigned, 0);
+  assert.equal(stats.groups.commentary.assigned, 0);
+  db.close();
+});
+
+test('恢复备份：.before-restore 保留的是恢复前的旧库而不是备份文件本身', async () => {
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { config } = await import('../src/config.mjs');
+  const { restoreBackup } = await import('../src/backup.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'lc-backup-'));
+  const prevDbFile = config.dbFile;
+  try {
+    config.dbFile = join(dir, 'current.db');
+    const backupFile = join(dir, 'snap.db');
+    writeFileSync(config.dbFile, 'OLD-DB-BYTES', 'utf8');
+    writeFileSync(backupFile, 'BACKUP-DB-BYTES', 'utf8');
+    restoreBackup(backupFile);
+    assert.equal(readFileSync(`${config.dbFile}.before-restore`, 'utf8'), 'OLD-DB-BYTES');
+    assert.equal(readFileSync(config.dbFile, 'utf8'), 'BACKUP-DB-BYTES');
+  } finally {
+    config.dbFile = prevDbFile;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('反代 IP 解析：默认忽略伪造 X-Forwarded-For，显式 trustProxy 时读取首段并散列', async () => {
+  const { clientIp, clientIpHash } = await import('../src/http.mjs');
+  const req = {
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' },
+  };
+  assert.equal(clientIp(req, { trustProxy: false }), '127.0.0.1');
+  assert.equal(clientIp(req, { trustProxy: true }), '203.0.113.9');
+  const h1 = clientIpHash(req, { trustProxy: false });
+  const h2 = clientIpHash(req, { trustProxy: true });
+  assert.match(h1, /^[0-9a-f]{16}$/);
+  assert.match(h2, /^[0-9a-f]{16}$/);
+  assert.notEqual(h1, h2);
+});
+
+test('AI 限额：单 IP 按滑动 1 小时窗口生效，全站按日封顶', async () => {
+  const { config } = await import('../src/config.mjs');
+  const { reserveAiCall, resetAiBudget } = await import('../src/ai/budget.mjs');
+  const prevDaily = config.aiDailyCalls;
+  const prevPerIp = config.aiPerIpCalls;
+  try {
+    resetAiBudget();
+    config.aiDailyCalls = 3;
+    config.aiPerIpCalls = 2;
+    const t0 = Date.parse('2026-11-28T01:00:00.000Z');
+    assert.equal(reserveAiCall('ipA', t0).ok, true);
+    assert.equal(reserveAiCall('ipA', t0 + 10_000).ok, true);
+    const blocked = reserveAiCall('ipA', t0 + 20_000);
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.reason, 'ip_cap');
+
+    // 超过 1 小时后，ipA 窗口滑出恢复，但全站日上限（3）仍生效
+    const recovered = reserveAiCall('ipA', t0 + 3600_001);
+    assert.equal(recovered.ok, true);
+    const dailyBlocked = reserveAiCall('ipB', t0 + 3600_002);
+    assert.equal(dailyBlocked.ok, false);
+    assert.equal(dailyBlocked.reason, 'daily_cap');
+  } finally {
+    resetAiBudget();
+    config.aiDailyCalls = prevDaily;
+    config.aiPerIpCalls = prevPerIp;
+  }
+});

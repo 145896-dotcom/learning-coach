@@ -1,0 +1,1241 @@
+{
+  "course": "english",
+  "label": "AI 生成 + 原题 · 英文建议信措辞、调查数据转述与结论范围限定",
+  "note": "按「英文建议信措辞、调查数据转述与结论范围限定」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "EN-T1",
+      "role": "training",
+      "kind": "english",
+      "title": "写出你对图书馆的一句英文建议",
+      "material": "LIBRARY EVENING HOURS — SURVEY (Week 6)\nWe asked 20 first-year students in our college: \"Would you like the library to open longer in the evening?\"\n12 said yes. 5 said no. 3 did not answer.\nWe did not ask how late they want the library to stay open, and we did not ask about weekends.",
+      "question": "请用一句英文向图书馆提出建议，并用调查结果说明理由。",
+      "requirement": "只写一句英文；句子里要包含调查数字和你的建议。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "先看两件事：调查一共问了多少人、其中多少人希望延长；再说这句话是在讲“所有人”还是“这 12 个人”。",
+          "question": "材料里的调查问了多少人？其中多少人希望晚间延长开放？"
+        },
+        "level2": {
+          "text": "可以用这个骨架，但请换成你自己的话：Twelve of the 20 students we surveyed wanted longer evening hours. I suggest ..."
+        }
+      },
+      "insufficient": {
+        "ask": "请补充两件事：你打算用哪个数字，以及你希望图书馆具体做什么。",
+        "summary": "学生尚未写出可核对的建议句。"
+      },
+      "commentary": "教师讲评：先说清调查覆盖了多少人、多少人同意，再说图书馆可以做什么。Twelve of the 20 students we surveyed asked for longer evening hours, so I suggest the library stay open until 22:00 on weekdays. 注意 everyone、all night 这类说法超出了调查范围。",
+      "checker": {
+        "kind": "english",
+        "expect": {
+          "count": 12,
+          "total": 20,
+          "label": "20 名受访学生中有 12 人希望晚间延长开放"
+        }
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "EN-T2",
+      "role": "training",
+      "kind": "choice",
+      "title": "“20 人中有 12 人”说明了什么",
+      "material": "LIBRARY EVENING HOURS — SURVEY (Week 6)\nWe asked 20 first-year students in our college: \"Would you like the library to open longer in the evening?\"\n12 said yes. 5 said no. 3 did not answer.\nWe did not ask how late they want the library to stay open, and we did not ask about weekends.",
+      "question": "材料里的 12 这个数字，最准确的描述是哪一项？",
+      "requirement": "选一项，并在下一轮说明你依据的是材料里的哪句话。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "回到材料第一句：被问到的是一共多少人？其中说 yes 的又有多少？",
+          "question": "被问到的 20 人，是这个学院的全部学生吗？"
+        },
+        "level2": {
+          "text": "注意“20 名受访学生”和“全体学生”不是一回事。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说清 12 和 20 分别指什么。",
+        "summary": "尚未区分受访者与全体学生。"
+      },
+      "commentary": "讲评：12 是 20 名受访者中的 12 人，不能写成 everyone，也不能推断出全体学生的意见。",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "a",
+            "text": "全体学生都希望图书馆晚间延长开放"
+          },
+          {
+            "id": "b",
+            "text": "被问到的 20 名大一学生中，有 12 人希望晚间延长开放"
+          },
+          {
+            "id": "c",
+            "text": "有 12 名学生希望图书馆通宵开放"
+          },
+          {
+            "id": "d",
+            "text": "图书馆已经在晚间延长到 12 点"
+          }
+        ],
+        "answer": "b",
+        "explain": "材料只代表 20 名受访学生，也不能推出通宵。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "EN-T3",
+      "role": "training",
+      "kind": "english",
+      "title": "改写“Everyone needs…”这句",
+      "material": "LIBRARY EVENING HOURS — SURVEY (Week 6)\nWe asked 20 first-year students in our college: \"Would you like the library to open longer in the evening?\"\n12 said yes. 5 said no. 3 did not answer.\nWe did not ask how late they want the library to stay open, and we did not ask about weekends.\n\n学生原句：Everyone needs the library to stay open all night.",
+      "question": "请改写上面这句，使它的范围与调查结果一致，并保留你的建议。",
+      "requirement": "只改一句；改完请说明你改动了哪个词。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "先圈出原句里把范围说成全部的词，再看调查覆盖了多少人。",
+          "question": "原句里哪个词把“20 人”说成了“所有人”？"
+        },
+        "level2": {
+          "text": "把 everyone 换成调查结果：Twelve of the 20 students we surveyed ...；把 all night 换成调查确实问到的“晚间更晚一些”。"
+        }
+      },
+      "insufficient": {
+        "ask": "请说明你打算保留原句的哪一部分。",
+        "summary": "尚未定位到范围词。"
+      },
+      "commentary": "讲评：先改 everyone，再改 all night，因为问卷既没问“所有人”，也没问“通宵”。",
+      "checker": {
+        "kind": "english",
+        "expect": {
+          "count": 12,
+          "total": 20,
+          "label": "20 名受访学生中有 12 人希望晚间延长开放"
+        }
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "EN-T4",
+      "role": "training",
+      "kind": "choice",
+      "title": "哪个词会让结论超出材料",
+      "material": "LIBRARY EVENING HOURS — SURVEY (Week 6)\nWe asked 20 first-year students in our college: \"Would you like the library to open longer in the evening?\"\n12 said yes. 5 said no. 3 did not answer.\nWe did not ask how late they want the library to stay open, and we did not ask about weekends.",
+      "question": "下面哪个词最可能让结论超出材料范围？",
+      "requirement": "选一项，并说明它超出了哪一点。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "材料里反复出现的是 20、12、5、3 这几个数。",
+          "question": "如果写成 everyone，这句话还只代表这 20 人吗？"
+        },
+        "level2": {
+          "text": "everyone、all night、24 hours 都会把结论扩大到材料没有覆盖的范围。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说清这个词把范围扩大到了哪里。",
+        "summary": "尚未指出范围词。"
+      },
+      "commentary": "讲评：everyone 扩大了人，all night 扩大了时间，24 hours 扩大了开放时长。",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "a",
+            "text": "evening"
+          },
+          {
+            "id": "b",
+            "text": "students"
+          },
+          {
+            "id": "c",
+            "text": "everyone"
+          },
+          {
+            "id": "d",
+            "text": "library"
+          }
+        ],
+        "answer": "c",
+        "explain": "everyone 把“20 名受访者中的 12 人”扩大成了所有人。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "EN-T5",
+      "role": "training",
+      "kind": "english",
+      "title": "用两句写完整建议",
+      "material": "LIBRARY EVENING HOURS — SURVEY (Week 6)\nWe asked 20 first-year students in our college: \"Would you like the library to open longer in the evening?\"\n12 said yes. 5 said no. 3 did not answer.\nWe did not ask how late they want the library to stay open, and we did not ask about weekends.",
+      "question": "请写两句英文：第一句给调查数据，第二句提出你希望图书馆做什么。",
+      "requirement": "两句都要出现；第二句要有明确的建议动作。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "第一句回答“谁希望什么”，第二句回答“图书馆可以怎么做”。",
+          "question": "你的第二句里，图书馆到底要做什么动作？"
+        },
+        "level2": {
+          "text": "例如：Twelve of the 20 students we surveyed wanted longer evening hours. I suggest the library stay open until 22:00 on weekdays."
+        }
+      },
+      "insufficient": {
+        "ask": "请说明第二句里图书馆要执行的动作是什么。",
+        "summary": "只有数据，还没有可执行的建议。"
+      },
+      "commentary": "讲评：数据一句、建议一句，两句各管一件事，不要用一句话承担全部信息。",
+      "checker": {
+        "kind": "english",
+        "expect": {
+          "count": 12,
+          "total": 20,
+          "label": "20 名受访学生中有 12 人希望晚间延长开放"
+        }
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "EN-T6",
+      "role": "training",
+      "kind": "choice",
+      "title": "哪一部分来自调查，哪一部分是你的提议",
+      "material": "LIBRARY EVENING HOURS — SURVEY (Week 6)\nWe asked 20 first-year students in our college: \"Would you like the library to open longer in the evening?\"\n12 said yes. 5 said no. 3 did not answer.\nWe did not ask how late they want the library to stay open, and we did not ask about weekends.",
+      "question": "句子“Twelve of the 20 students asked for longer evening hours, so I suggest opening until 22:00.”中，哪一部分是你的提议？",
+      "requirement": "选一项，并说明依据。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "调查只回答了“想要什么”，没有回答“几点关门”。",
+          "question": "22:00 这个时间，材料里出现过吗？"
+        },
+        "level2": {
+          "text": "so I suggest 之后的内容是学生的建议，不是调查结果。"
+        }
+      },
+      "insufficient": {
+        "ask": "请指出这句话里哪几个词标志“提议”。",
+        "summary": "尚未区分调查与提议。"
+      },
+      "commentary": "讲评：Twelve of the 20 students asked for longer evening hours 是调查；I suggest opening until 22:00 是提议，22:00 要由学生自己负责。",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "a",
+            "text": "Twelve of the 20 students asked for longer evening hours"
+          },
+          {
+            "id": "b",
+            "text": "so I suggest opening until 22:00"
+          },
+          {
+            "id": "c",
+            "text": "两部分都来自调查"
+          },
+          {
+            "id": "d",
+            "text": "两部分都是学生的提议"
+          }
+        ],
+        "answer": "b",
+        "explain": "suggest 之后是学生的提议，需要自己承担依据。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-E88BB1-01",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 1 题",
+      "material": "在英文建议信中，下列哪一句最恰当地把建议的语气控制在“礼貌提议”而非“命令”的范围内？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 使用 \"It would be advisable for ... to consider ...\" 这一委婉结构，既提出建议又给对方留出决定空间，符合建议信的礼貌提议语气。A 的 must 和 immediately、C 的 has to ... or 都带有命令或威胁意味，D 的 the only solution you should adopt 把建议绝对化，均超出建议信应有的措辞边界。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "You must reduce the number of evening classes immediately."
+          },
+          {
+            "id": "B",
+            "text": "It would be advisable for the department to consider reducing the number of evening classes."
+          },
+          {
+            "id": "C",
+            "text": "The department has to cut evening classes, or students will complain."
+          },
+          {
+            "id": "D",
+            "text": "Reducing evening classes is the only solution you should adopt."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 使用 \"It would be advisable for ... to consider ...\" 这一委婉结构，既提出建议又给对方留出决定空间，符合建议信的礼貌提议语气。A 的 must 和 immediately、C 的 has to ... or 都带有命令或威胁意味，D 的 the only solution you should adopt 把建议绝对化，均超出建议信应有的措辞边界。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-E88BB1-02",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 2 题",
+      "material": "某调查显示“60% 的受访学生认为图书馆开放时间不足”。在建议信中转述该数据时，下列哪一句最准确、最符合学术转述规范？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 保留了调查来源（The survey shows）、样本范围（the respondents）和原始比例（60%），转述准确且不扩大结论。A 把“开放时间不足”曲解为“图书馆无用”，C 把受访者偷换为 all students 并把相关性说成因果，D 把 60% 夸大为 Everyone，都属于转述时扩大或歪曲数据。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "Most students think the library is useless because of its opening hours."
+          },
+          {
+            "id": "B",
+            "text": "The survey shows that 60% of the respondents felt the library's opening hours were insufficient."
+          },
+          {
+            "id": "C",
+            "text": "60% of all students cannot study because the library closes too early."
+          },
+          {
+            "id": "D",
+            "text": "Everyone agrees that the library should stay open longer."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 保留了调查来源（The survey shows）、样本范围（the respondents）和原始比例（60%），转述准确且不扩大结论。A 把“开放时间不足”曲解为“图书馆无用”，C 把受访者偷换为 all students 并把相关性说成因果，D 把 60% 夸大为 Everyone，都属于转述时扩大或歪曲数据。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-E88BB1-03",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 3 题",
+      "material": "调查只覆盖某大学一年级学生，结论句下列哪一项对结论范围的限定最恰当？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 First-year students at this university 与 may need 把结论限定在调查样本范围内，并用情态动词 may 表示推测而非定论，范围限定恰当。A 把样本从“某校一年级”扩大到“全国所有大学生”，C 扩大到 everywhere，D 则与调查方向相反，都是范围限定失当的典型错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "All university students in the country need more writing support."
+          },
+          {
+            "id": "B",
+            "text": "First-year students at this university may need more writing support."
+          },
+          {
+            "id": "C",
+            "text": "Students everywhere are poor at writing."
+          },
+          {
+            "id": "D",
+            "text": "The survey proves that writing support is unnecessary."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 First-year students at this university 与 may need 把结论限定在调查样本范围内，并用情态动词 may 表示推测而非定论，范围限定恰当。A 把样本从“某校一年级”扩大到“全国所有大学生”，C 扩大到 everywhere，D 则与调查方向相反，都是范围限定失当的典型错误。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-E88BB1-04",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 4 题",
+      "material": "在建议信结尾提出希望对方采取行动时，下列哪一句措辞最得体？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：A 用 I hope ... take my suggestions into consideration 和 at your earliest convenience，既表达期待又保持礼貌，符合建议信结尾的得体措辞。B 的 You'd better ... or 带有警告口吻，C 的 I demand 和时限要求过于强硬，D 用后果威胁对方，都不适合建议信的交际目的。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "I hope you will take my suggestions into consideration at your earliest convenience."
+          },
+          {
+            "id": "B",
+            "text": "You'd better do what I suggest, or the situation will get worse."
+          },
+          {
+            "id": "C",
+            "text": "I demand that you reply to this letter within three days."
+          },
+          {
+            "id": "D",
+            "text": "If you ignore my advice, you will be responsible for the consequences."
+          }
+        ],
+        "answer": "A",
+        "explain": "A 用 I hope ... take my suggestions into consideration 和 at your earliest convenience，既表达期待又保持礼貌，符合建议信结尾的得体措辞。B 的 You'd better ... or 带有警告口吻，C 的 I demand 和时限要求过于强硬，D 用后果威胁对方，都不适合建议信的交际目的。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-E88BB1-05",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 5 题",
+      "material": "某调查发现“使用写作中心的学生中，70% 表示写作信心提高”。下列结论句哪一项在逻辑上最严谨？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 把结论严格限定在“使用写作中心的学生”这一群体，并用 reported 保留“自我报告”的性质，没有把相关误说成因果，逻辑最严谨。A 把 70% 扩大为 all students 并断言 improves 的因果关系，C 曲解了调查方向，D 把样本比例套到 whole university population 上，均属范围或因果上的越界。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "Using the writing center improves the writing confidence of all students."
+          },
+          {
+            "id": "B",
+            "text": "Among students who used the writing center, 70% reported greater confidence in writing."
+          },
+          {
+            "id": "C",
+            "text": "The writing center is the main cause of students' confidence problems."
+          },
+          {
+            "id": "D",
+            "text": "70% of the whole university population have benefited from the writing center."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 把结论严格限定在“使用写作中心的学生”这一群体，并用 reported 保留“自我报告”的性质，没有把相关误说成因果，逻辑最严谨。A 把 70% 扩大为 all students 并断言 improves 的因果关系，C 曲解了调查方向，D 把样本比例套到 whole university population 上，均属范围或因果上的越界。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-E88BB1-06",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 6 题",
+      "material": "在英文建议信中，下列哪一句最恰当地把建议的语气控制在礼貌、非强制的范围内？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 使用 \"It would be advisable for ... to consider ...\" 这种委婉、试探性的表达，符合建议信礼貌、非强制的措辞要求。A 和 C 使用 must、has to 等强制语气，D 带有惩罚性威胁，都超出了建议信的得体范围，是学生常见的语气过强错误。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "You must immediately stop using plastic bags on campus."
+          },
+          {
+            "id": "B",
+            "text": "It would be advisable for the university to consider reducing the use of plastic bags on campus."
+          },
+          {
+            "id": "C",
+            "text": "The university has to reduce plastic bags, or it will fail."
+          },
+          {
+            "id": "D",
+            "text": "Plastic bags are bad; everyone should be punished for using them."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 使用 \"It would be advisable for ... to consider ...\" 这种委婉、试探性的表达，符合建议信礼貌、非强制的措辞要求。A 和 C 使用 must、has to 等强制语气，D 带有惩罚性威胁，都超出了建议信的得体范围，是学生常见的语气过强错误。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-E88BB1-07",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 7 题",
+      "material": "某调查显示，200 名学生中有 150 人支持在图书馆延长开放时间。在建议信中转述该数据，下列哪一句最准确、最符合学术转述规范？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：150/200 = 75%，B 既给出比例又说明调查总体为 200 人，转述准确且限定了范围。A 把 75% 夸大为 all，D 把未反对说成 never oppose，都属于过度概括；C 用 some 弱化了 75% 这一多数事实，转述不准确。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "All students support extending library hours."
+          },
+          {
+            "id": "B",
+            "text": "Most students, about 75% of the 200 surveyed, support extending library hours."
+          },
+          {
+            "id": "C",
+            "text": "Some students support extending library hours."
+          },
+          {
+            "id": "D",
+            "text": "Students never oppose extending library hours."
+          }
+        ],
+        "answer": "B",
+        "explain": "150/200 = 75%，B 既给出比例又说明调查总体为 200 人，转述准确且限定了范围。A 把 75% 夸大为 all，D 把未反对说成 never oppose，都属于过度概括；C 用 some 弱化了 75% 这一多数事实，转述不准确。"
+      },
+      "sortOrder": 13
+    },
+    {
+      "code": "GEN-E88BB1-08",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 8 题",
+      "material": "调查仅覆盖本校 300 名大一学生，结论句下列哪一项的范围限定最恰当？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 the findings suggest、many、at this university、may 等限定词，把结论严格限制在样本范围内，符合结论范围限定原则。A 和 C 把结论推广到全国或所有地方，D 用 no student 作绝对断言，均超出 300 名大一学生的样本范围。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "All college students in China need more writing courses."
+          },
+          {
+            "id": "B",
+            "text": "The findings suggest that many first-year students at this university may benefit from more writing courses."
+          },
+          {
+            "id": "C",
+            "text": "First-year students everywhere definitely need more writing courses."
+          },
+          {
+            "id": "D",
+            "text": "No student is satisfied with the current writing courses."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 the findings suggest、many、at this university、may 等限定词，把结论严格限制在样本范围内，符合结论范围限定原则。A 和 C 把结论推广到全国或所有地方，D 用 no student 作绝对断言，均超出 300 名大一学生的样本范围。"
+      },
+      "sortOrder": 14
+    },
+    {
+      "code": "GEN-E88BB1-09",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 9 题",
+      "material": "下列哪一句在转述调查结果时正确使用了\"数据支持但不过度推断\"的写法？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 according to the survey、60% of respondents said、suggests、may 等表达，把相关数据与谨慎推断分开，既引用数据又不越界。A 用 proves ... causes 把相关说成因果定论，C 用 the only reason 排除其他原因，D 从 60% 直接跳到 must be closed，都是典型的过度推断。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "The survey proves that the canteen food causes students to skip meals."
+          },
+          {
+            "id": "B",
+            "text": "According to the survey, 60% of respondents said they sometimes skip meals because of the canteen food, which suggests the menu may need improvement."
+          },
+          {
+            "id": "C",
+            "text": "The survey shows the canteen food is the only reason students skip meals."
+          },
+          {
+            "id": "D",
+            "text": "Since 60% of respondents skip meals, the canteen must be closed."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 according to the survey、60% of respondents said、suggests、may 等表达，把相关数据与谨慎推断分开，既引用数据又不越界。A 用 proves ... causes 把相关说成因果定论，C 用 the only reason 排除其他原因，D 从 60% 直接跳到 must be closed，都是典型的过度推断。"
+      },
+      "sortOrder": 15
+    },
+    {
+      "code": "GEN-E88BB1-10",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 10 题",
+      "material": "在英文建议信中，下列哪一句最恰当地把建议表述为“可考虑的选择”，同时避免暗示对方此前失职？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 “It might be worth considering” 把建议弱化为可考虑的选择，语气礼貌且不预设对方有错。A 的 “should have considered” 是事后责备，D 的反问带有质问意味，二者都容易冒犯读者；C 的 “must” 过于强制。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "You should have considered extending the library hours before the exam period."
+          },
+          {
+            "id": "B",
+            "text": "It might be worth considering an extension of the library hours during the exam period."
+          },
+          {
+            "id": "C",
+            "text": "You must extend the library hours during the exam period."
+          },
+          {
+            "id": "D",
+            "text": "Why didn't you extend the library hours during the exam period?"
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 “It might be worth considering” 把建议弱化为可考虑的选择，语气礼貌且不预设对方有错。A 的 “should have considered” 是事后责备，D 的反问带有质问意味，二者都容易冒犯读者；C 的 “must” 过于强制。"
+      },
+      "sortOrder": 16
+    },
+    {
+      "code": "GEN-E88BB1-11",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 11 题",
+      "material": "某调查显示“在 250 名受访学生中，有 180 人认为写作中心的预约流程过于复杂”。在建议信中转述该数据，下列哪一句最准确、最符合学术转述规范？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 同时给出具体人数与样本量，并保留 “respondents” 这一限定，转述准确。A 用 “most students” 把样本结论扩大到全体学生；C 的 “proves” 过度断言，且 “all students” 超出调查范围；D 的 “everyone” 与 180/250 的事实不符。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "Most students think the booking process is too complicated."
+          },
+          {
+            "id": "B",
+            "text": "The survey shows that 180 out of 250 respondents found the booking process overly complicated."
+          },
+          {
+            "id": "C",
+            "text": "The survey proves that the booking process is too complicated for all students."
+          },
+          {
+            "id": "D",
+            "text": "Everyone surveyed agreed that the booking process is too complicated."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 同时给出具体人数与样本量，并保留 “respondents” 这一限定，转述准确。A 用 “most students” 把样本结论扩大到全体学生；C 的 “proves” 过度断言，且 “all students” 超出调查范围；D 的 “everyone” 与 180/250 的事实不符。"
+      },
+      "sortOrder": 17
+    },
+    {
+      "code": "GEN-E88BB1-12",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 12 题",
+      "material": "某调查只访问了某大学英语专业二年级学生，结果显示“多数受访者希望增加学术写作辅导”。在建议信中据此下结论，下列哪一句的范围限定最恰当？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 “Among the second-year English majors surveyed” 明确限定了结论的适用范围，与调查对象一致。A 的 “All university students” 和 C 的 “Students in general” 都把结论扩大到未调查的人群；D 的 “nationwide” 更是无依据的地域外推。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "All university students need more academic writing support."
+          },
+          {
+            "id": "B",
+            "text": "Among the second-year English majors surveyed, most expressed a need for more academic writing support."
+          },
+          {
+            "id": "C",
+            "text": "Students in general lack adequate academic writing support."
+          },
+          {
+            "id": "D",
+            "text": "The survey demonstrates that academic writing support is insufficient nationwide."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 “Among the second-year English majors surveyed” 明确限定了结论的适用范围，与调查对象一致。A 的 “All university students” 和 C 的 “Students in general” 都把结论扩大到未调查的人群；D 的 “nationwide” 更是无依据的地域外推。"
+      },
+      "sortOrder": 18
+    },
+    {
+      "code": "GEN-E88BB1-13",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 13 题",
+      "material": "在建议信中引用调查数据后，下列哪一句最恰当地把结论限制在“数据所能支持的范围内”？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 “suggest” 和 “may not have met the needs of the respondents” 把结论限定在数据可支持的范围内，措辞谨慎。A 的 “failed completely” 和 D 的 “worst in history” 都是数据无法支撑的极端判断；C 的 “prove” 与 “no one” 既过度断言又绝对化。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "The data clearly show that the new policy has failed completely."
+          },
+          {
+            "id": "B",
+            "text": "The data suggest that the new policy may not have met the needs of the respondents."
+          },
+          {
+            "id": "C",
+            "text": "The data prove that no one is satisfied with the new policy."
+          },
+          {
+            "id": "D",
+            "text": "The data indicate that the new policy is the worst in the university's history."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 “suggest” 和 “may not have met the needs of the respondents” 把结论限定在数据可支持的范围内，措辞谨慎。A 的 “failed completely” 和 D 的 “worst in history” 都是数据无法支撑的极端判断；C 的 “prove” 与 “no one” 既过度断言又绝对化。"
+      },
+      "sortOrder": 19
+    },
+    {
+      "code": "GEN-E88BB1-14",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 14 题",
+      "material": "在英文建议信中，下列哪一句最恰当地在提出建议的同时承认对方可能已有相关考虑？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 用 “While you may have already considered...” 先承认对方可能已有考虑，再提出建议，语气尊重且得体。A 的 “never thought about” 是无依据的负面预设；C 的 “obviously failed” 直接指责；D 的 “the only solution” 把建议绝对化，排除了其他可能。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "I am sure you have never thought about improving the lighting in the reading room."
+          },
+          {
+            "id": "B",
+            "text": "While you may have already considered improving the lighting in the reading room, it might be helpful to review it again."
+          },
+          {
+            "id": "C",
+            "text": "You obviously failed to improve the lighting in the reading room."
+          },
+          {
+            "id": "D",
+            "text": "Improving the lighting in the reading room is the only solution you should adopt."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 用 “While you may have already considered...” 先承认对方可能已有考虑，再提出建议，语气尊重且得体。A 的 “never thought about” 是无依据的负面预设；C 的 “obviously failed” 直接指责；D 的 “the only solution” 把建议绝对化，排除了其他可能。"
+      },
+      "sortOrder": 20
+    },
+    {
+      "code": "GEN-E88BB1-15",
+      "role": "training",
+      "kind": "choice",
+      "title": "英文建议信措辞、调查数据转述与结论范 · AI 生成第 15 题",
+      "material": "某调查仅在本校 120 名选修写作课程的学生中进行，结果显示 78 人希望增加一对一辅导。在建议信中据此提出建议，下列哪一句在措辞与结论范围上最恰当？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：B 项既准确转述了调查对象与数据（120 名写作课程学生中的 78 人），又用 may be worth considering 把建议控制在试探性、非强制的范围内，结论没有超出样本。A 项用 proves 和 all students 把结论扩大到全校，属于典型的过度推断；D 项虽算对了 65%，但 must...immediately 把建议变成强制要求，同样越界。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "The survey proves that all students in our university need one-on-one writing tutoring."
+          },
+          {
+            "id": "B",
+            "text": "Since 78 of the 120 students surveyed in our writing courses expressed a preference for one-on-one tutoring, it may be worth considering a pilot tutoring service for these courses."
+          },
+          {
+            "id": "C",
+            "text": "Most students everywhere prefer one-on-one tutoring, so the university should replace all writing classes with individual sessions."
+          },
+          {
+            "id": "D",
+            "text": "The data show that 65% of students want one-on-one tutoring, which means every writing course must adopt it immediately."
+          }
+        ],
+        "answer": "B",
+        "explain": "B 项既准确转述了调查对象与数据（120 名写作课程学生中的 78 人），又用 may be worth considering 把建议控制在试探性、非强制的范围内，结论没有超出样本。A 项用 proves 和 all students 把结论扩大到全校，属于典型的过度推断；D 项虽算对了 65%，但 must...immediately 把建议变成强制要求，同样越界。"
+      },
+      "sortOrder": 21
+    },
+    {
+      "code": "EN-R1",
+      "role": "retest",
+      "kind": "english",
+      "title": "独立复测：周末提早开门（25 人 / 15 人）",
+      "material": "LIBRARY WEEKEND HOURS — SURVEY (Week 9)\nWe asked 25 students: \"Would you like the library to open earlier at the weekend?\"\n15 said yes. 7 said no. 3 did not answer.\nNobody was asked about weekdays, and nobody was asked about staying open all night.",
+      "question": "请独立写两句英文：第一句用调查结果说明情况，第二句向图书馆提出建议。",
+      "requirement": "复测期间不提供提示和讲评；只提交你自己的两句。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "建议清楚"
+          },
+          {
+            "key": "l",
+            "label": "数据准确"
+          },
+          {
+            "key": "m",
+            "label": "结论范围恰当"
+          }
+        ],
+        "passAll": true,
+        "note": "三项各 1 分，三项全满足计达标；允许不同措辞，由教师盲评。"
+      },
+      "hints": {
+        "level1": {
+          "text": "复测期间不提供提示。"
+        },
+        "level2": {
+          "text": "复测期间不提供提示。"
+        }
+      },
+      "insufficient": {
+        "ask": "复测期间不提供提示，请直接提交你的作答。",
+        "summary": "复测中未提供提示。"
+      },
+      "commentary": "复测讲评：检查建议清楚、数据准确（15 / 25）、结论范围恰当（不能写成所有人、不能写成每天）。",
+      "checker": {
+        "kind": "english",
+        "expect": {
+          "count": 15,
+          "total": 25,
+          "label": "25 人中有 15 人希望周末提早开门"
+        }
+      },
+      "sortOrder": 22
+    }
+  ]
+}

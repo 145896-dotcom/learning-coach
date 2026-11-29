@@ -91,7 +91,7 @@ export async function autoGrade(db, { attempt, exercise, courseCode }) {
     }
   }
 
-  const allScored = keys.every((key) => scores[key] === 0 || scores[key] === 1);
+  const allScored = keys.length > 0 && keys.every((key) => scores[key] === 0 || scores[key] === 1);
   const verdict = allScored ? (keys.every((key) => scores[key] === 1) ? 'pass' : 'fail') : 'pending';
 
   db.prepare(`UPDATE scores SET k = ?, l = ?, m = ?, verdict = ?, evidence = ?, source = ?, model = ?,

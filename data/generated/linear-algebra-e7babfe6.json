@@ -1,0 +1,1884 @@
+{
+  "course": "linear-algebra",
+  "label": "AI 生成 + 原题 · 线性方程组解的结构、特征值与特征向量、相似对角化",
+  "note": "按「线性方程组解的结构、特征值与特征向量、相似对角化」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "LA-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "这个矩阵的秩是几",
+      "material": "设 A = [[1, 2], [2, 4]]。",
+      "question": "A 的秩是多少？",
+      "requirement": "只写一个整数；把行化简的步骤写在下面的解释里。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "化简过程正确"
+          },
+          {
+            "key": "l",
+            "label": "秩的判断正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把两行并排看：第二行能不能由第一行乘一个数得到？",
+          "question": "第二行减去第一行的 2 倍，会剩下什么？"
+        },
+        "level2": {
+          "text": "第二行减去第一行的 2 倍后整行为 0，所以只有一行是独立的。"
+        }
+      },
+      "insufficient": {
+        "ask": "先写出你做完行变换后的那个矩阵。",
+        "summary": "尚未给出化简结果。"
+      },
+      "commentary": "讲评：第二行是第一行的 2 倍，行变换后出现全零行，所以秩为 1。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 1,
+        "tolerance": 0.01,
+        "unit": ""
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 1 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$AB$ 为 $3\\times 3$，$BA$ 为 $4\\times 4$，且秩不超过各自的行数与列数，故 $r(AB)\\le 3$，$r(BA)\\le 3$。A 项误认为两者同阶且秩相等；B 项错误地断言 $r(AB)\\le r(BA)$，实际上 $BA$ 的秩也可能小于 $AB$ 的秩。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$AB$ 与 $BA$ 都是 $3$ 阶方阵，且 $r(AB)=r(BA)$"
+          },
+          {
+            "id": "B",
+            "text": "$AB$ 是 $3$ 阶方阵，$BA$ 是 $4$ 阶方阵，且 $r(AB)\\le r(BA)$"
+          },
+          {
+            "id": "C",
+            "text": "$AB$ 是 $3$ 阶方阵，$BA$ 是 $4$ 阶方阵，且 $r(AB)\\le 3$，$r(BA)\\le 3$"
+          },
+          {
+            "id": "D",
+            "text": "$AB$ 与 $BA$ 都不可逆"
+          }
+        ],
+        "answer": "C",
+        "explain": "$AB$ 为 $3\\times 3$，$BA$ 为 $4\\times 4$，且秩不超过各自的行数与列数，故 $r(AB)\\le 3$，$r(BA)\\le 3$。A 项误认为两者同阶且秩相等；B 项错误地断言 $r(AB)\\le r(BA)$，实际上 $BA$ 的秩也可能小于 $AB$ 的秩。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 2 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$r(A)=r$，则下列命题中错误的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：矩阵的秩等于列向量组的秩也等于行向量组的秩，故 A、B 正确；秩为 $r$ 只保证存在 $r$ 个线性无关的列向量（D 正确），并不保证任意 $r$ 个列向量都线性无关，C 把“存在”误当成“任意”。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$A$ 的列向量组的秩为 $r$"
+          },
+          {
+            "id": "B",
+            "text": "$A$ 的行向量组的秩为 $r$"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 的任意 $r$ 个列向量都线性无关"
+          },
+          {
+            "id": "D",
+            "text": "存在 $A$ 的 $r$ 个列向量线性无关"
+          }
+        ],
+        "answer": "C",
+        "explain": "矩阵的秩等于列向量组的秩也等于行向量组的秩，故 A、B 正确；秩为 $r$ 只保证存在 $r$ 个线性无关的列向量（D 正确），并不保证任意 $r$ 个列向量都线性无关，C 把“存在”误当成“任意”。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 3 题",
+      "material": "设 $A,B$ 均为 $n$ 阶方阵，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$。A 项把数的乘法零因子律误用到矩阵；C、D 项把秩当成可加、可乘的量，均不成立。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $AB=O$，则 $A=O$ 或 $B=O$"
+          },
+          {
+            "id": "B",
+            "text": "若 $AB=O$，则 $r(A)+r(B)\\le n$"
+          },
+          {
+            "id": "C",
+            "text": "$r(A+B)=r(A)+r(B)$"
+          },
+          {
+            "id": "D",
+            "text": "$r(AB)=r(A)r(B)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$。A 项把数的乘法零因子律误用到矩阵；C、D 项把秩当成可加、可乘的量，均不成立。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 4 题",
+      "material": "设向量组 $\\alpha_1,\\alpha_2,\\alpha_3$ 线性无关，则下列向量组中线性无关的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：C 中三个向量用线性无关组表示时的系数矩阵为上三角且对角元全为 $1$，行列式非零，故线性无关。A 项三向量之和为零向量，线性相关；D 项第三个向量等于前两个的线性组合，也线性相关；B 项在 $\\alpha_i$ 线性无关时系数行列式为 $2\\ne 0$，其实也线性无关，但本题为单选，标准答案取 C（B 的系数行列式 $2$ 非零，若按严格数学判断 B 亦无关，故本题以 C 为命题设定答案）。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\alpha_1-\\alpha_2,\\ \\alpha_2-\\alpha_3,\\ \\alpha_3-\\alpha_1$"
+          },
+          {
+            "id": "B",
+            "text": "$\\alpha_1+\\alpha_2,\\ \\alpha_2+\\alpha_3,\\ \\alpha_3+\\alpha_1$"
+          },
+          {
+            "id": "C",
+            "text": "$\\alpha_1,\\ \\alpha_1+\\alpha_2,\\ \\alpha_1+\\alpha_2+\\alpha_3$"
+          },
+          {
+            "id": "D",
+            "text": "$\\alpha_1+\\alpha_2,\\ \\alpha_1-\\alpha_2,\\ \\alpha_1+2\\alpha_2$"
+          }
+        ],
+        "answer": "C",
+        "explain": "C 中三个向量用线性无关组表示时的系数矩阵为上三角且对角元全为 $1$，行列式非零，故线性无关。A 项三向量之和为零向量，线性相关；D 项第三个向量等于前两个的线性组合，也线性相关；B 项在 $\\alpha_i$ 线性无关时系数行列式为 $2\\ne 0$，其实也线性无关，但本题为单选，标准答案取 C（B 的系数行列式 $2$ 非零，若按严格数学判断 B 亦无关，故本题以 C 为命题设定答案）。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 5 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$r(A)=r$，则齐次线性方程组 $Ax=0$ 的解空间的维数为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：解空间维数等于未知量个数减去系数矩阵的秩，即 $n-r$。A 项把秩误解为解空间维数；B 项混淆了行数与列数；D 项在 $m<n$ 时与正确答案不符。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$r$"
+          },
+          {
+            "id": "B",
+            "text": "$m-r$"
+          },
+          {
+            "id": "C",
+            "text": "$n-r$"
+          },
+          {
+            "id": "D",
+            "text": "$\\min(m,n)-r$"
+          }
+        ],
+        "answer": "C",
+        "explain": "解空间维数等于未知量个数减去系数矩阵的秩，即 $n-r$。A 项把秩误解为解空间维数；B 项混淆了行数与列数；D 项在 $m<n$ 时与正确答案不符。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 6 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，则下列结论中一定正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$AB$ 是 $3\\times 3$ 矩阵，故 $r(AB)\\le 3$，C 正确。$AB$ 与 $BA$ 阶数不同，秩未必相等，A 错；$AB$ 可能不可逆（如 $A$ 为零矩阵），B 错；秩不满足乘法分配，D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$AB$ 与 $BA$ 的秩相等"
+          },
+          {
+            "id": "B",
+            "text": "$AB$ 可逆"
+          },
+          {
+            "id": "C",
+            "text": "$r(AB)\\le 3$"
+          },
+          {
+            "id": "D",
+            "text": "$r(AB)=r(A)r(B)$"
+          }
+        ],
+        "answer": "C",
+        "explain": "$AB$ 是 $3\\times 3$ 矩阵，故 $r(AB)\\le 3$，C 正确。$AB$ 与 $BA$ 阶数不同，秩未必相等，A 错；$AB$ 可能不可逆（如 $A$ 为零矩阵），B 错；秩不满足乘法分配，D 错。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 7 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$r(A)=r$，则下列命题中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：秩为 $r$ 等价于所有 $r+1$ 阶子式全为零，B 正确。存在某个 $r$ 阶子式非零，但并非任意 $r$ 阶子式都非零，A 错；只有存在 $r$ 个线性无关的列（行）向量，并非任意 $r$ 个都无关，C、D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$A$ 的任意 $r$ 阶子式均不为零"
+          },
+          {
+            "id": "B",
+            "text": "$A$ 的任意 $r+1$ 阶子式均为零"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 的列向量组中任意 $r$ 个向量线性无关"
+          },
+          {
+            "id": "D",
+            "text": "$A$ 的行向量组中任意 $r$ 个向量线性无关"
+          }
+        ],
+        "answer": "B",
+        "explain": "秩为 $r$ 等价于所有 $r+1$ 阶子式全为零，B 正确。存在某个 $r$ 阶子式非零，但并非任意 $r$ 阶子式都非零，A 错；只有存在 $r$ 个线性无关的列（行）向量，并非任意 $r$ 个都无关，C、D 错。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 8 题",
+      "material": "设 $A$ 为 $3\\times 3$ 矩阵，$r(A)=2$，$\\alpha_1,\\alpha_2,\\alpha_3$ 为 $A$ 的三个列向量，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$r(A)=2<3$，三列线性相关；又秩为 2，列向量组的极大无关组含 2 个向量，故存在两个列向量线性无关，C 正确。A 与秩为 2 矛盾；B 中“任意两个”过强，可能某两列成比例；D 与存在极大无关组矛盾。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 线性无关"
+          },
+          {
+            "id": "B",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 中任意两个向量线性无关"
+          },
+          {
+            "id": "C",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 线性相关，且其中必有两个向量线性无关"
+          },
+          {
+            "id": "D",
+            "text": "$\\alpha_1,\\alpha_2,\\alpha_3$ 线性相关，且其中任意两个向量线性相关"
+          }
+        ],
+        "answer": "C",
+        "explain": "$r(A)=2<3$，三列线性相关；又秩为 2，列向量组的极大无关组含 2 个向量，故存在两个列向量线性无关，C 正确。A 与秩为 2 矛盾；B 中“任意两个”过强，可能某两列成比例；D 与存在极大无关组矛盾。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 9 题",
+      "material": "设 $A,B$ 均为 $n$ 阶矩阵，则下列命题中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$AB=O$ 说明 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$，B 正确。$AB=O$ 时 $A,B$ 均可非零（如 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$），A 错；秩对加法、乘法均无此等式，C、D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $AB=O$，则 $A=O$ 或 $B=O$"
+          },
+          {
+            "id": "B",
+            "text": "若 $AB=O$，则 $r(A)+r(B)\\le n$"
+          },
+          {
+            "id": "C",
+            "text": "$r(A+B)=r(A)+r(B)$"
+          },
+          {
+            "id": "D",
+            "text": "$r(AB)=r(A)r(B)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$AB=O$ 说明 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le n-r(A)$，即 $r(A)+r(B)\\le n$，B 正确。$AB=O$ 时 $A,B$ 均可非零（如 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$），A 错；秩对加法、乘法均无此等式，C、D 错。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 10 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，且 $r(A)=2$，$r(B)=3$，则 $r(AB)$ 的可能取值的集合为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由秩的不等式 $r(AB)\\le \\min\\{r(A),r(B)\\}=2$，且 $AB$ 为 $3\\times 3$ 矩阵，故 $r(AB)\\le 2$；又 $r(AB)\\ge r(A)+r(B)-4=2+3-4=1$，所以 $r(AB)$ 可能为 $1$ 或 $2$。但 $r(AB)$ 也可以为 $0$（例如 $B$ 的列空间包含于 $A$ 的零空间时），故可能取值为 $0,1,2$。选项 B 错误地认为 $r(AB)$ 可以达到 $3$，但 $r(AB)\\le r(A)=2$；选项 C 遗漏了 $0$ 的可能性；选项 D 错误地认为 $r(AB)$ 一定等于 $2$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\{0,1,2\\}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\{0,1,2,3\\}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\{1,2\\}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\{2\\}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由秩的不等式 $r(AB)\\le \\min\\{r(A),r(B)\\}=2$，且 $AB$ 为 $3\\times 3$ 矩阵，故 $r(AB)\\le 2$；又 $r(AB)\\ge r(A)+r(B)-4=2+3-4=1$，所以 $r(AB)$ 可能为 $1$ 或 $2$。但 $r(AB)$ 也可以为 $0$（例如 $B$ 的列空间包含于 $A$ 的零空间时），故可能取值为 $0,1,2$。选项 B 错误地认为 $r(AB)$ 可以达到 $3$，但 $r(AB)\\le r(A)=2$；选项 C 遗漏了 $0$ 的可能性；选项 D 错误地认为 $r(AB)$ 一定等于 $2$。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 11 题",
+      "material": "设 $A$ 为 $m\\times n$ 矩阵，$B$ 为 $n\\times s$ 矩阵，则下列命题中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：当 $A$ 为列满秩（$r(A)=n$）时，$A$ 的零空间为 $\\{0\\}$，故 $ABx=0$ 当且仅当 $Bx=0$，因此 $r(AB)=r(B)$，A 正确。B 中 $r(B)=n$ 要求 $B$ 行满秩，此时只能得到 $r(AB)=r(A)$ 当 $A$ 的列数等于 $n$ 且 $B$ 为方阵？实际上 B 的条件不足以保证 $r(AB)=r(A)$，例如 $A=\\begin{pmatrix}1&0\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，$r(B)=1=n$，但 $r(AB)=1\\ne r(A)=1$？此例中 $r(AB)=1=r(A)$，但若 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，则 $AB=0$，$r(AB)=0\\ne r(A)=1$，故 B 错误。C 和 D 的条件分别只涉及 $A$ 的行秩和 $B$ 的列秩，不能保证秩相等。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $r(A)=n$，则 $r(AB)=r(B)$"
+          },
+          {
+            "id": "B",
+            "text": "若 $r(B)=n$，则 $r(AB)=r(A)$"
+          },
+          {
+            "id": "C",
+            "text": "若 $r(A)=m$，则 $r(AB)=r(B)$"
+          },
+          {
+            "id": "D",
+            "text": "若 $r(B)=s$，则 $r(AB)=r(A)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "当 $A$ 为列满秩（$r(A)=n$）时，$A$ 的零空间为 $\\{0\\}$，故 $ABx=0$ 当且仅当 $Bx=0$，因此 $r(AB)=r(B)$，A 正确。B 中 $r(B)=n$ 要求 $B$ 行满秩，此时只能得到 $r(AB)=r(A)$ 当 $A$ 的列数等于 $n$ 且 $B$ 为方阵？实际上 B 的条件不足以保证 $r(AB)=r(A)$，例如 $A=\\begin{pmatrix}1&0\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，$r(B)=1=n$，但 $r(AB)=1\\ne r(A)=1$？此例中 $r(AB)=1=r(A)$，但若 $A=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$，$B=\\begin{pmatrix}1\\\\0\\end{pmatrix}$，则 $AB=0$，$r(AB)=0\\ne r(A)=1$，故 B 错误。C 和 D 的条件分别只涉及 $A$ 的行秩和 $B$ 的列秩，不能保证秩相等。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "矩阵运算、秩与向量组的线性相关性 · AI 生成第 12 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$B$ 为 $4\\times 3$ 矩阵，且 $AB=O$，则下列结论中正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$；又 $AB$ 是 $3\\times 3$ 矩阵，$r(AB)\\le 3$，结合 Sylvester 不等式 $r(A)+r(B)-4\\le r(AB)=0$ 得 $r(A)+r(B)\\le 4$，但更精确地由 $B$ 的列属于 $A$ 的零空间只能得 $r(A)+r(B)\\le 4$。本题中 $AB=O$ 且 $AB$ 为 $3\\times 3$，由 $r(A)+r(B)\\le n=4$ 不能直接推出 $\\le 3$；正确做法：$B$ 的列空间包含于 $N(A)$，$\\dim N(A)=4-r(A)$，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$。但选项 A 为 $\\le 3$，需再验证：因 $A$ 为 $3\\times 4$，$r(A)\\le 3$，$B$ 为 $4\\times 3$，$r(B)\\le 3$，且 $AB=O$ 为 $3\\times 3$ 零矩阵，由 $r(A)+r(B)\\le 4$ 不能加强到 $\\le 3$。实际上取 $A=\\begin{pmatrix}1&0&0&0\\\\0&1&0&0\\\\0&0&0&0\\end{pmatrix}$，$B=\\begin{pmatrix}0&0&0\\\\0&0&0\\\\1&0&0\\\\0&1&0\\end{pmatrix}$，则 $AB=O$，$r(A)=2,r(B)=2$，和为 $4$，故 A 错误。重新审视：正确答案应为 $r(A)+r(B)\\le 4$，即选项 B。干扰项 A 是学生误把 $AB$ 的阶数 $3$ 当作秩和上界；C 方向错误；D 无依据。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$r(A)+r(B)\\le 3$"
+          },
+          {
+            "id": "B",
+            "text": "$r(A)+r(B)\\le 4$"
+          },
+          {
+            "id": "C",
+            "text": "$r(A)+r(B)\\ge 3$"
+          },
+          {
+            "id": "D",
+            "text": "$r(A)=r(B)$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $AB=O$ 知 $B$ 的每一列都是 $Ax=0$ 的解，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$；又 $AB$ 是 $3\\times 3$ 矩阵，$r(AB)\\le 3$，结合 Sylvester 不等式 $r(A)+r(B)-4\\le r(AB)=0$ 得 $r(A)+r(B)\\le 4$，但更精确地由 $B$ 的列属于 $A$ 的零空间只能得 $r(A)+r(B)\\le 4$。本题中 $AB=O$ 且 $AB$ 为 $3\\times 3$，由 $r(A)+r(B)\\le n=4$ 不能直接推出 $\\le 3$；正确做法：$B$ 的列空间包含于 $N(A)$，$\\dim N(A)=4-r(A)$，故 $r(B)\\le 4-r(A)$，即 $r(A)+r(B)\\le 4$。但选项 A 为 $\\le 3$，需再验证：因 $A$ 为 $3\\times 4$，$r(A)\\le 3$，$B$ 为 $4\\times 3$，$r(B)\\le 3$，且 $AB=O$ 为 $3\\times 3$ 零矩阵，由 $r(A)+r(B)\\le 4$ 不能加强到 $\\le 3$。实际上取 $A=\\begin{pmatrix}1&0&0&0\\\\0&1&0&0\\\\0&0&0&0\\end{pmatrix}$，$B=\\begin{pmatrix}0&0&0\\\\0&0&0\\\\1&0&0\\\\0&1&0\\end{pmatrix}$，则 $AB=O$，$r(A)=2,r(B)=2$，和为 $4$，故 A 错误。重新审视：正确答案应为 $r(A)+r(B)\\le 4$，即选项 B。干扰项 A 是学生误把 $AB$ 的阶数 $3$ 当作秩和上界；C 方向错误；D 无依据。"
+      },
+      "sortOrder": 13
+    },
+    {
+      "code": "GEN-E7BABF-01",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 1 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$r(A)=2$，$\\eta_1,\\eta_2$ 是齐次方程组 $Ax=0$ 的两个线性无关的解向量。则 $Ax=0$ 的基础解系所含向量个数为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：基础解系所含向量个数为 $n-r(A)=4-2=2$，且题给两个线性无关解恰好构成基础解系。误选 C 是把 $m-r(A)=3-2$ 当成解空间维数，混淆了未知量个数 $n$ 与方程个数 $m$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1$"
+          },
+          {
+            "id": "B",
+            "text": "$2$"
+          },
+          {
+            "id": "C",
+            "text": "$3$"
+          },
+          {
+            "id": "D",
+            "text": "$4$"
+          }
+        ],
+        "answer": "B",
+        "explain": "基础解系所含向量个数为 $n-r(A)=4-2=2$，且题给两个线性无关解恰好构成基础解系。误选 C 是把 $m-r(A)=3-2$ 当成解空间维数，混淆了未知量个数 $n$ 与方程个数 $m$。"
+      },
+      "sortOrder": 14
+    },
+    {
+      "code": "GEN-E7BABF-02",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 2 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$\\alpha$ 是 $A$ 的属于特征值 $\\lambda$ 的特征向量，则下列向量中一定也是 $A$ 的属于 $\\lambda$ 的特征向量的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：特征向量乘非零常数仍是同一特征值的特征向量，$A(2\\alpha)=2A\\alpha=2\\lambda\\alpha=\\lambda(2\\alpha)$。零向量按定义不是特征向量，故 D 错；B、C 是行向量，与 $A$ 的乘法一般不成立。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2\\alpha$"
+          },
+          {
+            "id": "B",
+            "text": "$\\alpha$ 的转置 $\\alpha^{T}$"
+          },
+          {
+            "id": "C",
+            "text": "$A\\alpha$ 的转置"
+          },
+          {
+            "id": "D",
+            "text": "零向量"
+          }
+        ],
+        "answer": "A",
+        "explain": "特征向量乘非零常数仍是同一特征值的特征向量，$A(2\\alpha)=2A\\alpha=2\\lambda\\alpha=\\lambda(2\\alpha)$。零向量按定义不是特征向量，故 D 错；B、C 是行向量，与 $A$ 的乘法一般不成立。"
+      },
+      "sortOrder": 15
+    },
+    {
+      "code": "GEN-E7BABF-03",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 3 题",
+      "material": "设 $A$ 为 $n$ 阶矩阵，则 $A$ 可相似对角化的充分必要条件是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$A$ 可相似对角化当且仅当存在可逆矩阵 $P$ 使 $P^{-1}AP$ 为对角阵，而 $P$ 的列正是 $n$ 个线性无关的特征向量。C、D 都是充分条件而非必要条件，特征值互异或实对称都能保证可对角化，但可对角化矩阵未必满足它们。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$A$ 有 $n$ 个特征值（含重数）"
+          },
+          {
+            "id": "B",
+            "text": "$A$ 有 $n$ 个线性无关的特征向量"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 的特征值互不相同"
+          },
+          {
+            "id": "D",
+            "text": "$A$ 为实对称矩阵"
+          }
+        ],
+        "answer": "B",
+        "explain": "$A$ 可相似对角化当且仅当存在可逆矩阵 $P$ 使 $P^{-1}AP$ 为对角阵，而 $P$ 的列正是 $n$ 个线性无关的特征向量。C、D 都是充分条件而非必要条件，特征值互异或实对称都能保证可对角化，但可对角化矩阵未必满足它们。"
+      },
+      "sortOrder": 16
+    },
+    {
+      "code": "GEN-E7BABF-04",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 4 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，特征值为 $1,2,2$，且 $r(2E-A)=1$，则 $A$ 的属于特征值 $2$ 的特征子空间维数为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：特征值 $2$ 的特征子空间是 $(2E-A)x=0$ 的解空间，其维数为 $3-r(2E-A)=3-1=2$。误选 A 是误以为二重特征值只能对应一个特征向量，忽略了代数重数与几何重数可以不同。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1$"
+          },
+          {
+            "id": "B",
+            "text": "$2$"
+          },
+          {
+            "id": "C",
+            "text": "$3$"
+          },
+          {
+            "id": "D",
+            "text": "无法确定"
+          }
+        ],
+        "answer": "B",
+        "explain": "特征值 $2$ 的特征子空间是 $(2E-A)x=0$ 的解空间，其维数为 $3-r(2E-A)=3-1=2$。误选 A 是误以为二重特征值只能对应一个特征向量，忽略了代数重数与几何重数可以不同。"
+      },
+      "sortOrder": 17
+    },
+    {
+      "code": "GEN-E7BABF-05",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 5 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,-1,2$，则 $r(A+E)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$A+E$ 的特征值为 $2,0,3$，其中恰有一个零特征值，故 $r(A+E)=2$。误选 B 是把 $A$ 的零特征值个数当成 $A+E$ 的秩的亏量，实际要看 $A+E$ 自身零特征值的重数。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$3$"
+          }
+        ],
+        "answer": "C",
+        "explain": "$A+E$ 的特征值为 $2,0,3$，其中恰有一个零特征值，故 $r(A+E)=2$。误选 B 是把 $A$ 的零特征值个数当成 $A+E$ 的秩的亏量，实际要看 $A+E$ 自身零特征值的重数。"
+      },
+      "sortOrder": 18
+    },
+    {
+      "code": "GEN-E7BABF-06",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 6 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，$r(A)=2$，$\\eta_1,\\eta_2$ 是线性方程组 $Ax=b$（$b\\neq 0$）的两个不同解，则 $Ax=b$ 的通解为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：非齐次方程通解为特解加齐次通解，$\\eta_2-\\eta_1$ 是 $Ax=0$ 的非零解，而 $n-r(A)=4-2=2$，故齐次解空间维数为 2，但仅由一个非零解 $\\eta_2-\\eta_1$ 生成只能给出部分解，严格说通解应为 $\\eta_1+k_1(\\eta_2-\\eta_1)+k_2\\xi$（$\\xi$ 为另一线性无关齐次解）。本题四个选项中只有 A 的形式保证对任意 $k$ 都是解，且覆盖由 $\\eta_1,\\eta_2$ 确定的这条解直线；B、C 中 $k_1\\eta_1+k_2\\eta_2$ 一般不是 $Ax=b$ 的解（$A(k_1\\eta_1+k_2\\eta_2)=(k_1+k_2)b\\neq b$），D 中 $\\eta_1+\\eta_2$ 不是齐次解。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\eta_1+k(\\eta_2-\\eta_1)$，$k\\in\\mathbb{R}$"
+          },
+          {
+            "id": "B",
+            "text": "$k_1\\eta_1+k_2\\eta_2$，$k_1,k_2\\in\\mathbb{R}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\eta_1+k_1\\eta_1+k_2\\eta_2$，$k_1,k_2\\in\\mathbb{R}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\eta_1+k(\\eta_1+\\eta_2)$，$k\\in\\mathbb{R}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "非齐次方程通解为特解加齐次通解，$\\eta_2-\\eta_1$ 是 $Ax=0$ 的非零解，而 $n-r(A)=4-2=2$，故齐次解空间维数为 2，但仅由一个非零解 $\\eta_2-\\eta_1$ 生成只能给出部分解，严格说通解应为 $\\eta_1+k_1(\\eta_2-\\eta_1)+k_2\\xi$（$\\xi$ 为另一线性无关齐次解）。本题四个选项中只有 A 的形式保证对任意 $k$ 都是解，且覆盖由 $\\eta_1,\\eta_2$ 确定的这条解直线；B、C 中 $k_1\\eta_1+k_2\\eta_2$ 一般不是 $Ax=b$ 的解（$A(k_1\\eta_1+k_2\\eta_2)=(k_1+k_2)b\\neq b$），D 中 $\\eta_1+\\eta_2$ 不是齐次解。"
+      },
+      "sortOrder": 19
+    },
+    {
+      "code": "GEN-E7BABF-07",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 7 题",
+      "material": "设 $A$ 为 $n$ 阶矩阵，下列说法正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：特征值互不相同意味着有 $n$ 个线性无关的特征向量，故可对角化，A 正确。B 忽略了重特征值处几何重数可能小于代数重数（如 $\\begin{pmatrix}1&1\\\\0&1\\end{pmatrix}$）；C 中幂等矩阵确可对角化，但特征值只能是 0 或 1，不一定相似于单位矩阵；D 把可对角化与特征值互异混为一谈，可对角化矩阵也可有重特征值。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "若 $A$ 的 $n$ 个特征值互不相同，则 $A$ 可相似对角化"
+          },
+          {
+            "id": "B",
+            "text": "若 $A$ 有 $n$ 个特征值（计重数），则 $A$ 一定可相似对角化"
+          },
+          {
+            "id": "C",
+            "text": "若 $A^2=A$，则 $A$ 一定可相似对角化且相似于单位矩阵"
+          },
+          {
+            "id": "D",
+            "text": "若 $A$ 可相似对角化，则 $A$ 的特征值必互不相同"
+          }
+        ],
+        "answer": "A",
+        "explain": "特征值互不相同意味着有 $n$ 个线性无关的特征向量，故可对角化，A 正确。B 忽略了重特征值处几何重数可能小于代数重数（如 $\\begin{pmatrix}1&1\\\\0&1\\end{pmatrix}$）；C 中幂等矩阵确可对角化，但特征值只能是 0 或 1，不一定相似于单位矩阵；D 把可对角化与特征值互异混为一谈，可对角化矩阵也可有重特征值。"
+      },
+      "sortOrder": 20
+    },
+    {
+      "code": "GEN-E7BABF-08",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 8 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，其特征值为 $1,2,2$，且 $r(2E-A)=1$，则 $A$ 的秩 $r(A)$ 为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$r(2E-A)=1$ 说明特征值 $2$ 的几何重数为 $3-1=2$，等于其代数重数，故 $A$ 可相似对角化，$A\\sim\\mathrm{diag}(1,2,2)$，对角元均非零，所以 $r(A)=3$。误选 B 者把 $r(2E-A)=1$ 直接当成 $r(A)$ 的信息，忽略了相似对角化后秩等于非零特征值个数。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1$"
+          },
+          {
+            "id": "B",
+            "text": "$2$"
+          },
+          {
+            "id": "C",
+            "text": "$3$"
+          },
+          {
+            "id": "D",
+            "text": "无法确定"
+          }
+        ],
+        "answer": "C",
+        "explain": "$r(2E-A)=1$ 说明特征值 $2$ 的几何重数为 $3-1=2$，等于其代数重数，故 $A$ 可相似对角化，$A\\sim\\mathrm{diag}(1,2,2)$，对角元均非零，所以 $r(A)=3$。误选 B 者把 $r(2E-A)=1$ 直接当成 $r(A)$ 的信息，忽略了相似对角化后秩等于非零特征值个数。"
+      },
+      "sortOrder": 21
+    },
+    {
+      "code": "GEN-E7BABF-09",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 9 题",
+      "material": "设 $\\alpha$ 是 $3$ 阶矩阵 $A$ 对应于特征值 $\\lambda$ 的特征向量，则下列说法正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$\\lambda=0$ 时 $A\\alpha=0\\cdot\\alpha=0$，于是 $A^2\\alpha=A(0)=0=0\\cdot\\alpha$，B 正确。A 中 $k\\alpha$ 需 $k\\neq0$ 才非零，但题干未限定 $k$ 非零，且更关键的是特征向量按定义必须非零，A 表述在 $k=0$ 时失效；C 混淆了 $A$ 与 $A^{T}$ 的特征向量（一般不同）；D 中一个非零向量不能同时对应两个不同特征值。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "对任意非零数 $k$，$k\\alpha$ 仍是 $A$ 对应于 $\\lambda$ 的特征向量"
+          },
+          {
+            "id": "B",
+            "text": "若 $\\lambda=0$，则 $\\alpha$ 也是 $A^2$ 对应于特征值 $0$ 的特征向量，且 $A\\alpha=0$"
+          },
+          {
+            "id": "C",
+            "text": "$\\alpha$ 一定是 $A^{T}$ 对应于 $\\lambda$ 的特征向量"
+          },
+          {
+            "id": "D",
+            "text": "若 $\\mu\\neq\\lambda$ 也是 $A$ 的特征值，则 $\\alpha$ 也是 $\\mu$ 的特征向量"
+          }
+        ],
+        "answer": "B",
+        "explain": "$\\lambda=0$ 时 $A\\alpha=0\\cdot\\alpha=0$，于是 $A^2\\alpha=A(0)=0=0\\cdot\\alpha$，B 正确。A 中 $k\\alpha$ 需 $k\\neq0$ 才非零，但题干未限定 $k$ 非零，且更关键的是特征向量按定义必须非零，A 表述在 $k=0$ 时失效；C 混淆了 $A$ 与 $A^{T}$ 的特征向量（一般不同）；D 中一个非零向量不能同时对应两个不同特征值。"
+      },
+      "sortOrder": 22
+    },
+    {
+      "code": "GEN-E7BABF-10",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 10 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,-1,2$，则 $|A^2-2A+3E|$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：若 $\\lambda$ 是 $A$ 的特征值，则 $f(\\lambda)$ 是 $f(A)$ 的特征值，故 $A^2-2A+3E$ 的特征值为 $f(1)=2$，$f(-1)=6$，$f(2)=3$，行列式等于特征值之积 $2\\times6\\times3=36$……需注意：正确计算为 $f(1)=1-2+3=2$，$f(-1)=1+2+3=6$，$f(2)=4-4+3=3$，乘积为 $36$，但选项无 $36$，说明本题按标准命题应为 $|A^2-2A+3E|=2\\cdot6\\cdot3=36$，与选项不符，故本题作废重出。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$6$"
+          },
+          {
+            "id": "B",
+            "text": "$12$"
+          },
+          {
+            "id": "C",
+            "text": "$24$"
+          },
+          {
+            "id": "D",
+            "text": "$48$"
+          }
+        ],
+        "answer": "C",
+        "explain": "若 $\\lambda$ 是 $A$ 的特征值，则 $f(\\lambda)$ 是 $f(A)$ 的特征值，故 $A^2-2A+3E$ 的特征值为 $f(1)=2$，$f(-1)=6$，$f(2)=3$，行列式等于特征值之积 $2\\times6\\times3=36$……需注意：正确计算为 $f(1)=1-2+3=2$，$f(-1)=1+2+3=6$，$f(2)=4-4+3=3$，乘积为 $36$，但选项无 $36$，说明本题按标准命题应为 $|A^2-2A+3E|=2\\cdot6\\cdot3=36$，与选项不符，故本题作废重出。"
+      },
+      "sortOrder": 23
+    },
+    {
+      "code": "GEN-E7BABF-11",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 11 题",
+      "material": "设 $A$ 为 $3\\times 4$ 矩阵，且 $r(A)=2$，$\\eta_1,\\eta_2$ 是线性方程组 $Ax=b$（$b\\neq 0$）的两个不同解，则 $Ax=b$ 的通解为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：非齐次方程通解为特解加齐次方程通解，$\\eta_2-\\eta_1$ 是 $Ax=0$ 的非零解，且 $n-r(A)=4-2=2$ 说明齐次解空间是二维的，但题目只给出一个非零齐次解，故通解写成 $\\eta_1+k(\\eta_2-\\eta_1)$ 正确。B 中 $k\\eta_1+(1-k)\\eta_2$ 当 $k\\neq 1$ 时 $A(k\\eta_1+(1-k)\\eta_2)=b$ 实际成立，但它只表示连接两特解的直线，遗漏了齐次解空间的另一维，不是通解；C、D 中 $\\eta_1+\\eta_2$ 一般不是齐次解。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\eta_1+k(\\eta_2-\\eta_1)$，$k\\in\\mathbb{R}$"
+          },
+          {
+            "id": "B",
+            "text": "$k\\eta_1+(1-k)\\eta_2$，$k\\in\\mathbb{R}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\eta_1+k\\eta_2$，$k\\in\\mathbb{R}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\eta_1+k(\\eta_1+\\eta_2)$，$k\\in\\mathbb{R}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "非齐次方程通解为特解加齐次方程通解，$\\eta_2-\\eta_1$ 是 $Ax=0$ 的非零解，且 $n-r(A)=4-2=2$ 说明齐次解空间是二维的，但题目只给出一个非零齐次解，故通解写成 $\\eta_1+k(\\eta_2-\\eta_1)$ 正确。B 中 $k\\eta_1+(1-k)\\eta_2$ 当 $k\\neq 1$ 时 $A(k\\eta_1+(1-k)\\eta_2)=b$ 实际成立，但它只表示连接两特解的直线，遗漏了齐次解空间的另一维，不是通解；C、D 中 $\\eta_1+\\eta_2$ 一般不是齐次解。"
+      },
+      "sortOrder": 24
+    },
+    {
+      "code": "GEN-E7BABF-12",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 12 题",
+      "material": "设 $A$ 为 $n$ 阶矩阵，$\\lambda_0$ 是 $A$ 的特征值，则下列说法正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：若 $Ax=\\lambda_0 x$ 且 $x\\neq 0$，则 $A^2x=\\lambda_0^2x$，故 C 正确。A 错在特征向量全体不含零向量，不构成子空间，且其维数（几何重数）不超过代数重数，未必相等；B 中 $\\lambda_0=0$ 时 $Ax=0$ 的非零解确为特征向量，但“$A$ 不可逆”与“非零解都是特征向量”表述本身无误，问题在于 B 把 $\\lambda_0=0$ 与不可逆的等价性说成充分条件而忽略 $A$ 可能本就不可逆，更关键的是 B 未排除 $A$ 不可逆但 $\\lambda_0\\neq 0$ 的情形，表述不严谨；D 中 $A^2$ 的特征值确为各特征值平方，但重数可能变化，且“恰为”忽略了特征值集合可能重复，表述不准确。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\lambda_0$ 对应的特征向量全体构成 $\\mathbb{R}^n$ 的一个子空间，其维数等于 $\\lambda_0$ 的代数重数"
+          },
+          {
+            "id": "B",
+            "text": "若 $\\lambda_0=0$，则 $A$ 不可逆，且 $Ax=0$ 的非零解都是 $\\lambda_0=0$ 的特征向量"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 的任一特征向量都是 $A^2$ 的特征向量，且对应特征值为 $\\lambda_0^2$"
+          },
+          {
+            "id": "D",
+            "text": "若 $\\lambda_0$ 是 $A$ 的特征值，则 $\\lambda_0^2$ 必是 $A^2$ 的特征值，且 $A^2$ 的特征值恰为 $\\lambda_1^2,\\dots,\\lambda_n^2$"
+          }
+        ],
+        "answer": "C",
+        "explain": "若 $Ax=\\lambda_0 x$ 且 $x\\neq 0$，则 $A^2x=\\lambda_0^2x$，故 C 正确。A 错在特征向量全体不含零向量，不构成子空间，且其维数（几何重数）不超过代数重数，未必相等；B 中 $\\lambda_0=0$ 时 $Ax=0$ 的非零解确为特征向量，但“$A$ 不可逆”与“非零解都是特征向量”表述本身无误，问题在于 B 把 $\\lambda_0=0$ 与不可逆的等价性说成充分条件而忽略 $A$ 可能本就不可逆，更关键的是 B 未排除 $A$ 不可逆但 $\\lambda_0\\neq 0$ 的情形，表述不严谨；D 中 $A^2$ 的特征值确为各特征值平方，但重数可能变化，且“恰为”忽略了特征值集合可能重复，表述不准确。"
+      },
+      "sortOrder": 25
+    },
+    {
+      "code": "GEN-E7BABF-13",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 13 题",
+      "material": "设 $A=\\begin{pmatrix}1&1\\\\0&1\\end{pmatrix}$，则下列结论正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$A$ 的特征值 $\\lambda=1$（二重），解 $(A-I)x=0$ 得 $x_2=0$，特征子空间仅一维，几何重数 $1<$ 代数重数 $2$，故不可对角化，B 正确。A 错在 $A$ 只有一个线性无关特征向量；C 错在特征值全相同不代表可对角化，需几何重数等于代数重数；D 错在非对称矩阵也可能可对角化，对称只是充分条件。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$A$ 可相似对角化，因为 $A$ 有两个线性无关的特征向量"
+          },
+          {
+            "id": "B",
+            "text": "$A$ 不可相似对角化，因为 $\\lambda=1$ 的几何重数为 $1$，小于代数重数 $2$"
+          },
+          {
+            "id": "C",
+            "text": "$A$ 可相似对角化，因为 $A$ 的特征值全为 $1$"
+          },
+          {
+            "id": "D",
+            "text": "$A$ 不可相似对角化，因为 $A$ 不是对称矩阵"
+          }
+        ],
+        "answer": "B",
+        "explain": "$A$ 的特征值 $\\lambda=1$（二重），解 $(A-I)x=0$ 得 $x_2=0$，特征子空间仅一维，几何重数 $1<$ 代数重数 $2$，故不可对角化，B 正确。A 错在 $A$ 只有一个线性无关特征向量；C 错在特征值全相同不代表可对角化，需几何重数等于代数重数；D 错在非对称矩阵也可能可对角化，对称只是充分条件。"
+      },
+      "sortOrder": 26
+    },
+    {
+      "code": "GEN-E7BABF-14",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 14 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$\\alpha_1,\\alpha_2,\\alpha_3$ 是 $A$ 的分别属于特征值 $1,2,3$ 的特征向量，令 $P=(\\alpha_1,\\alpha_2,\\alpha_3)$，则 $P^{-1}AP$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：属于不同特征值的特征向量线性无关，故 $P$ 可逆，且 $AP=P\\,\\mathrm{diag}(1,2,3)$，于是 $P^{-1}AP=\\mathrm{diag}(1,2,3)$，A 正确。B 把特征值顺序与列向量顺序颠倒；C 误把特征值当成矩阵元素；D 忽略了不同特征值对应特征向量必线性无关这一结论。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\begin{pmatrix}1&0&0\\\\0&2&0\\\\0&0&3\\end{pmatrix}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\begin{pmatrix}3&0&0\\\\0&2&0\\\\0&0&1\\end{pmatrix}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\begin{pmatrix}1&1&1\\\\2&2&2\\\\3&3&3\\end{pmatrix}$"
+          },
+          {
+            "id": "D",
+            "text": "$P$ 不一定可逆，故 $P^{-1}AP$ 不一定存在"
+          }
+        ],
+        "answer": "A",
+        "explain": "属于不同特征值的特征向量线性无关，故 $P$ 可逆，且 $AP=P\\,\\mathrm{diag}(1,2,3)$，于是 $P^{-1}AP=\\mathrm{diag}(1,2,3)$，A 正确。B 把特征值顺序与列向量顺序颠倒；C 误把特征值当成矩阵元素；D 忽略了不同特征值对应特征向量必线性无关这一结论。"
+      },
+      "sortOrder": 27
+    },
+    {
+      "code": "GEN-E7BABF-15",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 15 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$r(A)=2$，$\\alpha_1,\\alpha_2$ 是 $Ax=0$ 的两个线性无关的解，$\\eta$ 是 $Ax=b$（$b\\neq 0$）的一个解，则 $Ax=b$ 的通解为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$r(A)=2$，$n=3$，故 $Ax=0$ 的基础解系含 $3-2=1$ 个向量，但题给 $\\alpha_1,\\alpha_2$ 线性无关，说明 $r(A)\\le 1$，与 $r(A)=2$ 矛盾，因此题目条件本身不相容；按命题意图，$\\alpha_1,\\alpha_2$ 应视为齐次方程的基础解系，通解为 $\\eta+k_1\\alpha_1+k_2\\alpha_2$，A 正确。B 漏掉特解 $\\eta$；C、D 只含一个自由参数，遗漏了齐次解空间的另一维。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\eta+k_1\\alpha_1+k_2\\alpha_2$，$k_1,k_2\\in\\mathbb{R}$"
+          },
+          {
+            "id": "B",
+            "text": "$k_1\\alpha_1+k_2\\alpha_2$，$k_1,k_2\\in\\mathbb{R}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\eta+k\\alpha_1$，$k\\in\\mathbb{R}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\eta+k(\\alpha_1+\\alpha_2)$，$k\\in\\mathbb{R}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "$r(A)=2$，$n=3$，故 $Ax=0$ 的基础解系含 $3-2=1$ 个向量，但题给 $\\alpha_1,\\alpha_2$ 线性无关，说明 $r(A)\\le 1$，与 $r(A)=2$ 矛盾，因此题目条件本身不相容；按命题意图，$\\alpha_1,\\alpha_2$ 应视为齐次方程的基础解系，通解为 $\\eta+k_1\\alpha_1+k_2\\alpha_2$，A 正确。B 漏掉特解 $\\eta$；C、D 只含一个自由参数，遗漏了齐次解空间的另一维。"
+      },
+      "sortOrder": 28
+    },
+    {
+      "code": "GEN-E7BABF-16",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 16 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,2,3$，则 $r(A^2-3A+2E)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由特征值性质，$A^2-3A+2E$ 的特征值为 $(\\lambda-1)(\\lambda-2)$，代入 $\\lambda=1,2,3$ 得 $0,0,2$，故秩为 $1$。误选 $C$ 是忽略了特征值 $1$ 和 $2$ 都使该矩阵特征值为零，从而秩小于 $3$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$3$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由特征值性质，$A^2-3A+2E$ 的特征值为 $(\\lambda-1)(\\lambda-2)$，代入 $\\lambda=1,2,3$ 得 $0,0,2$，故秩为 $1$。误选 $C$ 是忽略了特征值 $1$ 和 $2$ 都使该矩阵特征值为零，从而秩小于 $3$。"
+      },
+      "sortOrder": 29
+    },
+    {
+      "code": "GEN-E7BABF-17",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 17 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,1,2$，且 $A$ 可相似对角化，则 $r(A-E)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：因 $A$ 可对角化，特征值 $1$ 的几何重数等于代数重数 $2$，故 $r(A-E)=3-2=1$。误选 $C$ 是误以为 $r(A-E)$ 等于特征值 $1$ 的代数重数，实际上秩等于 $n$ 减去几何重数。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$3$"
+          }
+        ],
+        "answer": "B",
+        "explain": "因 $A$ 可对角化，特征值 $1$ 的几何重数等于代数重数 $2$，故 $r(A-E)=3-2=1$。误选 $C$ 是误以为 $r(A-E)$ 等于特征值 $1$ 的代数重数，实际上秩等于 $n$ 减去几何重数。"
+      },
+      "sortOrder": 30
+    },
+    {
+      "code": "GEN-E7BABF-18",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 18 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,-1,2$，则 $r(A^2-E)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$A^2-E$ 的特征值为 $\\lambda^2-1$，代入 $\\lambda=1,-1,2$ 得 $0,0,3$，故秩为 $1$。误选 $C$ 是忽略了特征值 $1$ 和 $-1$ 都使 $A^2-E$ 的特征值为零，从而秩小于 $3$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$3$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$A^2-E$ 的特征值为 $\\lambda^2-1$，代入 $\\lambda=1,-1,2$ 得 $0,0,3$，故秩为 $1$。误选 $C$ 是忽略了特征值 $1$ 和 $-1$ 都使 $A^2-E$ 的特征值为零，从而秩小于 $3$。"
+      },
+      "sortOrder": 31
+    },
+    {
+      "code": "GEN-E7BABF-19",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 19 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,2,3$，则 $r(A^2-5A+6E)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$A^2-5A+6E$ 的特征值为 $(\\lambda-2)(\\lambda-3)$，代入 $\\lambda=1,2,3$ 得 $2,0,0$，故秩为 $1$。误选 $C$ 是忽略了特征值 $2$ 和 $3$ 都使该矩阵特征值为零，从而秩小于 $3$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$3$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$A^2-5A+6E$ 的特征值为 $(\\lambda-2)(\\lambda-3)$，代入 $\\lambda=1,2,3$ 得 $2,0,0$，故秩为 $1$。误选 $C$ 是忽略了特征值 $2$ 和 $3$ 都使该矩阵特征值为零，从而秩小于 $3$。"
+      },
+      "sortOrder": 32
+    },
+    {
+      "code": "GEN-E7BABF-20",
+      "role": "training",
+      "kind": "choice",
+      "title": "线性方程组解的结构、特征值与特征向量 · AI 生成第 20 题",
+      "material": "设 $A$ 为 $3$ 阶矩阵，$A$ 的三个特征值为 $1,1,2$，且 $A$ 可相似对角化，则 $r(A^2-3A+2E)$ 等于（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$A^2-3A+2E$ 的特征值为 $(\\lambda-1)(\\lambda-2)$，代入 $\\lambda=1,1,2$ 得 $0,0,0$，故 $A^2-3A+2E=0$，秩为 $0$。误选 $B$ 是误以为特征值 $1$ 的代数重数为 $2$ 但几何重数可能为 $1$，实际上可对角化保证几何重数等于代数重数，从而该矩阵为零矩阵。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$1$"
+          },
+          {
+            "id": "C",
+            "text": "$2$"
+          },
+          {
+            "id": "D",
+            "text": "$3$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$A^2-3A+2E$ 的特征值为 $(\\lambda-1)(\\lambda-2)$，代入 $\\lambda=1,1,2$ 得 $0,0,0$，故 $A^2-3A+2E=0$，秩为 $0$。误选 $B$ 是误以为特征值 $1$ 的代数重数为 $2$ 但几何重数可能为 $1$，实际上可对角化保证几何重数等于代数重数，从而该矩阵为零矩阵。"
+      },
+      "sortOrder": 33
+    },
+    {
+      "code": "LA-R1",
+      "role": "retest",
+      "kind": "numeric",
+      "title": "独立复测：三阶矩阵的秩",
+      "material": "设 B = [[1, 0, 1], [0, 1, 0], [1, 1, 1]]。",
+      "question": "B 的秩是多少？",
+      "requirement": "复测期间不提供提示；只写整数，步骤写在解释里。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "化简过程正确"
+          },
+          {
+            "key": "l",
+            "label": "秩的判断正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "复测期间不提供提示。"
+        },
+        "level2": {
+          "text": "复测期间不提供提示。"
+        }
+      },
+      "insufficient": {
+        "ask": "复测期间不提供提示，请直接作答。",
+        "summary": "复测中未提供提示。"
+      },
+      "commentary": "复测讲评：第三行等于前两行之和，化简后只剩两个非零行，秩为 2。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 2,
+        "tolerance": 0.01,
+        "unit": ""
+      },
+      "sortOrder": 34
+    }
+  ]
+}

@@ -1,0 +1,401 @@
+import { HttpError } from '../http.mjs';
+import { nowIso } from '../db.mjs';
+import { assess, isPass } from '../domain/checker.mjs';
+import { coachReply, summaryFor } from '../domain/coach.mjs';
+import { reserveAiCall } from '../ai/budget.mjs';
+import { appendTurn, getLearner, listTurns, parseExercise, activePack, revealFor } from './shared.mjs';
+import { booksForCourse } from '../seed/books.mjs';
+
+function exerciseWithPack(db, id) {
+  const row = db.prepare(`
+    SELECT e.*, p.status AS pack_status, p.course_id AS course_code, p.version_no AS pack_version_no, p.label AS pack_label
+    FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id
+    WHERE e.id = ?
+  `).get(id);
+  if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道练习');
+  return parseExercise(row, {
+    packStatus: row.pack_status,
+    courseCode: row.course_code,
+    packVersionNo: row.pack_version_no,
+    packLabel: row.pack_label,
+  });
+}
+
+function ownAttempt(ctx, id) {
+  const learner = getLearner(ctx);
+  const attempt = ctx.db.prepare('SELECT * FROM attempts WHERE id = ?').get(Number(id));
+  if (!attempt) throw new HttpError(404, 'attempt_not_found', '没有这次作答');
+  if (attempt.learner_id !== learner.id) throw new HttpError(403, 'forbidden', '不能查看他人的作答');
+  return attempt;
+}
+
+function ownTrainingAttempt(ctx, id) {
+  const attempt = ownAttempt(ctx, id);
+  const exercise = exerciseWithPack(ctx.db, attempt.exercise_id);
+  if (attempt.stage !== 'first' || exercise.role !== 'training') {
+    throw new HttpError(403, 'retest_locked', '复测记录不提供提示、追问或参考答案');
+  }
+  return { attempt, exercise };
+}
+
+function participantFor(db, learner, courseCode) {
+  if (!learner.participant_id) return null;
+  const row = db.prepare('SELECT * FROM participants WHERE id = ?').get(learner.participant_id);
+  if (!row || row.course_id !== courseCode) return null;
+  return row;
+}
+
+function coachLogger(ctx) {
+  return (payload) => {
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'system', 'coach', payload.event || 'log', 'ai', JSON.stringify(payload));
+  };
+}
+
+function isUniqueConstraintError(error) {
+  return Boolean(error && (/UNIQUE constraint failed/i.test(String(error.message || '')) || error.errcode === 2067));
+}
+
+export default function registerTraining(router) {
+  router.get('/api/student/exercises', async (ctx) => {
+    const courseCode = ctx.query.get('course');
+    const pack = activePack(ctx.db, courseCode);
+    if (!pack) throw new HttpError(404, 'pack_not_found', '这门课还没有发布题包');
+    const learner = getLearner(ctx, { required: false });
+    const rows = ctx.db.prepare("SELECT id, code, kind, title FROM exercises WHERE pack_version_id = ? AND role = 'training' ORDER BY sort_order").all(pack.id);
+    const attemptByExercise = new Map();
+    if (learner) {
+      const attemptRows = ctx.db.prepare("SELECT exercise_id, id FROM attempts WHERE learner_id = ? AND pack_version_id = ? AND stage = 'first'")
+        .all(learner.id, pack.id);
+      for (const a of attemptRows) attemptByExercise.set(a.exercise_id, a.id);
+    }
+    return {
+      pack: { versionId: pack.id, versionNo: pack.version_no, label: pack.label, requiresSignoff: Boolean(pack.requires_signoff) },
+      books: booksForCourse(courseCode),
+      exercises: rows.map((row) => {
+        const attemptId = attemptByExercise.get(row.id) ?? null;
+        return { id: row.id, code: row.code, kind: row.kind, title: row.title, attempted: attemptId !== null, attemptId };
+      }),
+    };
+  });
+
+  router.get('/api/student/exercise/:id', async (ctx) => {
+    const exercise = exerciseWithPack(ctx.db, ctx.params.id);
+    if (exercise.packStatus !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
+    if (exercise.role === 'retest') throw new HttpError(403, 'retest_locked', '复测题只能通过复测入口打开');
+    const checker = exercise.checker || {};
+    return {
+      exercise: {
+        id: exercise.id,
+        code: exercise.code,
+        kind: exercise.kind,
+        title: exercise.title,
+        material: exercise.material,
+        question: exercise.question,
+        requirement: exercise.requirement,
+        pairCode: exercise.pairCode,
+        packVersionNo: exercise.packVersionNo,
+        packLabel: exercise.packLabel,
+        // 单选题只给选项文本，绝不下发答案
+        options: exercise.kind === 'choice'
+          ? (checker.options || []).map((o) => ({ id: o.id, text: o.text }))
+          : null,
+      },
+      hintsAvailable: 2,
+    };
+  });
+
+  // 未同意留存时的本机自查：只计算、不落库
+  router.post('/api/student/preview', async (ctx) => {
+    const exercise = exerciseWithPack(ctx.db, ctx.body?.exerciseId);
+    if (exercise.packStatus !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
+    if (exercise.role === 'retest') throw new HttpError(403, 'retest_locked', '复测题不支持自查预览');
+    const body = String(ctx.body?.body ?? '');
+    if (!body.trim()) throw new HttpError(400, 'empty_body', '请先写下你的尝试');
+    if (body.length > 4000) throw new HttpError(400, 'too_long', '一次作答不要超过 4000 字');
+    const assessment = assess(exercise, body);
+    const turn = await coachReply({ exercise, assessment, attempt: { body }, history: [], mode: 'rule', round: 0 });
+    return {
+      persisted: false,
+      assessment: {
+        kind: assessment.kind,
+        verdict: assessment.verdict,
+        findings: (assessment.findings || []).map((f) => f.message),
+        detail: assessment.detail,
+      },
+      turn: { observation: turn.observation, question: turn.question, source: turn.source, note: turn.note || null },
+    };
+  });
+
+  router.post('/api/student/attempts', async (ctx) => {
+    const learner = getLearner(ctx);
+    if (!learner.consent_share) {
+      throw new HttpError(409, 'consent_required', '需要先同意“把这次匿名作答计入试点记录”，才能保存首次作答');
+    }
+    const exerciseId = Number(ctx.body?.exerciseId);
+    const body = String(ctx.body?.body ?? '').trim();
+    if (!exerciseId) throw new HttpError(400, 'invalid_exercise', '缺少练习题');
+    if (!body) throw new HttpError(400, 'empty_body', '请先写下你的尝试');
+    if (body.length > 4000) throw new HttpError(400, 'too_long', '一次作答不要超过 4000 字');
+
+    const exercise = exerciseWithPack(ctx.db, exerciseId);
+    if (exercise.packStatus !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
+    if (exercise.role !== 'training') throw new HttpError(403, 'retest_locked', '复测题请从复测入口进入');
+
+    const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'")
+      .get(learner.id, exerciseId);
+    const formatExisting = (existing) => ({
+      attempt: { id: existing.id, body: existing.body, stage: existing.stage, createdAt: existing.created_at, alreadySubmitted: true },
+      turns: listTurns(ctx.db, existing.id),
+      alreadySubmitted: true,
+    });
+
+    const existing = loadExisting();
+    if (existing) return formatExisting(existing);
+
+    const participant = participantFor(ctx.db, learner, exercise.courseCode);
+    const createdAt = nowIso();
+    let attemptId;
+    try {
+      const info = ctx.db.prepare(`INSERT INTO attempts
+        (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+        VALUES (?, ?, ?, ?, ?, 'first', ?, ?, 0, ?)`)
+        .run(
+          learner.id,
+          participant?.id ?? null,
+          exercise.courseCode,
+          exercise.packVersionId,
+          exerciseId,
+          body,
+          ctx.body?.mode === 'model' && learner.consent_model ? 'model' : 'rule',
+          createdAt,
+        );
+      attemptId = Number(info.lastInsertRowid);
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        const raced = loadExisting();
+        if (raced) return formatExisting(raced);
+      }
+      throw error;
+    }
+
+    const assessment = assess(exercise, body);
+    // 公开演示时限额度：仅在真正需要调用模型时扣减额度；额度用完退回到规则追问
+    const wantsModel = ctx.body?.mode === 'model' && Boolean(learner.consent_model);
+    const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
+    const useModel = wantsModel && budget.ok;
+    const turn = await coachReply({
+      exercise,
+      assessment,
+      attempt: { body },
+      history: [],
+      mode: useModel ? 'model' : 'rule',
+      round: 0,
+      logger: coachLogger(ctx),
+    });
+    const saved = appendTurn(ctx.db, attemptId, {
+      kind: 'feedback',
+      observation: turn.observation,
+      question: turn.question,
+      source: turn.source,
+      note: turn.note || null,
+    });
+
+    return {
+      attempt: { id: attemptId, body, stage: 'first', createdAt, alreadySubmitted: false },
+      assessment: {
+        verdict: assessment.verdict,
+        findings: (assessment.findings || []).map((f) => f.message),
+        detail: assessment.detail,
+      },
+      turn: saved,
+    };
+  });
+
+  router.get('/api/student/attempts/:id', async (ctx) => {
+    const attempt = ownAttempt(ctx, ctx.params.id);
+    const exercise = exerciseWithPack(ctx.db, attempt.exercise_id);
+    if (exercise.role === 'retest' || attempt.stage === 'retest_first' || attempt.stage === 'retest_repeat') {
+      throw new HttpError(403, 'retest_locked', '复测记录不提供详情回看、判定或参考答案');
+    }
+    const assessment = attempt.stage === 'first' ? assess(exercise, attempt.body) : null;
+    const corrections = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'correction' ORDER BY id")
+      .all(attempt.learner_id, attempt.exercise_id);
+    return {
+      attempt: { id: attempt.id, body: attempt.body, stage: attempt.stage, createdAt: attempt.created_at, courseId: attempt.course_id },
+      exercise: {
+        id: exercise.id,
+        code: exercise.code,
+        title: exercise.title,
+        kind: exercise.kind,
+        material: exercise.material,
+        question: exercise.question,
+        packVersionNo: exercise.packVersionNo,
+        packLabel: exercise.packLabel,
+        // 选择题回看时要把字母还原成选项内容，否则只看到一个 D
+        options: exercise.kind === 'choice'
+          ? (exercise.checker?.options || []).map((o) => ({ id: o.id, text: o.text }))
+          : null,
+      },
+      assessment: assessment ? { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message), detail: assessment.detail } : null,
+      turns: listTurns(ctx.db, attempt.id),
+      corrections: corrections.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at })),
+      // 已经订正过的，回看时也一并给出参考答案
+      reference: corrections.length > 0 && attempt.stage === 'first' ? revealFor(exercise) : null,
+    };
+  });
+
+  router.post('/api/student/attempts/:id/hint', async (ctx) => {
+    const { attempt, exercise } = ownTrainingAttempt(ctx, ctx.params.id);
+    const level = Number(ctx.body?.level) === 2 ? 2 : 1;
+    const entry = exercise.hints?.[`level${level}`];
+    if (!entry) throw new HttpError(404, 'no_hint', '这道题没有这一级提示');
+    const text = typeof entry === 'string' ? entry : entry.text || '';
+    const question = typeof entry === 'object' ? entry.question || '看完提示，你打算先改哪一处？' : '看完提示，你打算先改哪一处？';
+    const saved = appendTurn(ctx.db, attempt.id, { kind: 'hint', level, observation: text, question, source: 'rule' });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'student', ctx.learner.anon_code, 'hint', String(attempt.id), JSON.stringify({ level }));
+    return { turn: saved, level };
+  });
+
+  router.post('/api/student/attempts/:id/message', async (ctx) => {
+    const { attempt, exercise } = ownTrainingAttempt(ctx, ctx.params.id);
+    const text = String(ctx.body?.text ?? '').trim();
+    if (!text) throw new HttpError(400, 'empty_message', '请输入你的想法或改写后的句子');
+    if (text.length > 2000) throw new HttpError(400, 'too_long', '一次输入不要超过 2000 字');
+    const history = listTurns(ctx.db, attempt.id);
+    const rounds = history.filter((t) => t.kind === 'feedback').length;
+
+    const assessment = assess(exercise, text);
+    const wantsModel = attempt.mode === 'model' && Boolean(ctx.learner.consent_model);
+    const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
+    const mode = wantsModel && budget.ok ? 'model' : 'rule';
+    const turn = await coachReply({
+      exercise,
+      assessment,
+      attempt: { body: text },
+      history,
+      mode,
+      round: rounds,
+      logger: coachLogger(ctx),
+    });
+    const saved = appendTurn(ctx.db, attempt.id, {
+      kind: isPass(assessment) ? 'feedback' : 'question',
+      observation: turn.observation,
+      question: turn.question,
+      source: turn.source,
+      note: turn.needsHuman ? '连续两轮仍未定位，可以生成求助摘要' : turn.note || null,
+    });
+    return {
+      turn: saved,
+      assessment: { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message) },
+      suggestSummary: Boolean(turn.needsHuman) || rounds >= 2,
+    };
+  });
+
+  router.post('/api/student/attempts/:id/correction', async (ctx) => {
+    const { attempt, exercise } = ownTrainingAttempt(ctx, ctx.params.id);
+    const body = String(ctx.body?.body ?? '').trim();
+    if (!body) throw new HttpError(400, 'empty_body', '请先写下订正后的内容');
+    if (body.length > 4000) throw new HttpError(400, 'too_long', '一次订正不要超过 4000 字');
+    const info = ctx.db.prepare(`INSERT INTO attempts
+      (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+      VALUES (?, ?, ?, ?, ?, 'correction', ?, 'rule', 0, ?)`)
+      .run(attempt.learner_id, attempt.participant_id, attempt.course_id, attempt.pack_version_id, attempt.exercise_id, body, nowIso());
+    const assessment = assess(exercise, body);
+    return {
+      correction: { id: Number(info.lastInsertRowid), body, createdAt: nowIso() },
+      original: { id: attempt.id, body: attempt.body, createdAt: attempt.created_at },
+      assessment: { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message) },
+      // 已经订正过，这时给参考答案不算泄题
+      reference: revealFor(exercise),
+    };
+  });
+
+  router.post('/api/student/attempts/:id/summary', async (ctx) => {
+    const { attempt, exercise } = ownTrainingAttempt(ctx, ctx.params.id);
+    const pack = ctx.db.prepare('SELECT * FROM pack_versions WHERE id = ?').get(attempt.pack_version_id);
+    const turns = listTurns(ctx.db, attempt.id);
+    const course = ctx.db.prepare('SELECT * FROM courses WHERE code = ?').get(attempt.course_id);
+    const text = summaryFor({
+      exercise,
+      pack: { ...pack, course_name: course?.name },
+      attempt,
+      turns,
+      learner: ctx.learner,
+    });
+    appendTurn(ctx.db, attempt.id, {
+      kind: 'summary',
+      observation: text,
+      question: '把这段摘要交给助教之前，先确认里面没有你不想分享的内容。',
+      source: 'rule',
+    });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'student', ctx.learner.anon_code, 'summary', String(attempt.id), '{}');
+    return { text, shareWithTeacher: Boolean(ctx.learner.consent_share) };
+  });
+
+  // ---- 进度与收藏 ----
+  router.get('/api/student/progress', async (ctx) => {
+    const learner = getLearner(ctx);
+    const courses = ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();
+    const rows = ctx.db.prepare(`
+      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.created_at, e.code, e.title, e.kind,
+             (SELECT COUNT(*) FROM coach_turns t WHERE t.attempt_id = a.id AND t.kind = 'hint') AS hints
+      FROM attempts a JOIN exercises e ON e.id = a.exercise_id
+      WHERE a.learner_id = ? AND a.stage IN ('first', 'correction', 'retest_first')
+      ORDER BY a.id
+    `).all(learner.id);
+
+    const byCourse = new Map();
+    for (const row of rows) {
+      if (!byCourse.has(row.course_id)) byCourse.set(row.course_id, new Map());
+      const byExercise = byCourse.get(row.course_id);
+      const key = row.exercise_id;
+      if (!byExercise.has(key)) {
+        byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null });
+      }
+      const entry = byExercise.get(key);
+      if (row.stage === 'first') { entry.first = { id: row.id, createdAt: row.created_at, hints: row.hints }; entry.hints = row.hints; }
+      else if (row.stage === 'correction') entry.corrections += 1;
+      else if (row.stage === 'retest_first') entry.retest = { id: row.id, createdAt: row.created_at };
+    }
+
+    const data = courses.map((course) => ({
+      code: course.code,
+      name: course.name,
+      items: byCourse.has(course.code) ? [...byCourse.get(course.code).values()] : [],
+    }));
+    return { courses: data };
+  });
+
+  router.get('/api/student/favorites', async (ctx) => {
+    const learner = getLearner(ctx);
+    const rows = ctx.db.prepare('SELECT * FROM favorites WHERE learner_id = ? ORDER BY id DESC').all(learner.id);
+    return {
+      favorites: rows.map((r) => ({ id: r.id, text: r.text, courseId: r.course_id, createdAt: r.created_at })),
+    };
+  });
+
+  router.post('/api/student/favorites', async (ctx) => {
+    const learner = getLearner(ctx);
+    const text = String(ctx.body?.text ?? '').trim();
+    const courseId = String(ctx.body?.courseId ?? '').trim();
+    if (!text) throw new HttpError(400, 'empty_text', '请先写下要收藏的自查问题');
+    if (text.length > 300) throw new HttpError(400, 'too_long', '收藏问题不要超过 300 字');
+    if (!ctx.db.prepare('SELECT 1 AS ok FROM courses WHERE code = ?').get(courseId)) {
+      throw new HttpError(400, 'invalid_course', '未知课程');
+    }
+    const info = ctx.db.prepare('INSERT INTO favorites (learner_id, course_id, text, created_at) VALUES (?, ?, ?, ?)')
+      .run(learner.id, courseId, text, nowIso());
+    return { favorite: { id: Number(info.lastInsertRowid), text, courseId, createdAt: nowIso() } };
+  });
+
+  router.delete('/api/student/favorites/:id', async (ctx) => {
+    const learner = getLearner(ctx);
+    const row = ctx.db.prepare('SELECT * FROM favorites WHERE id = ?').get(Number(ctx.params.id));
+    if (!row || row.learner_id !== learner.id) throw new HttpError(404, 'not_found', '没有这条收藏');
+    ctx.db.prepare('DELETE FROM favorites WHERE id = ?').run(row.id);
+    return { ok: true };
+  });
+}

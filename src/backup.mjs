@@ -48,7 +48,9 @@ export function restoreBackup(sourcePath) {
   if (!config.dbFile.endsWith('.db')) throw new Error('当前数据库路径不支持恢复');
   const safeName = basename(sourcePath);
   if (!safeName.endsWith('.db')) throw new Error('只能从 .db 备份恢复');
-  copyFileSync(sourcePath, `${config.dbFile}.before-restore`);
+  if (existsSync(config.dbFile)) {
+    copyFileSync(config.dbFile, `${config.dbFile}.before-restore`);
+  }
   copyFileSync(sourcePath, config.dbFile);
   for (const suffix of ['-wal', '-shm']) {
     const sidecar = `${config.dbFile}${suffix}`;

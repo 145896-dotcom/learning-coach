@@ -1,6 +1,8 @@
 // 试点统计口径：与《执行台账》保持一致。
 // 达标率 = 首次无提示达标人数 ÷ 实际分配人数；缺测计入分母并单列。
 
+import { config } from '../config.mjs';
+
 export function rateOf(pass, assigned) {
   if (!assigned) return null;
   return pass / assigned;
@@ -14,8 +16,9 @@ export function gpDiffPoints(rateCoach, rateCommentary) {
 /**
  * 判定一名受试者当前的复测状态。
  * 状态：excluded（未分配/退出）、pending（未到点或待评分）、missing（缺测）、pass、fail。
+ * @param {object} [preloaded] 可选批量预加载数据 { sessionsByPid, retestsByPid }，避免 N+1 查询
  */
-export function adjudicateParticipant(db, participant, now = new Date()) {
+export function adjudicateParticipant(db, participant, now = new Date(), preloaded = null) {
   const base = {
     participantId: participant.id,
     code: participant.anon_code,
@@ -29,16 +32,20 @@ export function adjudicateParticipant(db, participant, now = new Date()) {
     return { ...base, state: 'excluded' };
   }
 
-  const session = db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(participant.id);
+  const session = preloaded
+    ? preloaded.sessionsByPid.get(participant.id) || null
+    : db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(participant.id);
   const trainingEndAt = session?.training_end_at || null;
-  const dueAt = trainingEndAt ? new Date(new Date(trainingEndAt).getTime() + 48 * 3600 * 1000).toISOString() : null;
+  const dueAt = trainingEndAt ? new Date(new Date(trainingEndAt).getTime() + config.retestDelayHours * 3600 * 1000).toISOString() : null;
 
-  const retest = db.prepare(`
-    SELECT a.*, s.verdict AS score_verdict, s.locked_at, s.blind_code
-    FROM attempts a LEFT JOIN scores s ON s.attempt_id = a.id
-    WHERE a.participant_id = ? AND a.stage = 'retest_first'
-    ORDER BY a.id DESC LIMIT 1
-  `).get(participant.id);
+  const retest = preloaded
+    ? preloaded.retestsByPid.get(participant.id) || null
+    : db.prepare(`
+      SELECT a.*, s.verdict AS score_verdict, s.locked_at, s.blind_code
+      FROM attempts a LEFT JOIN scores s ON s.attempt_id = a.id
+      WHERE a.participant_id = ? AND a.stage = 'retest_first'
+      ORDER BY a.id DESC LIMIT 1
+    `).get(participant.id);
 
   const common = { ...base, dueAt, trainingEndAt, blindCode: retest?.blind_code || null };
 
@@ -72,7 +79,28 @@ export function courseStats(db, courseCode, now = new Date()) {
   if (!course) return null;
 
   const participants = db.prepare('SELECT * FROM participants WHERE course_id = ? ORDER BY anon_code').all(courseCode);
-  const rows = participants.map((p) => adjudicateParticipant(db, p, now));
+
+  // 批量预加载 pilot_sessions 与最新 retest_first，避免每名受试者触发 2 次查询（N+1）
+  const sessionsByPid = new Map();
+  const retestsByPid = new Map();
+  if (participants.length > 0) {
+    const pids = participants.map((p) => p.id);
+    const placeholders = pids.map(() => '?').join(',');
+    for (const s of db.prepare(`SELECT * FROM pilot_sessions WHERE participant_id IN (${placeholders})`).all(...pids)) {
+      sessionsByPid.set(s.participant_id, s);
+    }
+    const retestRows = db.prepare(`
+      SELECT a.*, s.verdict AS score_verdict, s.locked_at, s.blind_code
+      FROM attempts a LEFT JOIN scores s ON s.attempt_id = a.id
+      WHERE a.participant_id IN (${placeholders}) AND a.stage = 'retest_first'
+      ORDER BY a.id DESC
+    `).all(...pids);
+    for (const r of retestRows) {
+      if (!retestsByPid.has(r.participant_id)) retestsByPid.set(r.participant_id, r);
+    }
+  }
+  const preloaded = { sessionsByPid, retestsByPid };
+  const rows = participants.map((p) => adjudicateParticipant(db, p, now, preloaded));
 
   const groups = {
     coach: { key: 'coach', label: '陪练组', assigned: 0, pass: 0, fail: 0, missing: 0, pending: 0, rate: null },
@@ -81,7 +109,7 @@ export function courseStats(db, courseCode, now = new Date()) {
 
   for (const row of rows) {
     if (row.state === 'excluded') continue;
-    const bucket = groups[row.group] || (row.group === 'commentary' ? groups.commentary : groups.coach);
+    const bucket = groups[row.group];
     if (!bucket) continue;
     bucket.assigned += 1;
     if (row.state === 'pass') bucket.pass += 1;
@@ -118,7 +146,7 @@ export function courseStats(db, courseCode, now = new Date()) {
     packVersion: pack ? { id: pack.id, versionNo: pack.version_no, status: pack.status, label: pack.label } : null,
     groups,
     diffPoints: diffPoints == null ? null : Math.round(diffPoints * 10) / 10,
-    gapTarget: 15,
+    gapTarget: config.passGapPoints,
     rows,
     samples: sampleCounts,
   };

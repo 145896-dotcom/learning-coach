@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { config, ROOT } from './config.mjs';
@@ -34,8 +35,9 @@ function backfillClaimCodes(db) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const update = db.prepare('UPDATE participants SET claim_code = ? WHERE id = ?');
   for (const row of rows) {
+    const bytes = randomBytes(6);
     let code = '';
-    for (let i = 0; i < 6; i += 1) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    for (let i = 0; i < 6; i += 1) code += alphabet[bytes[i] % alphabet.length];
     update.run(code, row.id);
   }
 }

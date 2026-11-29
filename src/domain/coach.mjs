@@ -44,6 +44,7 @@ export function ruleFirstTurn(exercise, assessment) {
   }
   if (kind === 'program') {
     const failed = (assessment.detail?.results || []).filter((r) => !r.matched);
+    const failedLists = (assessment.detail?.lists || []).filter((r) => !r.matched);
     const error = assessment.findings?.[0]?.message;
     if (assessment.needsClarification) {
       return {
@@ -61,8 +62,21 @@ export function ruleFirstTurn(exercise, assessment) {
         needsHuman: false,
       };
     }
+    if (failedLists.length > 0) {
+      const first = failedLists[0];
+      const label = first.label || '这份名单';
+      return {
+        observation: first.error
+          ? `你写的「${assessment.detail.source}」在名单「${label}」上无法求值：${first.error}`
+          : `你写的「${assessment.detail.source}」在名单「${label}」上数出 ${first.count} 件，但应当数出 ${first.expectedCount} 件。`,
+        question: `先只看名单「${label}」里的临界值：它应该被算进去吗？为什么？`,
+        needsHuman: false,
+      };
+    }
+    const listCount = (assessment.detail?.lists || []).length;
+    const totalCount = assessment.detail.total || listCount;
     return {
-      observation: `「${assessment.detail.source}」在全部 ${assessment.detail.total} 条预置输入上都算对了。`,
+      observation: `「${assessment.detail.source}」在全部 ${totalCount} 组预置输入上都算对了。`,
       question: hintQuestion(exercise),
       needsHuman: false,
     };
@@ -116,20 +130,30 @@ export function ruleFirstTurn(exercise, assessment) {
 export function ruleFollowUp({ exercise, assessment, round }) {
   const kind = exercise.checker?.kind || assessment.kind;
   if (isPass(assessment)) {
+    if (kind === 'english') {
+      return {
+        observation: '这一版已经满足本题的可核对条件（数据、建议和范围都对得上）。',
+        question: '你自己指出改动的那一处：原句里哪个词最先把范围说大了？',
+        needsHuman: false,
+      };
+    }
     return {
-      observation: '这一版已经满足本题的可核对条件（数据、建议和范围都对得上）。',
-      question: '你自己指出改动的那一处：原句里哪个词最先把范围说大了？',
+      observation: '这一版已经满足本题的可核对条件。',
+      question: '用一句话说说你刚才改掉的关键地方是哪一处？',
       needsHuman: false,
     };
   }
   const finding = assessment.findings?.find((f) => f.code !== 'style_warning');
   const base = ruleFirstTurn(exercise, assessment);
   if (!finding) return base;
+  const question = kind === 'english'
+    ? '这次先只改一个地方：把范围说准，或把调查数字补进去。你选哪一个？'
+    : kind === 'program'
+      ? '把这处差异改掉，再提交一次；只改比较符，不要改题目的数据。'
+      : base.question;
   return {
     observation: finding.message,
-    question: kind === 'english'
-      ? '这次先只改一个地方：把范围说准，或把调查数字补进去。你选哪一个？'
-      : '把这处差异改掉，再提交一次；只改比较符，不要改题目的数据。',
+    question,
     needsHuman: round >= 2,
   };
 }

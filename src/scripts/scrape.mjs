@@ -14,11 +14,16 @@ const SOURCES = {
   japanese: {
     course: 'japanese',
     prefix: 'JP',
-    label: '抓取 · 日语题库（期中卷 + 语法整理）',
+    label: '抓取 · 日语题库（期中/期末卷 + 语法与汉字词汇）',
     minOptions: 4,
     parts: [
       { path: 'data/raw/jp1-mid24/reviewed-questions.json', kind: 'json-mcq' },
       { path: 'data/raw/japanese3/classroom-tests/语法题整理.md', kind: 'md' },
+      { path: 'data/raw/日语期末复习题目答案解析_题目选项在上版.md', kind: 'md' },
+      { path: 'data/raw/日语汉字单词选择题-第26-28课.md', kind: 'md' },
+      { path: 'data/raw/日语汉字单词选择题-第28-31课.md', kind: 'md' },
+      { path: 'data/raw/日语汉字单词选择题-第32-36课.md', kind: 'md' },
+      { path: 'data/raw/japanese/2024年日语期末试卷_整理版.md', kind: 'md' },
     ],
   },
   computer: {
@@ -30,20 +35,32 @@ const SOURCES = {
   calculus: {
     course: 'calculus',
     prefix: 'MA',
-    label: '抓取 · 高数期中卷题库',
-    parts: [{ path: 'data/raw/calculus-midterms/reviewed-papers.json', kind: 'json-mcq', flattenPapers: true }],
+    label: '抓取 · 高数期中卷与练习题库',
+    parts: [
+      { path: 'data/raw/calculus-midterms/reviewed-papers.json', kind: 'json-mcq', flattenPapers: true },
+      { path: 'data/raw/math-1/math-1.md', kind: 'md' },
+      { path: 'data/raw/math-2/math-2.md', kind: 'md' },
+    ],
   },
   military: {
     course: 'military',
     prefix: 'MT',
-    label: '抓取 · 军事理论题库',
-    parts: [{ path: 'data/raw/military/new_questions/军理题库_新单选题.md', kind: 'md' }],
+    label: '抓取 · 军事理论题库（综合单选）',
+    parts: [
+      { path: 'data/raw/military/new_questions/军理题库_新单选题.md', kind: 'md' },
+      { path: 'data/raw/military/军理题库_整理版.md', kind: 'md' },
+    ],
   },
   history: {
     course: 'history',
     prefix: 'HS',
-    label: '抓取 · 中国近现代史纲要题库',
-    parts: [{ path: 'data/raw/history/1-大工题库（分章节）.md', kind: 'md' }],
+    label: '抓取 · 中国近现代史纲要题库（多套合集）',
+    parts: [
+      { path: 'data/raw/history/1-大工题库（分章节）.md', kind: 'md' },
+      { path: 'data/raw/history/2-纲要分章题库.md', kind: 'md' },
+      { path: 'data/raw/history/3-四套机考题.md', kind: 'md' },
+      { path: 'data/raw/history/4-近代史习题集.md', kind: 'md' },
+    ],
   },
 };
 

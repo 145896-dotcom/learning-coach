@@ -112,8 +112,9 @@ function programAssess(body, checker) {
 
 function choiceAssess(body, checker) {
   const answer = String(body ?? '').trim();
+  const upper = answer.toUpperCase();
   const options = Array.isArray(checker.options) ? checker.options : [];
-  const chosen = options.find((o) => o.id === answer);
+  const chosen = options.find((o) => o.id === answer || String(o.id).toUpperCase() === upper);
   if (!chosen) {
     return {
       verdict: 'ask',
@@ -122,7 +123,7 @@ function choiceAssess(body, checker) {
       detail: { options: options.map((o) => ({ id: o.id, text: o.text })) },
     };
   }
-  const correct = answer === checker.answer;
+  const correct = chosen.id === checker.answer || String(chosen.id).toUpperCase() === String(checker.answer ?? '').toUpperCase();
   // 答错时只说“这一项对不上”，绝不在这里给出正确项或解析——那是直接给答案
   return {
     verdict: correct ? 'accept' : 'deny',

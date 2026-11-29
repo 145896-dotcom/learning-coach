@@ -1,9 +1,9 @@
 import { HttpError } from '../http.mjs';
-import { nowIso } from '../db.mjs';
+import { nowIso, transaction } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { courseStats, adjudicateParticipant } from '../domain/stats.mjs';
 import { assess, sampleResult } from '../domain/checker.mjs';
-import { parseExercise, requireCourseAccess, loadCourse, activePack } from './shared.mjs';
+import { parseExercise, requireCourseAccess, loadCourse, activePack, rubricItemsFor, courseRetestRubric } from './shared.mjs';
 
 function teacherCourses(ctx) {
   const user = requireUser(ctx, ['teacher', 'admin']);
@@ -71,22 +71,25 @@ export default function register(router) {
     const versionNo = (latest?.version_no || 0) + 1;
     const source = latest || null;
     const label = String(ctx.body?.label || `第 ${versionNo} 版（草稿）`);
-    const info = ctx.db.prepare(`INSERT INTO pack_versions
-      (course_id, version_no, status, label, rubric_json, requires_signoff, created_by, created_at, note)
-      VALUES (?, ?, 'draft', ?, ?, 1, ?, ?, ?)`)
-      .run(ctx.params.course, versionNo, label, source?.rubric_json || '{}', user.username, nowIso(), '由上一版复制而来，可自由编辑，发布后不可修改');
-    const versionId = Number(info.lastInsertRowid);
-    if (source) {
-      const rows = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order').all(source.id);
-      for (const ex of rows) {
-        ctx.db.prepare(`INSERT INTO exercises
-          (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json,
-           insufficient_json, commentary, checker_json, pair_code, sort_order)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(versionId, ex.code, ex.role, ex.kind, ex.title, ex.material, ex.question, ex.requirement,
-            ex.rubric_json, ex.hints_json, ex.insufficient_json, ex.commentary, ex.checker_json, ex.pair_code, ex.sort_order);
+    const versionId = transaction(ctx.db, (db) => {
+      const info = db.prepare(`INSERT INTO pack_versions
+        (course_id, version_no, status, label, rubric_json, requires_signoff, created_by, created_at, note)
+        VALUES (?, ?, 'draft', ?, ?, 1, ?, ?, ?)`)
+        .run(ctx.params.course, versionNo, label, source?.rubric_json || '{}', user.username, nowIso(), '由上一版复制而来，可自由编辑，发布后不可修改');
+      const id = Number(info.lastInsertRowid);
+      if (source) {
+        const rows = db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order').all(source.id);
+        for (const ex of rows) {
+          db.prepare(`INSERT INTO exercises
+            (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json,
+             insufficient_json, commentary, checker_json, pair_code, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .run(id, ex.code, ex.role, ex.kind, ex.title, ex.material, ex.question, ex.requirement,
+              ex.rubric_json, ex.hints_json, ex.insufficient_json, ex.commentary, ex.checker_json, ex.pair_code, ex.sort_order);
+        }
       }
-    }
+      return id;
+    });
     return { pack: packRow(ctx.db, versionId) };
   });
 
@@ -112,17 +115,12 @@ export default function register(router) {
     }
     const exerciseCount = ctx.db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id).n;
     if (!exerciseCount) throw new HttpError(409, 'empty_pack', '题包里还没有题目，不能发布');
-    ctx.db.exec('BEGIN IMMEDIATE');
-    try {
-      ctx.db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(pack.course_id);
-      ctx.db.prepare(`UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ?,
-                      signed_off_by = ?, signed_off_at = ? WHERE id = ?`)
-        .run(nowIso(), user.username, signoffName(user), nowIso(), pack.id);
-      ctx.db.exec('COMMIT');
-    } catch (error) {
-      ctx.db.exec('ROLLBACK');
-      throw error;
-    }
+    transaction(ctx.db, (db) => {
+      db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(pack.course_id);
+      // 仅更新发布状态，保留原有 signed_off_by（演示模式未签认发布后界面仍标“待签认”；试点模式上面已强制签认）
+      db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ? WHERE id = ?")
+        .run(nowIso(), user.username, pack.id);
+    });
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'publish_pack', String(pack.id), JSON.stringify({ versionNo: pack.version_no }));
     return { pack: packRow(ctx.db, pack.id) };
@@ -143,16 +141,14 @@ export default function register(router) {
     const user = requireUser(ctx, ['teacher', 'admin']);
     const target = packRow(ctx.db, ctx.params.id);
     requireCourseAccess(user, target.course_id);
-    ctx.db.exec('BEGIN IMMEDIATE');
-    try {
-      ctx.db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(target.course_id);
-      ctx.db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ? WHERE id = ?")
-        .run(nowIso(), user.username, target.id);
-      ctx.db.exec('COMMIT');
-    } catch (error) {
-      ctx.db.exec('ROLLBACK');
-      throw error;
+    if (!['archived', 'paused'].includes(target.status)) {
+      throw new HttpError(409, 'invalid_rollback_target', '只能回滚到历史已发布或已暂停的版本，草稿请走发布流程');
     }
+    transaction(ctx.db, (db) => {
+      db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(target.course_id);
+      db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ? WHERE id = ?")
+        .run(nowIso(), user.username, target.id);
+    });
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'rollback_pack', String(target.id), JSON.stringify({ versionNo: target.version_no }));
     return { pack: packRow(ctx.db, target.id) };
@@ -229,21 +225,22 @@ export default function register(router) {
     if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
     requireCourseAccess(user, courseCode);
     const course = loadCourse(ctx.db, courseCode);
+    const courseRubric = courseRetestRubric(ctx.db, courseCode);
     const rows = ctx.db.prepare(`
       SELECT a.id AS attempt_id, a.body, a.created_at, a.course_id,
+             e.rubric_json,
              s.blind_code, s.verdict, s.k, s.l, s.m, s.evidence, s.locked_at,
              p.group_code
       FROM attempts a
       JOIN scores s ON s.attempt_id = a.id
+      LEFT JOIN exercises e ON e.id = a.exercise_id
       LEFT JOIN participants p ON p.id = a.participant_id
       WHERE a.course_id = ? AND a.stage = 'retest_first'
       ORDER BY a.created_at DESC
     `).all(courseCode);
     return {
       course: { code: course.code, name: course.name },
-      rubric: courseCode === 'english'
-        ? [{ key: 'k', label: '建议清楚' }, { key: 'l', label: '数据准确' }, { key: 'm', label: '结论范围恰当' }]
-        : [{ key: 'k', label: '全部预置测试通过' }, { key: 'l', label: '能正确解释临界值' }],
+      rubric: courseRubric,
       items: rows.map((r) => ({
         attemptId: r.attempt_id,
         blindCode: r.blind_code,
@@ -255,6 +252,7 @@ export default function register(router) {
         m: r.m,
         evidence: r.evidence,
         lockedAt: r.locked_at,
+        rubric: rubricItemsFor({ rubric_json: r.rubric_json }, courseCode),
         // 盲评：锁定前不返回组别
         group: r.locked_at ? r.group_code : null,
       })),
@@ -271,20 +269,24 @@ export default function register(router) {
     if (!score) throw new HttpError(404, 'score_not_found', '这一次还没有评分记录');
     if (score.locked_at) throw new HttpError(409, 'locked', '评分已锁定，不能再次修改');
 
+    const exRow = ctx.db.prepare('SELECT rubric_json FROM exercises WHERE id = ?').get(attempt.exercise_id);
+    const rubric = rubricItemsFor(exRow, attempt.course_id);
+    const keys = rubric.map((item) => item.key);
     const num = (v) => (v === 0 || v === 1 ? v : undefined);
-    const k = num(ctx.body?.k);
-    const l = num(ctx.body?.l);
-    const m = num(ctx.body?.m);
-    if (k === undefined || l === undefined) throw new HttpError(400, 'incomplete', '请给出全部评分项');
-    if (attempt.course_id === 'english' && m === undefined) throw new HttpError(400, 'incomplete', '英语需要三项评分');
+    const vals = { k: null, l: null, m: null };
+    for (const item of rubric) {
+      const v = num(ctx.body?.[item.key]);
+      if (v === undefined) throw new HttpError(400, 'incomplete', `请给出「${item.label}」的评分`);
+      vals[item.key] = v;
+    }
 
-    const pass = attempt.course_id === 'english' ? k === 1 && l === 1 && m === 1 : k === 1 && l === 1;
+    const pass = keys.length > 0 && keys.every((key) => vals[key] === 1);
     const lock = Boolean(ctx.body?.lock);
     ctx.db.prepare(`UPDATE scores SET k = ?, l = ?, m = ?, verdict = ?, evidence = ?, reviewer_id = ?,
                     locked_at = COALESCE(locked_at, ?) WHERE attempt_id = ?`)
-      .run(k, l, attempt.course_id === 'english' ? m : null, pass ? 'pass' : 'fail', String(ctx.body?.evidence || ''), user.id, lock ? nowIso() : null, attemptId);
+      .run(vals.k, vals.l, vals.m, pass ? 'pass' : 'fail', String(ctx.body?.evidence || ''), user.id, lock ? nowIso() : null, attemptId);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nowIso(), user.role, user.username, lock ? 'lock_score' : 'save_score', String(attemptId), JSON.stringify({ k, l, m, pass }));
+      .run(nowIso(), user.role, user.username, lock ? 'lock_score' : 'save_score', String(attemptId), JSON.stringify({ ...vals, pass }));
     return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
   });
 
@@ -295,15 +297,15 @@ export default function register(router) {
     if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
     requireCourseAccess(user, courseCode);
     const course = loadCourse(ctx.db, courseCode);
-    const rubrics = courseCode === 'english'
-      ? [{ key: 'k', label: '建议清楚' }, { key: 'l', label: '数据准确' }, { key: 'm', label: '结论范围恰当' }]
-      : [{ key: 'k', label: '全部预置测试通过' }, { key: 'l', label: '能正确解释临界值' }];
+    const rubrics = courseRetestRubric(ctx.db, courseCode);
     const rows = ctx.db.prepare(`
       SELECT a.id AS attempt_id, a.body, a.explanation, a.created_at,
+             e.rubric_json,
              s.blind_code, s.verdict, s.k, s.l, s.m, s.evidence, s.source, s.model,
              s.ai_detail, s.spot_check, s.reviewed_at, s.locked_at, s.review_note, p.group_code
       FROM attempts a
       JOIN scores s ON s.attempt_id = a.id
+      LEFT JOIN exercises e ON e.id = a.exercise_id
       LEFT JOIN participants p ON p.id = a.participant_id
       WHERE a.course_id = ? AND a.stage = 'retest_first'
       ORDER BY (s.verdict = 'pending') DESC, s.spot_check DESC, a.created_at DESC
@@ -330,6 +332,7 @@ export default function register(router) {
         reviewedAt: r.reviewed_at,
         note: (detail.notes || []).join('；'),
         needsReview,
+        rubric: rubricItemsFor({ rubric_json: r.rubric_json }, courseCode),
         group: r.locked_at ? r.group_code : null,
       };
     });
@@ -367,21 +370,25 @@ export default function register(router) {
       return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
     }
 
+    const exRow = ctx.db.prepare('SELECT rubric_json FROM exercises WHERE id = ?').get(attempt.exercise_id);
+    const rubric = rubricItemsFor(exRow, attempt.course_id);
+    const keys = rubric.map((item) => item.key);
     const num = (v) => (v === 0 || v === 1 ? v : undefined);
-    const k = num(ctx.body?.k);
-    const l = num(ctx.body?.l);
-    const m = num(ctx.body?.m);
-    if (k === undefined || l === undefined) throw new HttpError(400, 'incomplete', '请给出全部评分项');
-    if (attempt.course_id === 'english' && m === undefined) throw new HttpError(400, 'incomplete', '英语需要三项评分');
-    const pass = attempt.course_id === 'english' ? k === 1 && l === 1 && m === 1 : k === 1 && l === 1;
+    const vals = { k: null, l: null, m: null };
+    for (const item of rubric) {
+      const v = num(ctx.body?.[item.key]);
+      if (v === undefined) throw new HttpError(400, 'incomplete', `请给出「${item.label}」的评分`);
+      vals[item.key] = v;
+    }
+    const pass = keys.length > 0 && keys.every((key) => vals[key] === 1);
     ctx.db.prepare(`UPDATE scores SET k = ?, l = ?, m = ?, verdict = ?, evidence = ?, source = 'human',
                     reviewer_id = ?, reviewed_at = ?, review_note = ?, locked_at = COALESCE(locked_at, ?)
                     WHERE attempt_id = ?`)
-      .run(k, l, attempt.course_id === 'english' ? m : null, pass ? 'pass' : 'fail',
+      .run(vals.k, vals.l, vals.m, pass ? 'pass' : 'fail',
         String(ctx.body?.evidence || score.evidence || ''), user.id, nowIso(),
         String(ctx.body?.note || '人工复核后改判'), nowIso(), attemptId);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nowIso(), user.role, user.username, 'override_score', String(attemptId), JSON.stringify({ k, l, m, pass }));
+      .run(nowIso(), user.role, user.username, 'override_score', String(attemptId), JSON.stringify({ ...vals, pass }));
     return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
   });
 

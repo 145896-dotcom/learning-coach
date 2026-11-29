@@ -1,0 +1,1884 @@
+{
+  "course": "chemistry",
+  "label": "AI 生成 + 原题 · 化学热力学、化学平衡与酸碱电离平衡",
+  "note": "按「化学热力学、化学平衡与酸碱电离平衡」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "CH-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "18 克水是多少摩尔",
+      "material": "H 的相对原子质量取 1，O 取 16。现有 18 g 水（H₂O）。",
+      "question": "这些水的物质的量是多少摩尔？",
+      "requirement": "只写数值（单位 mol 可以不写）。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "摩尔质量取对"
+          },
+          {
+            "key": "l",
+            "label": "单位换算正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "先算 H₂O 的摩尔质量，再用质量除以它。",
+          "question": "H₂O 的摩尔质量是 2×1 + 16 = ？"
+        },
+        "level2": {
+          "text": "M(H₂O) = 18 g/mol，n = m / M。"
+        }
+      },
+      "insufficient": {
+        "ask": "先写出 H₂O 的摩尔质量。",
+        "summary": "尚未算出摩尔质量。"
+      },
+      "commentary": "讲评：M = 18 g/mol，n = 18 / 18 = 1 mol。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 1,
+        "tolerance": 0.01,
+        "unit": "mol"
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-001",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 1 题",
+      "material": "将 $1.204\\times10^{24}$ 个 $\\mathrm{H_2O}$ 分子完全电解为 $\\mathrm{H_2}$ 和 $\\mathrm{O_2}$，在标准状况下生成 $\\mathrm{O_2}$ 的体积约为多少升？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：水的物质的量为 $1.204\\times10^{24}/6.02\\times10^{23}=2\\ \\mathrm{mol}$，由 $2\\mathrm{H_2O}\\to2\\mathrm{H_2}+\\mathrm{O_2}$ 得 $n(\\mathrm{O_2})=1\\ \\mathrm{mol}$，标准状况下体积为 $22.4\\ \\mathrm{L}$。误选 A 者常把 $\\mathrm{O_2}$ 与 $\\mathrm{H_2}$ 的化学计量数比弄反，误选 C 者则把 $2\\ \\mathrm{mol}$ 水直接当作 $2\\ \\mathrm{mol}$ 氧气。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$11.2\\ \\mathrm{L}$"
+          },
+          {
+            "id": "B",
+            "text": "$22.4\\ \\mathrm{L}$"
+          },
+          {
+            "id": "C",
+            "text": "$44.8\\ \\mathrm{L}$"
+          },
+          {
+            "id": "D",
+            "text": "$67.2\\ \\mathrm{L}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "水的物质的量为 $1.204\\times10^{24}/6.02\\times10^{23}=2\\ \\mathrm{mol}$，由 $2\\mathrm{H_2O}\\to2\\mathrm{H_2}+\\mathrm{O_2}$ 得 $n(\\mathrm{O_2})=1\\ \\mathrm{mol}$，标准状况下体积为 $22.4\\ \\mathrm{L}$。误选 A 者常把 $\\mathrm{O_2}$ 与 $\\mathrm{H_2}$ 的化学计量数比弄反，误选 C 者则把 $2\\ \\mathrm{mol}$ 水直接当作 $2\\ \\mathrm{mol}$ 氧气。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-002",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 2 题",
+      "material": "配制 $500\\ \\mathrm{mL}$ 含 $\\mathrm{Na^+}$ 浓度为 $0.20\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{Na_2SO_4}$ 溶液，需要称取 $\\mathrm{Na_2SO_4}$（摩尔质量 $142\\ \\mathrm{g\\cdot mol^{-1}}$）的质量为多少克？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\mathrm{Na_2SO_4}\\to2\\mathrm{Na^+}$ 可知 $c(\\mathrm{Na_2SO_4})=0.10\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.10\\times0.500=0.050\\ \\mathrm{mol}$，$m=0.050\\times142=7.1\\ \\mathrm{g}$。误选 B 者直接把 $\\mathrm{Na^+}$ 浓度当作 $\\mathrm{Na_2SO_4}$ 的浓度，忽略了每摩尔盐含 $2\\ \\mathrm{mol}$ 钠离子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$7.1\\ \\mathrm{g}$"
+          },
+          {
+            "id": "B",
+            "text": "$14.2\\ \\mathrm{g}$"
+          },
+          {
+            "id": "C",
+            "text": "$28.4\\ \\mathrm{g}$"
+          },
+          {
+            "id": "D",
+            "text": "$71.0\\ \\mathrm{g}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $\\mathrm{Na_2SO_4}\\to2\\mathrm{Na^+}$ 可知 $c(\\mathrm{Na_2SO_4})=0.10\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.10\\times0.500=0.050\\ \\mathrm{mol}$，$m=0.050\\times142=7.1\\ \\mathrm{g}$。误选 B 者直接把 $\\mathrm{Na^+}$ 浓度当作 $\\mathrm{Na_2SO_4}$ 的浓度，忽略了每摩尔盐含 $2\\ \\mathrm{mol}$ 钠离子。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-003",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 3 题",
+      "material": "将 $2.0\\ \\mathrm{g}$ 某非电解质溶于水配成 $500\\ \\mathrm{mL}$ 溶液，在 $27\\ ^\\circ\\mathrm{C}$ 时测得渗透压为 $246\\ \\mathrm{kPa}$。该溶质的摩尔质量约为多少 $\\mathrm{g\\cdot mol^{-1}}$？（$R=8.31\\ \\mathrm{J\\cdot mol^{-1}\\cdot K^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\Pi=cRT$ 得 $c=\\dfrac{246\\times10^3}{8.31\\times300}\\approx98.7\\ \\mathrm{mol\\cdot m^{-3}}\\approx0.0987\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.0987\\times0.500\\approx0.0494\\ \\mathrm{mol}$，$M=2.0/0.0494\\approx40\\ \\mathrm{g\\cdot mol^{-1}}$。误选 A 者常把温度直接代 $27$ 而不用热力学温度 $300\\ \\mathrm{K}$，导致结果偏小约一个数量级。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$20$"
+          },
+          {
+            "id": "B",
+            "text": "$40$"
+          },
+          {
+            "id": "C",
+            "text": "$80$"
+          },
+          {
+            "id": "D",
+            "text": "$160$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由 $\\Pi=cRT$ 得 $c=\\dfrac{246\\times10^3}{8.31\\times300}\\approx98.7\\ \\mathrm{mol\\cdot m^{-3}}\\approx0.0987\\ \\mathrm{mol\\cdot L^{-1}}$，$n=0.0987\\times0.500\\approx0.0494\\ \\mathrm{mol}$，$M=2.0/0.0494\\approx40\\ \\mathrm{g\\cdot mol^{-1}}$。误选 A 者常把温度直接代 $27$ 而不用热力学温度 $300\\ \\mathrm{K}$，导致结果偏小约一个数量级。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-004",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 4 题",
+      "material": "在 $200\\ \\mathrm{mL}$ 某浓度的 $\\mathrm{AlCl_3}$ 溶液中加入 $1.0\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaOH}$ 溶液 $300\\ \\mathrm{mL}$，恰好使 $\\mathrm{Al^{3+}}$ 完全沉淀。原 $\\mathrm{AlCl_3}$ 溶液的物质的量浓度为多少 $\\mathrm{mol\\cdot L^{-1}}$？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\mathrm{Al^{3+}}+3\\mathrm{OH^-}\\to\\mathrm{Al(OH)_3}\\downarrow$，$n(\\mathrm{OH^-})=1.0\\times0.300=0.300\\ \\mathrm{mol}$，故 $n(\\mathrm{Al^{3+}})=0.100\\ \\mathrm{mol}$，$c=0.100/0.200=0.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 D 者漏除以化学计量数 $3$，误选 A 者则把体积比 $200:300$ 直接当作浓度关系。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.25$"
+          },
+          {
+            "id": "B",
+            "text": "$0.50$"
+          },
+          {
+            "id": "C",
+            "text": "$0.75$"
+          },
+          {
+            "id": "D",
+            "text": "$1.50$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由 $\\mathrm{Al^{3+}}+3\\mathrm{OH^-}\\to\\mathrm{Al(OH)_3}\\downarrow$，$n(\\mathrm{OH^-})=1.0\\times0.300=0.300\\ \\mathrm{mol}$，故 $n(\\mathrm{Al^{3+}})=0.100\\ \\mathrm{mol}$，$c=0.100/0.200=0.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 D 者漏除以化学计量数 $3$，误选 A 者则把体积比 $200:300$ 直接当作浓度关系。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-005",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 5 题",
+      "material": "将 $100\\ \\mathrm{mL}$ $0.30\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaCl}$ 溶液与 $100\\ \\mathrm{mL}$ $0.20\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{CaCl_2}$ 溶液混合（体积可加和），混合液中 $\\mathrm{Cl^-}$ 的物质的量浓度为多少 $\\mathrm{mol\\cdot L^{-1}}$？",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$n(\\mathrm{Cl^-})=0.30\\times0.100+0.20\\times0.100\\times2=0.070\\ \\mathrm{mol}$，混合后体积 $0.200\\ \\mathrm{L}$，故 $c=0.070/0.200=0.35\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只把两种溶液的浓度简单平均，误选 C 者忽略了 $\\mathrm{CaCl_2}$ 每摩尔含 $2\\ \\mathrm{mol}$ 氯离子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.25$"
+          },
+          {
+            "id": "B",
+            "text": "$0.35$"
+          },
+          {
+            "id": "C",
+            "text": "$0.50$"
+          },
+          {
+            "id": "D",
+            "text": "$0.70$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$n(\\mathrm{Cl^-})=0.30\\times0.100+0.20\\times0.100\\times2=0.070\\ \\mathrm{mol}$，混合后体积 $0.200\\ \\mathrm{L}$，故 $c=0.070/0.200=0.35\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只把两种溶液的浓度简单平均，误选 C 者忽略了 $\\mathrm{CaCl_2}$ 每摩尔含 $2\\ \\mathrm{mol}$ 氯离子。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-006",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 6 题",
+      "material": "将 $1.204\\times10^{24}$ 个水分子溶于水配成 $500\\ \\mathrm{mL}$ 溶液，所得溶液中水分子的物质的量浓度为（设溶质全部为水分子，$N_A=6.02\\times10^{23}\\ \\mathrm{mol^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：水分子的物质的量 $n=\\frac{1.204\\times10^{24}}{6.02\\times10^{23}}=2.0\\ \\mathrm{mol}$，浓度 $c=\\frac{n}{V}=\\frac{2.0}{0.500}=4.0\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者忘了把 $500\\ \\mathrm{mL}$ 换算成 $0.500\\ \\mathrm{L}$，误选 D 者把体积误当成 $2\\ \\mathrm{L}$ 或把物质的量算错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2.0\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "B",
+            "text": "$4.0\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "C",
+            "text": "$0.5\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "D",
+            "text": "$1.0\\ \\mathrm{mol\\cdot L^{-1}}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "水分子的物质的量 $n=\\frac{1.204\\times10^{24}}{6.02\\times10^{23}}=2.0\\ \\mathrm{mol}$，浓度 $c=\\frac{n}{V}=\\frac{2.0}{0.500}=4.0\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者忘了把 $500\\ \\mathrm{mL}$ 换算成 $0.500\\ \\mathrm{L}$，误选 D 者把体积误当成 $2\\ \\mathrm{L}$ 或把物质的量算错。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-007",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 7 题",
+      "material": "配制 $250\\ \\mathrm{mL}$、$0.200\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{Na_2CO_3}$ 溶液，需称取 $\\mathrm{Na_2CO_3}$（摩尔质量 $106\\ \\mathrm{g\\cdot mol^{-1}}$）的质量为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：所需物质的量 $n=cV=0.200\\times0.250=0.0500\\ \\mathrm{mol}$，质量 $m=nM=0.0500\\times106=5.30\\ \\mathrm{g}$。误选 B 者把体积当成 $0.500\\ \\mathrm{L}$，误选 C 者把 $\\mathrm{Na_2CO_3}$ 的物质的量按 $\\mathrm{Na^+}$ 的浓度折算，混淆了溶质与离子的计量关系。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$5.30\\ \\mathrm{g}$"
+          },
+          {
+            "id": "B",
+            "text": "$10.6\\ \\mathrm{g}$"
+          },
+          {
+            "id": "C",
+            "text": "$2.65\\ \\mathrm{g}$"
+          },
+          {
+            "id": "D",
+            "text": "$21.2\\ \\mathrm{g}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "所需物质的量 $n=cV=0.200\\times0.250=0.0500\\ \\mathrm{mol}$，质量 $m=nM=0.0500\\times106=5.30\\ \\mathrm{g}$。误选 B 者把体积当成 $0.500\\ \\mathrm{L}$，误选 C 者把 $\\mathrm{Na_2CO_3}$ 的物质的量按 $\\mathrm{Na^+}$ 的浓度折算，混淆了溶质与离子的计量关系。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-008",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 8 题",
+      "material": "$200\\ \\mathrm{mL}$ 某溶液中含有 $0.100\\ \\mathrm{mol}$ $\\mathrm{Al_2(SO_4)_3}$，则该溶液中 $\\mathrm{SO_4^{2-}}$ 的物质的量浓度为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$\\mathrm{Al_2(SO_4)_3}$ 的浓度 $c=\\frac{0.100}{0.200}=0.500\\ \\mathrm{mol\\cdot L^{-1}}$，每摩尔溶质含 $3\\ \\mathrm{mol}$ $\\mathrm{SO_4^{2-}}$，故 $c(\\mathrm{SO_4^{2-}})=3\\times0.500=1.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只算了溶质浓度而漏乘化学式中的离子数目，误选 C 者把 $\\mathrm{Al^{3+}}$ 与 $\\mathrm{SO_4^{2-}}$ 的计量数弄反。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.500\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "B",
+            "text": "$1.50\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "C",
+            "text": "$3.00\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "D",
+            "text": "$0.150\\ \\mathrm{mol\\cdot L^{-1}}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "$\\mathrm{Al_2(SO_4)_3}$ 的浓度 $c=\\frac{0.100}{0.200}=0.500\\ \\mathrm{mol\\cdot L^{-1}}$，每摩尔溶质含 $3\\ \\mathrm{mol}$ $\\mathrm{SO_4^{2-}}$，故 $c(\\mathrm{SO_4^{2-}})=3\\times0.500=1.50\\ \\mathrm{mol\\cdot L^{-1}}$。误选 A 者只算了溶质浓度而漏乘化学式中的离子数目，误选 C 者把 $\\mathrm{Al^{3+}}$ 与 $\\mathrm{SO_4^{2-}}$ 的计量数弄反。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-009",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 9 题",
+      "material": "用密度为 $1.84\\ \\mathrm{g\\cdot cm^{-3}}$、质量分数为 $98\\%$ 的浓硫酸配制 $500\\ \\mathrm{mL}$ $1.0\\ \\mathrm{mol\\cdot L^{-1}}$ 的稀硫酸，所需浓硫酸的体积约为（$M(\\mathrm{H_2SO_4})=98\\ \\mathrm{g\\cdot mol^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：浓硫酸浓度 $c=\\frac{1000\\rho w}{M}=\\frac{1000\\times1.84\\times0.98}{98}=18.4\\ \\mathrm{mol\\cdot L^{-1}}$；稀释前后溶质物质的量相等：$18.4\\times V=1.0\\times0.500$，得 $V\\approx0.0272\\ \\mathrm{L}\\approx27\\ \\mathrm{mL}$。误选 B 者把稀溶液体积当成 $1\\ \\mathrm{L}$，误选 D 者直接用质量分数与摩尔质量换算而漏掉密度。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$27\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "B",
+            "text": "$54\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "C",
+            "text": "$13.6\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "D",
+            "text": "$49\\ \\mathrm{mL}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "浓硫酸浓度 $c=\\frac{1000\\rho w}{M}=\\frac{1000\\times1.84\\times0.98}{98}=18.4\\ \\mathrm{mol\\cdot L^{-1}}$；稀释前后溶质物质的量相等：$18.4\\times V=1.0\\times0.500$，得 $V\\approx0.0272\\ \\mathrm{L}\\approx27\\ \\mathrm{mL}$。误选 B 者把稀溶液体积当成 $1\\ \\mathrm{L}$，误选 D 者直接用质量分数与摩尔质量换算而漏掉密度。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-010",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 10 题",
+      "material": "将 $V\\ \\mathrm{mL}$ 密度为 $\\rho\\ \\mathrm{g\\cdot cm^{-3}}$、质量分数为 $w$ 的某溶质（摩尔质量为 $M\\ \\mathrm{g\\cdot mol^{-1}}$）溶液用水稀释至 $2V\\ \\mathrm{mL}$，所得溶液的物质的量浓度为（单位：$\\mathrm{mol\\cdot L^{-1}}$）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：稀释前溶质的物质的量为 $\\dfrac{V\\rho w}{M}$（$V$ 以 mL 计，$\\rho$ 以 g/mL 计，质量单位为 g），稀释后体积为 $2V\\ \\mathrm{mL}=2V\\times10^{-3}\\ \\mathrm{L}$，故 $c=\\dfrac{V\\rho w/M}{2V\\times10^{-3}}=\\dfrac{500\\rho w}{M}$。选项 A 是稀释前的浓度 $\\dfrac{1000\\rho w}{M}$，属于忘记体积已加倍；选项 D 则是把体积换算系数 $10^{-3}$ 漏掉后错误地只除以 2。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{1000\\rho w}{M}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{500\\rho w}{M}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{2000\\rho w}{M}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{\\rho w}{2M}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "稀释前溶质的物质的量为 $\\dfrac{V\\rho w}{M}$（$V$ 以 mL 计，$\\rho$ 以 g/mL 计，质量单位为 g），稀释后体积为 $2V\\ \\mathrm{mL}=2V\\times10^{-3}\\ \\mathrm{L}$，故 $c=\\dfrac{V\\rho w/M}{2V\\times10^{-3}}=\\dfrac{500\\rho w}{M}$。选项 A 是稀释前的浓度 $\\dfrac{1000\\rho w}{M}$，属于忘记体积已加倍；选项 D 则是把体积换算系数 $10^{-3}$ 漏掉后错误地只除以 2。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-011",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 11 题",
+      "material": "在 $\\mathrm{Na_2SO_4}$ 与 $\\mathrm{Al_2(SO_4)_3}$ 的混合溶液中，测得 $c(\\mathrm{Na^+})=0.20\\ \\mathrm{mol\\cdot L^{-1}}$，$c(\\mathrm{Al^{3+}})=0.10\\ \\mathrm{mol\\cdot L^{-1}}$。取该溶液 $100\\ \\mathrm{mL}$，加入 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{BaCl_2}$ 溶液使 $\\mathrm{SO_4^{2-}}$ 恰好完全沉淀，所需 $\\mathrm{BaCl_2}$ 溶液的体积为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由电荷守恒：$2c(\\mathrm{SO_4^{2-}})=c(\\mathrm{Na^+})+3c(\\mathrm{Al^{3+}})=0.20+0.30=0.50\\ \\mathrm{mol\\cdot L^{-1}}$，故 $c(\\mathrm{SO_4^{2-}})=0.25\\ \\mathrm{mol\\cdot L^{-1}}$；$100\\ \\mathrm{mL}$ 中 $n(\\mathrm{SO_4^{2-}})=0.025\\ \\mathrm{mol}$，需 $\\mathrm{Ba^{2+}}$ 也为 $0.025\\ \\mathrm{mol}$，体积 $V=\\dfrac{0.025}{0.10}=0.25\\ \\mathrm{L}=250\\ \\mathrm{mL}$。选项 A 是把 $\\mathrm{SO_4^{2-}}$ 浓度误算为 $0.15\\ \\mathrm{mol\\cdot L^{-1}}$（漏乘 $\\mathrm{Al^{3+}}$ 的电荷数 3）所致；选项 C 则是把 $\\mathrm{SO_4^{2-}}$ 浓度误当作 $0.30\\ \\mathrm{mol\\cdot L^{-1}}$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$150\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "B",
+            "text": "$250\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "C",
+            "text": "$300\\ \\mathrm{mL}$"
+          },
+          {
+            "id": "D",
+            "text": "$500\\ \\mathrm{mL}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "由电荷守恒：$2c(\\mathrm{SO_4^{2-}})=c(\\mathrm{Na^+})+3c(\\mathrm{Al^{3+}})=0.20+0.30=0.50\\ \\mathrm{mol\\cdot L^{-1}}$，故 $c(\\mathrm{SO_4^{2-}})=0.25\\ \\mathrm{mol\\cdot L^{-1}}$；$100\\ \\mathrm{mL}$ 中 $n(\\mathrm{SO_4^{2-}})=0.025\\ \\mathrm{mol}$，需 $\\mathrm{Ba^{2+}}$ 也为 $0.025\\ \\mathrm{mol}$，体积 $V=\\dfrac{0.025}{0.10}=0.25\\ \\mathrm{L}=250\\ \\mathrm{mL}$。选项 A 是把 $\\mathrm{SO_4^{2-}}$ 浓度误算为 $0.15\\ \\mathrm{mol\\cdot L^{-1}}$（漏乘 $\\mathrm{Al^{3+}}$ 的电荷数 3）所致；选项 C 则是把 $\\mathrm{SO_4^{2-}}$ 浓度误当作 $0.30\\ \\mathrm{mol\\cdot L^{-1}}$。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-012",
+      "role": "training",
+      "kind": "choice",
+      "title": "物质的量、化学计量与溶液浓度 · AI 生成第 12 题",
+      "material": "将 $a\\ \\mathrm{g}$ 某金属氯化物 $\\mathrm{MCl_2}$ 溶于水配成 $V\\ \\mathrm{mL}$ 溶液，测得溶液中 $\\mathrm{Cl^-}$ 的浓度为 $c\\ \\mathrm{mol\\cdot L^{-1}}$。若用 $M$ 表示该金属的摩尔质量（单位 $\\mathrm{g\\cdot mol^{-1}}$），则下列关系式正确的是",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $c(\\mathrm{Cl^-})=c$ 得 $n(\\mathrm{Cl^-})=c\\times\\dfrac{V}{1000}\\ \\mathrm{mol}$，故 $n(\\mathrm{MCl_2})=\\dfrac{cV}{2000}\\ \\mathrm{mol}$，于是 $\\dfrac{a}{M+71}=\\dfrac{cV}{2000}$，解得 $M=\\dfrac{2a}{cV}-71$。误选 B 者漏掉了 $\\mathrm{MCl_2}$ 中每个化学式含 2 个 $\\mathrm{Cl^-}$ 这一计量关系；误选 C 者把 $\\mathrm{MCl_2}$ 的摩尔质量误当成 $M+35.5$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$M=\\dfrac{2a}{cV}-71$"
+          },
+          {
+            "id": "B",
+            "text": "$M=\\dfrac{a}{cV}-71$"
+          },
+          {
+            "id": "C",
+            "text": "$M=\\dfrac{2a}{cV}-35.5$"
+          },
+          {
+            "id": "D",
+            "text": "$M=\\dfrac{a}{2cV}-71$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $c(\\mathrm{Cl^-})=c$ 得 $n(\\mathrm{Cl^-})=c\\times\\dfrac{V}{1000}\\ \\mathrm{mol}$，故 $n(\\mathrm{MCl_2})=\\dfrac{cV}{2000}\\ \\mathrm{mol}$，于是 $\\dfrac{a}{M+71}=\\dfrac{cV}{2000}$，解得 $M=\\dfrac{2a}{cV}-71$。误选 B 者漏掉了 $\\mathrm{MCl_2}$ 中每个化学式含 2 个 $\\mathrm{Cl^-}$ 这一计量关系；误选 C 者把 $\\mathrm{MCl_2}$ 的摩尔质量误当成 $M+35.5$。"
+      },
+      "sortOrder": 13
+    },
+    {
+      "code": "GEN-E58C96-01",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 1 题",
+      "material": "已知反应 $\\mathrm{N_2(g)+3H_2(g)\\rightleftharpoons 2NH_3(g)}$ 在某温度下标准平衡常数 $K^{\\ominus}=4.0\\times10^{-2}$。若起始时 $p(\\mathrm{N_2})=p(\\mathrm{H_2})=p(\\mathrm{NH_3})=1.0\\times10^{5}\\ \\mathrm{Pa}$，则反应商 $Q$ 与反应自发方向为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：各组分分压均等于标准压力，故 $Q=\\dfrac{(p_{\\mathrm{NH_3}}/p^{\\ominus})^2}{(p_{\\mathrm{N_2}}/p^{\\ominus})(p_{\\mathrm{H_2}}/p^{\\ominus})^3}=1$。因 $Q>K^{\\ominus}$，反应逆向自发。误选 A 是把 $Q<K^{\\ominus}$ 才逆向的判据记反；误选 D 是把平衡常数表达式写成了生成物在分母。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q=1.0$，反应正向自发"
+          },
+          {
+            "id": "B",
+            "text": "$Q=1.0$，反应逆向自发"
+          },
+          {
+            "id": "C",
+            "text": "$Q=1.0\\times10^{-5}$，反应正向自发"
+          },
+          {
+            "id": "D",
+            "text": "$Q=25$，反应逆向自发"
+          }
+        ],
+        "answer": "B",
+        "explain": "各组分分压均等于标准压力，故 $Q=\\dfrac{(p_{\\mathrm{NH_3}}/p^{\\ominus})^2}{(p_{\\mathrm{N_2}}/p^{\\ominus})(p_{\\mathrm{H_2}}/p^{\\ominus})^3}=1$。因 $Q>K^{\\ominus}$，反应逆向自发。误选 A 是把 $Q<K^{\\ominus}$ 才逆向的判据记反；误选 D 是把平衡常数表达式写成了生成物在分母。"
+      },
+      "sortOrder": 14
+    },
+    {
+      "code": "GEN-E58C96-02",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 2 题",
+      "material": "对于反应 $\\mathrm{CaCO_3(s)\\rightleftharpoons CaO(s)+CO_2(g)}$，在恒温恒压条件下达到平衡。下列叙述正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：纯固体活度为 1，不出现在平衡常数表达式中，故 $K^{\\ominus}=p(\\mathrm{CO_2})/p^{\\ominus}$。改变纯固体用量不改变其活度，平衡不移动，A、C 错；压缩体积会增大 $p(\\mathrm{CO_2})$ 使 $Q>K^{\\ominus}$，平衡左移，D 错。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "增大 $\\mathrm{CaCO_3(s)}$ 的用量，平衡向右移动"
+          },
+          {
+            "id": "B",
+            "text": "该反应的标准平衡常数 $K^{\\ominus}=p(\\mathrm{CO_2})/p^{\\ominus}$"
+          },
+          {
+            "id": "C",
+            "text": "移走部分 $\\mathrm{CaO(s)}$，平衡向左移动"
+          },
+          {
+            "id": "D",
+            "text": "压缩容器体积，平衡不移动"
+          }
+        ],
+        "answer": "B",
+        "explain": "纯固体活度为 1，不出现在平衡常数表达式中，故 $K^{\\ominus}=p(\\mathrm{CO_2})/p^{\\ominus}$。改变纯固体用量不改变其活度，平衡不移动，A、C 错；压缩体积会增大 $p(\\mathrm{CO_2})$ 使 $Q>K^{\\ominus}$，平衡左移，D 错。"
+      },
+      "sortOrder": 15
+    },
+    {
+      "code": "GEN-E58C96-03",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 3 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $K_a^{\\ominus}(\\mathrm{HAc})=1.8\\times10^{-5}$。将 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 HAc 溶液与 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 NaAc 溶液等体积混合，所得溶液的 pH 约为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：等体积混合后 $c(\\mathrm{HAc})=c(\\mathrm{Ac^-})=0.050\\ \\mathrm{mol\\cdot L^{-1}}$，由缓冲溶液公式 $\\mathrm{pH}=pK_a^{\\ominus}+\\lg\\dfrac{c(\\mathrm{Ac^-})}{c(\\mathrm{HAc})}=4.74+0=4.74$。误选 A 是忽略了同离子效应，按纯 HAc 溶液 $\\sqrt{K_ac}$ 计算；误选 D 是误认为弱酸与盐混合后恰好中和成中性。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "2.87"
+          },
+          {
+            "id": "B",
+            "text": "4.74"
+          },
+          {
+            "id": "C",
+            "text": "5.74"
+          },
+          {
+            "id": "D",
+            "text": "7.00"
+          }
+        ],
+        "answer": "B",
+        "explain": "等体积混合后 $c(\\mathrm{HAc})=c(\\mathrm{Ac^-})=0.050\\ \\mathrm{mol\\cdot L^{-1}}$，由缓冲溶液公式 $\\mathrm{pH}=pK_a^{\\ominus}+\\lg\\dfrac{c(\\mathrm{Ac^-})}{c(\\mathrm{HAc})}=4.74+0=4.74$。误选 A 是忽略了同离子效应，按纯 HAc 溶液 $\\sqrt{K_ac}$ 计算；误选 D 是误认为弱酸与盐混合后恰好中和成中性。"
+      },
+      "sortOrder": 16
+    },
+    {
+      "code": "GEN-E58C96-04",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 4 题",
+      "material": "某温度下反应 $\\mathrm{A(g)\\rightleftharpoons B(g)+C(g)}$ 的 $K^{\\ominus}=0.25$。在容积可变的容器中，起始只有 $1.0\\ \\mathrm{mol}$ A，平衡时 A 的转化率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设转化率为 $\\alpha$，平衡时 $n_{\\mathrm{A}}=1-\\alpha$，$n_{\\mathrm{B}}=n_{\\mathrm{C}}=\\alpha$，总压 $p$ 下 $K^{\\ominus}=\\dfrac{(\\alpha/\\Sigma n)^2(p/p^{\\ominus})^2}{((1-\\alpha)/\\Sigma n)(p/p^{\\ominus})}$。恒压时 $p/p^{\\ominus}$ 与 $\\Sigma n$ 的关系需由 $K^{\\ominus}$ 与 $p$ 联立；在标准压力下化简得 $\\dfrac{\\alpha^2}{(1-\\alpha)(1+\\alpha)}=0.25$，解得 $\\alpha\\approx0.33$。误选 B 是直接把 $K^{\\ominus}$ 当作转化率；误选 D 是漏掉分母中的总物质的量 $(1+\\alpha)$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "20%"
+          },
+          {
+            "id": "B",
+            "text": "25%"
+          },
+          {
+            "id": "C",
+            "text": "33%"
+          },
+          {
+            "id": "D",
+            "text": "50%"
+          }
+        ],
+        "answer": "C",
+        "explain": "设转化率为 $\\alpha$，平衡时 $n_{\\mathrm{A}}=1-\\alpha$，$n_{\\mathrm{B}}=n_{\\mathrm{C}}=\\alpha$，总压 $p$ 下 $K^{\\ominus}=\\dfrac{(\\alpha/\\Sigma n)^2(p/p^{\\ominus})^2}{((1-\\alpha)/\\Sigma n)(p/p^{\\ominus})}$。恒压时 $p/p^{\\ominus}$ 与 $\\Sigma n$ 的关系需由 $K^{\\ominus}$ 与 $p$ 联立；在标准压力下化简得 $\\dfrac{\\alpha^2}{(1-\\alpha)(1+\\alpha)}=0.25$，解得 $\\alpha\\approx0.33$。误选 B 是直接把 $K^{\\ominus}$ 当作转化率；误选 D 是漏掉分母中的总物质的量 $(1+\\alpha)$。"
+      },
+      "sortOrder": 17
+    },
+    {
+      "code": "GEN-E58C96-05",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 5 题",
+      "material": "关于热力学函数与反应自发性的判断，下列说法正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\Delta G^{\\ominus}<0$ 可判断标准状态下反应正向自发，这是 $\\Delta G^{\\ominus}$ 的判据含义。A、B 都只考虑了单一因素，自发性由 $\\Delta G=\\Delta H-T\\Delta S$ 共同决定；D 混淆了标准状态与实际状态，$\\Delta G^{\\ominus}>0$ 的反应在适当改变分压或浓度后仍可能正向进行。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\Delta H<0$ 的反应一定自发"
+          },
+          {
+            "id": "B",
+            "text": "$\\Delta S>0$ 的反应一定自发"
+          },
+          {
+            "id": "C",
+            "text": "$\\Delta G^{\\ominus}<0$ 的反应在标准状态下正向自发"
+          },
+          {
+            "id": "D",
+            "text": "$\\Delta G^{\\ominus}>0$ 的反应在任何条件下都不能正向进行"
+          }
+        ],
+        "answer": "C",
+        "explain": "由 $\\Delta G^{\\ominus}<0$ 可判断标准状态下反应正向自发，这是 $\\Delta G^{\\ominus}$ 的判据含义。A、B 都只考虑了单一因素，自发性由 $\\Delta G=\\Delta H-T\\Delta S$ 共同决定；D 混淆了标准状态与实际状态，$\\Delta G^{\\ominus}>0$ 的反应在适当改变分压或浓度后仍可能正向进行。"
+      },
+      "sortOrder": 18
+    },
+    {
+      "code": "GEN-E58C96-06",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 6 题",
+      "material": "已知反应 $\\mathrm{N_2(g)+3H_2(g)\\rightleftharpoons 2NH_3(g)}$ 在温度 $T$ 时的标准平衡常数 $K^{\\ominus}=4.0\\times10^{-2}$。若在某时刻测得各物质的分压分别为 $p(\\mathrm{N_2})=1.0\\ \\mathrm{bar}$、$p(\\mathrm{H_2})=1.0\\ \\mathrm{bar}$、$p(\\mathrm{NH_3})=0.10\\ \\mathrm{bar}$，则此时反应的反应商 $Q$ 与反应自发进行的方向为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：反应商 $Q=\\dfrac{(p_{\\mathrm{NH_3}}/p^{\\ominus})^2}{(p_{\\mathrm{N_2}}/p^{\\ominus})(p_{\\mathrm{H_2}}/p^{\\ominus})^3}=\\dfrac{0.10^2}{1.0\\times1.0^3}=1.0\\times10^{-2}$，小于 $K^{\\ominus}=4.0\\times10^{-2}$，故 $\\Delta_rG_m<0$，反应正向自发。注意本题按标准平衡常数定义计算得 $Q=1.0\\times10^{-2}$，若误将 $Q$ 写成 $0.10$（漏掉 $\\mathrm{H_2}$ 的三次方）会错选 A 或 B 的数值；正确判断方向的关键是比较 $Q$ 与 $K^{\\ominus}$ 的大小。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q=0.10$，反应正向自发"
+          },
+          {
+            "id": "B",
+            "text": "$Q=0.10$，反应逆向自发"
+          },
+          {
+            "id": "C",
+            "text": "$Q=10$，反应逆向自发"
+          },
+          {
+            "id": "D",
+            "text": "$Q=1.0\\times10^{-3}$，反应正向自发"
+          }
+        ],
+        "answer": "B",
+        "explain": "反应商 $Q=\\dfrac{(p_{\\mathrm{NH_3}}/p^{\\ominus})^2}{(p_{\\mathrm{N_2}}/p^{\\ominus})(p_{\\mathrm{H_2}}/p^{\\ominus})^3}=\\dfrac{0.10^2}{1.0\\times1.0^3}=1.0\\times10^{-2}$，小于 $K^{\\ominus}=4.0\\times10^{-2}$，故 $\\Delta_rG_m<0$，反应正向自发。注意本题按标准平衡常数定义计算得 $Q=1.0\\times10^{-2}$，若误将 $Q$ 写成 $0.10$（漏掉 $\\mathrm{H_2}$ 的三次方）会错选 A 或 B 的数值；正确判断方向的关键是比较 $Q$ 与 $K^{\\ominus}$ 的大小。"
+      },
+      "sortOrder": 19
+    },
+    {
+      "code": "GEN-E58C96-07",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 7 题",
+      "material": "对于反应 $\\mathrm{CaCO_3(s)\\rightleftharpoons CaO(s)+CO_2(g)}$，在温度 $T$ 下其标准平衡常数 $K^{\\ominus}=0.50$。若在密闭容器中放入过量 $\\mathrm{CaCO_3(s)}$ 和 $\\mathrm{CaO(s)}$，并充入 $p(\\mathrm{CO_2})=0.20\\ \\mathrm{bar}$ 的 $\\mathrm{CO_2}$，则达到平衡时容器中 $\\mathrm{CO_2}$ 的平衡分压为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：该反应的标准平衡常数只与气态组分有关：$K^{\\ominus}=p(\\mathrm{CO_2})/p^{\\ominus}=0.50$，故平衡时 $p(\\mathrm{CO_2})=0.50\\ \\mathrm{bar}$。初始 $p(\\mathrm{CO_2})=0.20\\ \\mathrm{bar}<0.50\\ \\mathrm{bar}$，反应正向进行至 $0.50\\ \\mathrm{bar}$；若误把固体活度计入或认为固体量影响平衡，会错选 D。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.20\\ \\mathrm{bar}$"
+          },
+          {
+            "id": "B",
+            "text": "$0.50\\ \\mathrm{bar}$"
+          },
+          {
+            "id": "C",
+            "text": "$0.70\\ \\mathrm{bar}$"
+          },
+          {
+            "id": "D",
+            "text": "无法确定，因为固体量未知"
+          }
+        ],
+        "answer": "B",
+        "explain": "该反应的标准平衡常数只与气态组分有关：$K^{\\ominus}=p(\\mathrm{CO_2})/p^{\\ominus}=0.50$，故平衡时 $p(\\mathrm{CO_2})=0.50\\ \\mathrm{bar}$。初始 $p(\\mathrm{CO_2})=0.20\\ \\mathrm{bar}<0.50\\ \\mathrm{bar}$，反应正向进行至 $0.50\\ \\mathrm{bar}$；若误把固体活度计入或认为固体量影响平衡，会错选 D。"
+      },
+      "sortOrder": 20
+    },
+    {
+      "code": "GEN-E58C96-08",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 8 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $\\mathrm{HAc}$ 的 $K_a^{\\ominus}=1.8\\times10^{-5}$，$\\mathrm{NH_3\\cdot H_2O}$ 的 $K_b^{\\ominus}=1.8\\times10^{-5}$。将 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{HAc}$ 溶液与 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NH_3\\cdot H_2O}$ 溶液等体积混合，所得溶液的 pH 约为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：等浓度等体积混合恰好完全反应生成 $\\mathrm{NH_4Ac}$，$\\mathrm{NH_4^+}$ 的 $K_a=K_w/K_b=5.6\\times10^{-10}$，$\\mathrm{Ac^-}$ 的 $K_b=K_w/K_a=5.6\\times10^{-10}$，两者水解程度相同，溶液呈中性，pH $\\approx7.0$。若只考虑 $\\mathrm{Ac^-}$ 水解而忽略 $\\mathrm{NH_4^+}$ 水解，会误判为碱性而错选 C。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$5.1$"
+          },
+          {
+            "id": "B",
+            "text": "$7.0$"
+          },
+          {
+            "id": "C",
+            "text": "$8.9$"
+          },
+          {
+            "id": "D",
+            "text": "$11.1$"
+          }
+        ],
+        "answer": "B",
+        "explain": "等浓度等体积混合恰好完全反应生成 $\\mathrm{NH_4Ac}$，$\\mathrm{NH_4^+}$ 的 $K_a=K_w/K_b=5.6\\times10^{-10}$，$\\mathrm{Ac^-}$ 的 $K_b=K_w/K_a=5.6\\times10^{-10}$，两者水解程度相同，溶液呈中性，pH $\\approx7.0$。若只考虑 $\\mathrm{Ac^-}$ 水解而忽略 $\\mathrm{NH_4^+}$ 水解，会误判为碱性而错选 C。"
+      },
+      "sortOrder": 21
+    },
+    {
+      "code": "GEN-E58C96-09",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 9 题",
+      "material": "在 $298\\ \\mathrm{K}$ 下，反应 $\\mathrm{A(g)\\rightleftharpoons B(g)}$ 的 $\\Delta_rH_m^{\\ominus}=+50\\ \\mathrm{kJ\\cdot mol^{-1}}$，$\\Delta_rS_m^{\\ominus}=+100\\ \\mathrm{J\\cdot mol^{-1}\\cdot K^{-1}}$。下列说法正确的是",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $\\Delta_rG_m^{\\ominus}=\\Delta_rH_m^{\\ominus}-T\\Delta_rS_m^{\\ominus}$，令其小于零得 $T>\\Delta_rH_m^{\\ominus}/\\Delta_rS_m^{\\ominus}=500\\ \\mathrm{K}$，故高温自发。若忽略温度对 $\\Delta_rG_m^{\\ominus}$ 符号的影响或把不等式方向弄反，会错选 D。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "该反应在任何温度下均自发"
+          },
+          {
+            "id": "B",
+            "text": "该反应在任何温度下均不自发"
+          },
+          {
+            "id": "C",
+            "text": "该反应在 $T>500\\ \\mathrm{K}$ 时自发"
+          },
+          {
+            "id": "D",
+            "text": "该反应在 $T<500\\ \\mathrm{K}$ 时自发"
+          }
+        ],
+        "answer": "C",
+        "explain": "由 $\\Delta_rG_m^{\\ominus}=\\Delta_rH_m^{\\ominus}-T\\Delta_rS_m^{\\ominus}$，令其小于零得 $T>\\Delta_rH_m^{\\ominus}/\\Delta_rS_m^{\\ominus}=500\\ \\mathrm{K}$，故高温自发。若忽略温度对 $\\Delta_rG_m^{\\ominus}$ 符号的影响或把不等式方向弄反，会错选 D。"
+      },
+      "sortOrder": 22
+    },
+    {
+      "code": "GEN-E58C96-10",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 10 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $\\mathrm{AgCl(s)}$ 的 $K_{sp}^{\\ominus}=1.8\\times10^{-10}$。将 $0.010\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaCl}$ 溶液与等体积的 $0.010\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{AgNO_3}$ 溶液混合，则混合后溶液中 $\\mathrm{Ag^+}$ 的浓度约为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：混合后 $c(\\mathrm{Cl^-})=c(\\mathrm{Ag^+})=0.0050\\ \\mathrm{mol\\cdot L^{-1}}$，$Q=c(\\mathrm{Ag^+})c(\\mathrm{Cl^-})=2.5\\times10^{-5}>K_{sp}^{\\ominus}$，故生成 $\\mathrm{AgCl}$ 沉淀，剩余 $c(\\mathrm{Cl^-})\\approx0.0050\\ \\mathrm{mol\\cdot L^{-1}}$，由 $K_{sp}^{\\ominus}=c(\\mathrm{Ag^+})c(\\mathrm{Cl^-})$ 得 $c(\\mathrm{Ag^+})\\approx3.6\\times10^{-8}\\ \\mathrm{mol\\cdot L^{-1}}$。若直接用 $\\sqrt{K_{sp}^{\\ominus}}$ 计算（相当于纯水中溶解度），会错选 A。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$1.3\\times10^{-5}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "B",
+            "text": "$1.8\\times10^{-8}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "C",
+            "text": "$3.6\\times10^{-8}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "D",
+            "text": "$9.0\\times10^{-9}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "混合后 $c(\\mathrm{Cl^-})=c(\\mathrm{Ag^+})=0.0050\\ \\mathrm{mol\\cdot L^{-1}}$，$Q=c(\\mathrm{Ag^+})c(\\mathrm{Cl^-})=2.5\\times10^{-5}>K_{sp}^{\\ominus}$，故生成 $\\mathrm{AgCl}$ 沉淀，剩余 $c(\\mathrm{Cl^-})\\approx0.0050\\ \\mathrm{mol\\cdot L^{-1}}$，由 $K_{sp}^{\\ominus}=c(\\mathrm{Ag^+})c(\\mathrm{Cl^-})$ 得 $c(\\mathrm{Ag^+})\\approx3.6\\times10^{-8}\\ \\mathrm{mol\\cdot L^{-1}}$。若直接用 $\\sqrt{K_{sp}^{\\ominus}}$ 计算（相当于纯水中溶解度），会错选 A。"
+      },
+      "sortOrder": 23
+    },
+    {
+      "code": "GEN-E58C96-11",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 11 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $\\mathrm{NH_3\\cdot H_2O}$ 的 $K_b^{\\ominus}=1.8\\times10^{-5}$。将 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NH_3\\cdot H_2O}$ 溶液与 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NH_4Cl}$ 溶液等体积混合，所得溶液的 $\\mathrm{pH}$ 约为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：混合后 $c(\\mathrm{NH_3\\cdot H_2O})=c(\\mathrm{NH_4^+})=0.050\\ \\mathrm{mol\\cdot L^{-1}}$，$\\mathrm{pOH}=pK_b+\\lg\\frac{c(\\mathrm{NH_4^+})}{c(\\mathrm{NH_3\\cdot H_2O})}=4.74$，故 $\\mathrm{pH}=14-4.74=9.26$。误选 D 的学生把 $\\mathrm{pOH}$ 直接当作 $\\mathrm{pH}$，或误用 $K_a$ 计算。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2.87$"
+          },
+          {
+            "id": "B",
+            "text": "$4.74$"
+          },
+          {
+            "id": "C",
+            "text": "$9.26$"
+          },
+          {
+            "id": "D",
+            "text": "$11.13$"
+          }
+        ],
+        "answer": "C",
+        "explain": "混合后 $c(\\mathrm{NH_3\\cdot H_2O})=c(\\mathrm{NH_4^+})=0.050\\ \\mathrm{mol\\cdot L^{-1}}$，$\\mathrm{pOH}=pK_b+\\lg\\frac{c(\\mathrm{NH_4^+})}{c(\\mathrm{NH_3\\cdot H_2O})}=4.74$，故 $\\mathrm{pH}=14-4.74=9.26$。误选 D 的学生把 $\\mathrm{pOH}$ 直接当作 $\\mathrm{pH}$，或误用 $K_a$ 计算。"
+      },
+      "sortOrder": 24
+    },
+    {
+      "code": "GEN-E58C96-12",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 12 题",
+      "material": "已知反应 $\\mathrm{CO(g)+H_2O(g)\\rightleftharpoons CO_2(g)+H_2(g)}$ 在 $298\\ \\mathrm{K}$ 时 $K^{\\ominus}=1.0$。若起始时 $\\mathrm{CO}$ 与 $\\mathrm{H_2O}$ 的分压均为 $1.0\\ \\mathrm{bar}$，体系达到平衡时 $\\mathrm{CO}$ 的转化率为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：设转化率为 $\\alpha$，则平衡分压为 $p(\\mathrm{CO})=p(\\mathrm{H_2O})=1-\\alpha$，$p(\\mathrm{CO_2})=p(\\mathrm{H_2})=p^{\\ominus}\\alpha$，代入 $K^{\\ominus}=\\frac{\\alpha^2}{(1-\\alpha)^2}=1.0$ 得 $\\alpha=0.50$。误选 D 者把 $K^{\\ominus}=1$ 误解为反应完全进行，忽略了平衡常数有限时转化率不可能达到 $100\\%$。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$25\\%$"
+          },
+          {
+            "id": "B",
+            "text": "$50\\%$"
+          },
+          {
+            "id": "C",
+            "text": "$75\\%$"
+          },
+          {
+            "id": "D",
+            "text": "$100\\%$"
+          }
+        ],
+        "answer": "B",
+        "explain": "设转化率为 $\\alpha$，则平衡分压为 $p(\\mathrm{CO})=p(\\mathrm{H_2O})=1-\\alpha$，$p(\\mathrm{CO_2})=p(\\mathrm{H_2})=p^{\\ominus}\\alpha$，代入 $K^{\\ominus}=\\frac{\\alpha^2}{(1-\\alpha)^2}=1.0$ 得 $\\alpha=0.50$。误选 D 者把 $K^{\\ominus}=1$ 误解为反应完全进行，忽略了平衡常数有限时转化率不可能达到 $100\\%$。"
+      },
+      "sortOrder": 25
+    },
+    {
+      "code": "GEN-E58C96-13",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 13 题",
+      "material": "反应 $\\mathrm{2SO_2(g)+O_2(g)\\rightleftharpoons 2SO_3(g)}$ 的 $\\Delta_r H_m^{\\ominus}<0$。在恒温恒压条件下，欲提高 $\\mathrm{SO_2}$ 的平衡转化率，下列措施中一定有效的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：该反应气体分子数减少（$\\Delta n=-1$），增大总压使平衡向正反应方向移动，$\\mathrm{SO_2}$ 转化率提高。升温使放热反应平衡左移、转化率降低；催化剂只加快反应速率而不改变平衡；按计量比增加投料相当于增大总压，但若在恒压容器中按比例投料，平衡转化率不变，故 D 不一定有效。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "升高温度"
+          },
+          {
+            "id": "B",
+            "text": "加入催化剂"
+          },
+          {
+            "id": "C",
+            "text": "增大体系总压"
+          },
+          {
+            "id": "D",
+            "text": "按化学计量比增加 $\\mathrm{SO_2}$ 和 $\\mathrm{O_2}$ 的投料量"
+          }
+        ],
+        "answer": "C",
+        "explain": "该反应气体分子数减少（$\\Delta n=-1$），增大总压使平衡向正反应方向移动，$\\mathrm{SO_2}$ 转化率提高。升温使放热反应平衡左移、转化率降低；催化剂只加快反应速率而不改变平衡；按计量比增加投料相当于增大总压，但若在恒压容器中按比例投料，平衡转化率不变，故 D 不一定有效。"
+      },
+      "sortOrder": 26
+    },
+    {
+      "code": "GEN-E58C96-14",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 14 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $K_a^{\\ominus}(\\mathrm{HCN})=6.2\\times10^{-10}$。将 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{HCN}$ 溶液与等体积 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaCN}$ 溶液混合（忽略体积变化），所得溶液的 $\\mathrm{pH}$ 约为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：混合后为等浓度的 $\\mathrm{HCN}$–$\\mathrm{NaCN}$ 缓冲溶液，$\\mathrm{pH}=pK_a^{\\ominus}+\\lg\\frac{c(\\mathrm{CN^-})}{c(\\mathrm{HCN})}=9.21+0\\approx9.2$。误选 A 者把 $pK_a$ 直接当作 $\\mathrm{pH}$，忽略了这是弱酸与其共轭碱构成的碱性缓冲体系。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$4.8$"
+          },
+          {
+            "id": "B",
+            "text": "$9.2$"
+          },
+          {
+            "id": "C",
+            "text": "$5.1$"
+          },
+          {
+            "id": "D",
+            "text": "$8.9$"
+          }
+        ],
+        "answer": "B",
+        "explain": "混合后为等浓度的 $\\mathrm{HCN}$–$\\mathrm{NaCN}$ 缓冲溶液，$\\mathrm{pH}=pK_a^{\\ominus}+\\lg\\frac{c(\\mathrm{CN^-})}{c(\\mathrm{HCN})}=9.21+0\\approx9.2$。误选 A 者把 $pK_a$ 直接当作 $\\mathrm{pH}$，忽略了这是弱酸与其共轭碱构成的碱性缓冲体系。"
+      },
+      "sortOrder": 27
+    },
+    {
+      "code": "GEN-E58C96-15",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 15 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $K_{sp}^{\\ominus}(\\mathrm{AgCl})=1.8\\times10^{-10}$，$K_{sp}^{\\ominus}(\\mathrm{Ag_2CrO_4})=1.1\\times10^{-12}$。向含 $\\mathrm{Cl^-}$ 和 $\\mathrm{CrO_4^{2-}}$ 浓度均为 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的混合溶液中逐滴加入 $\\mathrm{AgNO_3}$ 溶液，首先沉淀的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：$\\mathrm{AgCl}$ 开始沉淀需 $c(\\mathrm{Ag^+})=K_{sp}^{\\ominus}/c(\\mathrm{Cl^-})=1.8\\times10^{-9}\\ \\mathrm{mol\\cdot L^{-1}}$；$\\mathrm{Ag_2CrO_4}$ 开始沉淀需 $c(\\mathrm{Ag^+})=\\sqrt{K_{sp}^{\\ominus}/c(\\mathrm{CrO_4^{2-}})}\\approx3.3\\times10^{-6}\\ \\mathrm{mol\\cdot L^{-1}}$，前者更小，故 $\\mathrm{AgCl}$ 先沉淀。误选 B 者只比较 $K_{sp}^{\\ominus}$ 数值大小，忽略了两种沉淀类型不同（$1:1$ 与 $2:1$），不能直接比较。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\mathrm{AgCl}$，因为其 $K_{sp}^{\\ominus}$ 较大"
+          },
+          {
+            "id": "B",
+            "text": "$\\mathrm{Ag_2CrO_4}$，因为其 $K_{sp}^{\\ominus}$ 较小"
+          },
+          {
+            "id": "C",
+            "text": "$\\mathrm{AgCl}$，因为开始沉淀所需 $\\mathrm{Ag^+}$ 浓度较小"
+          },
+          {
+            "id": "D",
+            "text": "$\\mathrm{Ag_2CrO_4}$，因为其化学式中含两个 $\\mathrm{Ag^+}$"
+          }
+        ],
+        "answer": "C",
+        "explain": "$\\mathrm{AgCl}$ 开始沉淀需 $c(\\mathrm{Ag^+})=K_{sp}^{\\ominus}/c(\\mathrm{Cl^-})=1.8\\times10^{-9}\\ \\mathrm{mol\\cdot L^{-1}}$；$\\mathrm{Ag_2CrO_4}$ 开始沉淀需 $c(\\mathrm{Ag^+})=\\sqrt{K_{sp}^{\\ominus}/c(\\mathrm{CrO_4^{2-}})}\\approx3.3\\times10^{-6}\\ \\mathrm{mol\\cdot L^{-1}}$，前者更小，故 $\\mathrm{AgCl}$ 先沉淀。误选 B 者只比较 $K_{sp}^{\\ominus}$ 数值大小，忽略了两种沉淀类型不同（$1:1$ 与 $2:1$），不能直接比较。"
+      },
+      "sortOrder": 28
+    },
+    {
+      "code": "GEN-E58C96-16",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 16 题",
+      "material": "对于反应 $\\mathrm{N_2O_4(g)\\rightleftharpoons 2NO_2(g)}$，在 $298\\ \\mathrm{K}$ 时 $K^{\\ominus}=0.11$，$\\Delta_r H_m^{\\ominus}=+57.2\\ \\mathrm{kJ\\cdot mol^{-1}}$。在恒温 $298\\ \\mathrm{K}$、恒压条件下，向已达平衡的体系中充入惰性气体（总压不变），下列说法正确的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：恒温恒压下充入惰性气体使体系体积增大，各组分分压按比例减小，相当于降低总压；该反应气体分子数增加，故平衡向正反应方向移动，$\\mathrm{NO_2}$ 的物质的量增大。误选 A 者混淆了恒容与恒压充惰性气体的情形；误选 D 者误认为平衡常数随浓度或压强改变，实际上 $K^{\\ominus}$ 只与温度有关。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "平衡不移动，$\\mathrm{NO_2}$ 的分压不变"
+          },
+          {
+            "id": "B",
+            "text": "平衡向正反应方向移动，$\\mathrm{NO_2}$ 的物质的量增大"
+          },
+          {
+            "id": "C",
+            "text": "平衡向逆反应方向移动，$\\mathrm{N_2O_4}$ 的转化率降低"
+          },
+          {
+            "id": "D",
+            "text": "平衡常数 $K^{\\ominus}$ 增大，平衡向正反应方向移动"
+          }
+        ],
+        "answer": "B",
+        "explain": "恒温恒压下充入惰性气体使体系体积增大，各组分分压按比例减小，相当于降低总压；该反应气体分子数增加，故平衡向正反应方向移动，$\\mathrm{NO_2}$ 的物质的量增大。误选 A 者混淆了恒容与恒压充惰性气体的情形；误选 D 者误认为平衡常数随浓度或压强改变，实际上 $K^{\\ominus}$ 只与温度有关。"
+      },
+      "sortOrder": 29
+    },
+    {
+      "code": "GEN-E58C96-17",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 17 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时反应 $\\mathrm{A(g)+B(g)\\rightleftharpoons 2C(g)}$ 的 $K^{\\ominus}=4.0$。在 $25\\ ^\\circ\\mathrm{C}$、某时刻测得 $p_{\\mathrm{A}}=p_{\\mathrm{B}}=0.10\\ \\mathrm{MPa}$，$p_{\\mathrm{C}}=0.40\\ \\mathrm{MPa}$（各气体均视为理想气体，标准压力 $p^{\\ominus}=0.10\\ \\mathrm{MPa}$）。此时反应的方向是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：反应商 $Q=\\dfrac{(p_{\\mathrm{C}}/p^{\\ominus})^2}{(p_{\\mathrm{A}}/p^{\\ominus})(p_{\\mathrm{B}}/p^{\\ominus})}=\\dfrac{4^2}{1\\times1}=16>K^{\\ominus}=4.0$，故反应自发向左进行。误选 C 者常把 $Q$ 的表达式写反（生成物与反应物颠倒），误选 D 者则漏掉化学计量数 2 的平方。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q=16>K^{\\ominus}$，反应自发向左进行"
+          },
+          {
+            "id": "B",
+            "text": "$Q=4.0=K^{\\ominus}$，反应处于平衡状态"
+          },
+          {
+            "id": "C",
+            "text": "$Q=0.25<K^{\\ominus}$，反应自发向右进行"
+          },
+          {
+            "id": "D",
+            "text": "$Q=1.6<K^{\\ominus}$，反应自发向右进行"
+          }
+        ],
+        "answer": "A",
+        "explain": "反应商 $Q=\\dfrac{(p_{\\mathrm{C}}/p^{\\ominus})^2}{(p_{\\mathrm{A}}/p^{\\ominus})(p_{\\mathrm{B}}/p^{\\ominus})}=\\dfrac{4^2}{1\\times1}=16>K^{\\ominus}=4.0$，故反应自发向左进行。误选 C 者常把 $Q$ 的表达式写反（生成物与反应物颠倒），误选 D 者则漏掉化学计量数 2 的平方。"
+      },
+      "sortOrder": 30
+    },
+    {
+      "code": "GEN-E58C96-18",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 18 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时弱酸 $\\mathrm{HB}$ 的 $K_a^{\\ominus}=1.0\\times10^{-5}$。将 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{HB}$ 溶液与 $0.10\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{NaB}$ 溶液等体积混合（忽略体积变化引起的浓度减半对缓冲比的影响），所得溶液的 $\\mathrm{pH}$ 约为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：等浓度等体积混合后 $c(\\mathrm{HB})=c(\\mathrm{B^-})$，由 $\\mathrm{pH}=pK_a^{\\ominus}+\\lg\\dfrac{c(\\mathrm{B^-})}{c(\\mathrm{HB})}=5.0+0=5.0$。误选 A 者把缓冲溶液当成单纯弱酸溶液用 $c(\\mathrm{H^+})=\\sqrt{K_a c}$ 计算；误选 D 者把 $\\mathrm{HB}$ 误当作弱碱处理。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$3.0$"
+          },
+          {
+            "id": "B",
+            "text": "$5.0$"
+          },
+          {
+            "id": "C",
+            "text": "$7.0$"
+          },
+          {
+            "id": "D",
+            "text": "$9.0$"
+          }
+        ],
+        "answer": "B",
+        "explain": "等浓度等体积混合后 $c(\\mathrm{HB})=c(\\mathrm{B^-})$，由 $\\mathrm{pH}=pK_a^{\\ominus}+\\lg\\dfrac{c(\\mathrm{B^-})}{c(\\mathrm{HB})}=5.0+0=5.0$。误选 A 者把缓冲溶液当成单纯弱酸溶液用 $c(\\mathrm{H^+})=\\sqrt{K_a c}$ 计算；误选 D 者把 $\\mathrm{HB}$ 误当作弱碱处理。"
+      },
+      "sortOrder": 31
+    },
+    {
+      "code": "GEN-E58C96-19",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 19 题",
+      "material": "已知 $25\\ ^\\circ\\mathrm{C}$ 时 $K_{sp}^{\\ominus}(\\mathrm{Mg(OH)_2})=5.6\\times10^{-12}$。在 $0.010\\ \\mathrm{mol\\cdot L^{-1}}$ 的 $\\mathrm{MgCl_2}$ 溶液中，欲使 $\\mathrm{Mg^{2+}}$ 开始沉淀，需控制 $\\mathrm{OH^-}$ 的浓度至少为（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由 $K_{sp}^{\\ominus}=c(\\mathrm{Mg^{2+}})\\,c^2(\\mathrm{OH^-})$ 得 $c(\\mathrm{OH^-})=\\sqrt{\\dfrac{5.6\\times10^{-12}}{0.010}}\\approx2.4\\times10^{-5}\\ \\mathrm{mol\\cdot L^{-1}}$。误选 B 者漏掉 $\\mathrm{OH^-}$ 浓度的平方（把 $K_{sp}$ 当作 $c(\\mathrm{Mg^{2+}})c(\\mathrm{OH^-})$ 处理）；误选 C 者把 $K_{sp}$ 直接除以 $c(\\mathrm{Mg^{2+}})$ 后未开方。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2.4\\times10^{-5}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "B",
+            "text": "$5.6\\times10^{-10}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "C",
+            "text": "$7.5\\times10^{-6}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          },
+          {
+            "id": "D",
+            "text": "$5.6\\times10^{-5}\\ \\mathrm{mol\\cdot L^{-1}}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由 $K_{sp}^{\\ominus}=c(\\mathrm{Mg^{2+}})\\,c^2(\\mathrm{OH^-})$ 得 $c(\\mathrm{OH^-})=\\sqrt{\\dfrac{5.6\\times10^{-12}}{0.010}}\\approx2.4\\times10^{-5}\\ \\mathrm{mol\\cdot L^{-1}}$。误选 B 者漏掉 $\\mathrm{OH^-}$ 浓度的平方（把 $K_{sp}$ 当作 $c(\\mathrm{Mg^{2+}})c(\\mathrm{OH^-})$ 处理）；误选 C 者把 $K_{sp}$ 直接除以 $c(\\mathrm{Mg^{2+}})$ 后未开方。"
+      },
+      "sortOrder": 32
+    },
+    {
+      "code": "GEN-E58C96-20",
+      "role": "training",
+      "kind": "choice",
+      "title": "化学热力学、化学平衡与酸碱电离平衡 · AI 生成第 20 题",
+      "material": "对于放热反应 $\\mathrm{2SO_2(g)+O_2(g)\\rightleftharpoons 2SO_3(g)}$，在恒温恒容条件下达到平衡后，下列操作能使 $\\mathrm{SO_2}$ 的平衡转化率增大的是（ ）",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：移走产物 $\\mathrm{SO_3}$ 使反应商 $Q<K^{\\ominus}$，平衡向右移动，$\\mathrm{SO_2}$ 转化率增大。误选 A 者忽略正反应放热、升温使平衡左移；误选 B 者未注意恒容下充入惰性气体各组分分压不变、平衡不移动；催化剂只加快反应速率，不改变平衡转化率。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "升高温度"
+          },
+          {
+            "id": "B",
+            "text": "充入一定量 $\\mathrm{He}$ 使总压增大"
+          },
+          {
+            "id": "C",
+            "text": "移走部分 $\\mathrm{SO_3}$"
+          },
+          {
+            "id": "D",
+            "text": "使用更高效的催化剂"
+          }
+        ],
+        "answer": "C",
+        "explain": "移走产物 $\\mathrm{SO_3}$ 使反应商 $Q<K^{\\ominus}$，平衡向右移动，$\\mathrm{SO_2}$ 转化率增大。误选 A 者忽略正反应放热、升温使平衡左移；误选 B 者未注意恒容下充入惰性气体各组分分压不变、平衡不移动；催化剂只加快反应速率，不改变平衡转化率。"
+      },
+      "sortOrder": 33
+    },
+    {
+      "code": "CH-R1",
+      "role": "retest",
+      "kind": "numeric",
+      "title": "独立复测：0.5 摩尔水有多重",
+      "material": "H 取 1，O 取 16。现有 0.5 mol 水（H₂O）。",
+      "question": "这些水的质量是多少克？",
+      "requirement": "复测期间不提供提示；只写数值。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "摩尔质量取对"
+          },
+          {
+            "key": "l",
+            "label": "单位换算正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "复测期间不提供提示。"
+        },
+        "level2": {
+          "text": "复测期间不提供提示。"
+        }
+      },
+      "insufficient": {
+        "ask": "复测期间不提供提示，请直接作答。",
+        "summary": "复测中未提供提示。"
+      },
+      "commentary": "复测讲评：m = n × M = 0.5 × 18 = 9 g。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 9,
+        "tolerance": 0.01,
+        "unit": "g"
+      },
+      "sortOrder": 34
+    }
+  ]
+}

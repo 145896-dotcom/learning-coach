@@ -10,6 +10,7 @@ function rateLimited(key) {
   const now = Date.now();
   const record = attempts.get(key);
   if (!record || now - record.first > WINDOW_MS) {
+    if (attempts.size > 5000) attempts.clear();
     attempts.set(key, { first: now, count: 1 });
     return false;
   }
@@ -35,6 +36,7 @@ export default function register(router) {
     setCookie(ctx.res, 'lc_session', session.token, {
       maxAge: ctx.config.sessionTtlHours * 3600,
       expires: session.expiresAt,
+      secure: ctx.config.mode === 'pilot' && ctx.isHttps,
     });
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'login', user.username, '{}');

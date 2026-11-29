@@ -14,7 +14,7 @@ export const ALLOWED_OPERATORS = ['>=', '<=', '==', '!=', '>', '<', '='];
 export const ALLOWED_CONNECTORS = ['and', 'or', 'not', '&&', '||', '!'];
 
 const KEYWORDS = new Set(['and', 'or', 'not']);
-const SYMBOLS = ['>=', '<=', '==', '!=', '&&', '||', '>', '<', '=', '(', ')', '!'];
+const SYMBOLS = ['>=', '<=', '==', '!=', '&&', '||', '>', '<', '=', '(', ')', '!', '-'];
 const MAX_SOURCE = 200;
 const MAX_DEPTH = 20;
 
@@ -39,7 +39,7 @@ function tokenize(source) {
       continue;
     }
     if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(source[i + 1] || ''))) {
-      const m = /^\d+(?:\.\d+)?/.exec(source.slice(i));
+      const m = /^(?:\d+(?:\.\d+)?|\.\d+)/.exec(source.slice(i));
       tokens.push({ type: 'number', value: Number(m[0]), pos: i });
       i += m[0].length;
       continue;

@@ -1,0 +1,1492 @@
+{
+  "course": "engineering-physics",
+  "label": "AI 生成 + 原题 · 静电场与高斯定理、稳恒磁场与安培环路、电磁感应、热力学第一第二定律、光的干涉与衍射",
+  "note": "按「静电场与高斯定理、稳恒磁场与安培环路、电磁感应、热力学第一第二定律、光的干涉与衍射」生成，模型 deepseek-chat，未经教师审核",
+  "exercises": [
+    {
+      "code": "EP-T1",
+      "role": "training",
+      "kind": "numeric",
+      "title": "匀强磁场中的动生电动势",
+      "material": "一根长 $L = 0.5\\,\\text{m}$ 的金属棒，在磁感应强度 $B = 0.4\\,\\text{T}$ 的匀强磁场中，以 $v = 4\\,\\text{m/s}$ 的速度垂直于磁场和棒身方向匀速切割磁感线。",
+      "question": "金属棒两端的动生电动势 $\\mathcal{E}$ 是多少？",
+      "requirement": "写出最终数值并带单位（V）；中间公式写在同一个框里也可以。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "物理规律与公式取对"
+          },
+          {
+            "key": "l",
+            "label": "数值与单位换算正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "金属棒与速度、磁场三者两两垂直，直接用动生电动势公式 $\\mathcal{E} = BLv$。",
+          "question": "把 $B$、$L$、$v$ 统一成国际单位后，三个数相乘是多少？"
+        },
+        "level2": {
+          "text": "$\\mathcal{E} = 0.4 \\times 0.5 \\times 4 = 0.8\\,\\text{V}$。"
+        }
+      },
+      "insufficient": {
+        "ask": "先写下你用的公式以及代入的三个物理量数值。",
+        "summary": "尚未写出公式与数值。"
+      },
+      "commentary": "讲评：三者互相垂直，动生电动势 $\\mathcal{E} = BLv = 0.4 \\times 0.5 \\times 4 = 0.8\\,\\text{V}$。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 0.8,
+        "tolerance": 0.01,
+        "unit": "V"
+      },
+      "sortOrder": 1
+    },
+    {
+      "code": "GEN-E99D99-01",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 1 题",
+      "material": "一个半径为 $R$ 的均匀带电球体，总电荷为 $Q$（$Q>0$），电荷体密度均匀。取无穷远处为电势零点，则球内距球心 $r$（$r<R$）处的电势为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：球内电场由高斯定理得 $E=\\dfrac{Qr}{4\\pi\\varepsilon_0 R^3}$，从 $r$ 积分到 $R$ 再加上球面电势 $\\dfrac{Q}{4\\pi\\varepsilon_0 R}$，得 $U=\\dfrac{Q}{4\\pi\\varepsilon_0 R}\\left(\\dfrac{3}{2}-\\dfrac{r^2}{2R^2}\\right)$。选项 C 误把球内当成点电荷；选项 A 只算了球面电势，漏掉球内积分贡献。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{Q}{4\\pi\\varepsilon_0 R}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{Q}{4\\pi\\varepsilon_0 R}\\left(\\dfrac{3}{2}-\\dfrac{r^2}{2R^2}\\right)$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{Q}{4\\pi\\varepsilon_0 r}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{Q}{4\\pi\\varepsilon_0 R}\\left(1-\\dfrac{r^2}{R^2}\\right)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "球内电场由高斯定理得 $E=\\dfrac{Qr}{4\\pi\\varepsilon_0 R^3}$，从 $r$ 积分到 $R$ 再加上球面电势 $\\dfrac{Q}{4\\pi\\varepsilon_0 R}$，得 $U=\\dfrac{Q}{4\\pi\\varepsilon_0 R}\\left(\\dfrac{3}{2}-\\dfrac{r^2}{2R^2}\\right)$。选项 C 误把球内当成点电荷；选项 A 只算了球面电势，漏掉球内积分贡献。"
+      },
+      "sortOrder": 2
+    },
+    {
+      "code": "GEN-E99D99-02",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 2 题",
+      "material": "无限长同轴圆柱形电缆，内导体半径为 $a$，外导体为半径 $b$ 的薄圆筒，两导体间填充磁导率为 $\\mu$ 的均匀介质。内导体通有电流 $I$（沿轴向），外导体通有等大反向电流。在 $a<r<b$ 处，磁感应强度大小为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：取半径 $r$ 的圆形安培环路，由对称性 $B\\cdot 2\\pi r=\\mu I$，得 $B=\\dfrac{\\mu I}{2\\pi r}$。选项 B 是实心圆柱内电流均匀分布时的内部场，本题内导体电流在表面，间隙中无附加电流；选项 D 误以为内外电流抵消，但环路只包围内导体电流。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{\\mu I}{2\\pi r}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{\\mu I r}{2\\pi a^2}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\mu I}{2\\pi b}$"
+          },
+          {
+            "id": "D",
+            "text": "$0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "取半径 $r$ 的圆形安培环路，由对称性 $B\\cdot 2\\pi r=\\mu I$，得 $B=\\dfrac{\\mu I}{2\\pi r}$。选项 B 是实心圆柱内电流均匀分布时的内部场，本题内导体电流在表面，间隙中无附加电流；选项 D 误以为内外电流抵消，但环路只包围内导体电流。"
+      },
+      "sortOrder": 3
+    },
+    {
+      "code": "GEN-E99D99-03",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 3 题",
+      "material": "一面积为 $S$ 的圆形导线回路置于均匀磁场中，回路平面与磁场垂直。磁感应强度随时间按 $B=B_0\\sin\\omega t$ 变化，回路电阻为 $R$。则回路中感应电流的最大值为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由法拉第定律 $\\varepsilon=-\\dfrac{d\\Phi}{dt}=-S\\dfrac{dB}{dt}=-B_0 S\\omega\\cos\\omega t$，故 $I_{\\max}=\\dfrac{B_0 S\\omega}{R}$。选项 B 漏掉对时间求导产生的因子 $\\omega$；选项 D 误以为正弦变化平均为零，但问的是最大值而非平均值。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{B_0 S\\omega}{R}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{B_0 S}{R}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{B_0 S\\omega}{2R}$"
+          },
+          {
+            "id": "D",
+            "text": "$0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由法拉第定律 $\\varepsilon=-\\dfrac{d\\Phi}{dt}=-S\\dfrac{dB}{dt}=-B_0 S\\omega\\cos\\omega t$，故 $I_{\\max}=\\dfrac{B_0 S\\omega}{R}$。选项 B 漏掉对时间求导产生的因子 $\\omega$；选项 D 误以为正弦变化平均为零，但问的是最大值而非平均值。"
+      },
+      "sortOrder": 4
+    },
+    {
+      "code": "GEN-E99D99-04",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 4 题",
+      "material": "一定量理想气体经绝热过程从状态 1 变到状态 2，温度由 $T_1$ 降为 $T_2$。则该过程中气体对外做功 $W$ 与内能变化 $\\Delta U$ 满足（设气体物质的量为 $\\nu$，定容摩尔热容为 $C_V$）：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：绝热过程 $Q=0$，由热力学第一定律 $0=\\Delta U+W$（$W$ 为气体对外做功），故 $W=-\\Delta U=\\nu C_V(T_1-T_2)$，而 $\\Delta U=\\nu C_V(T_2-T_1)$。选项 A 误把绝热当成等容；选项 D 把 $\\Delta U$ 的符号弄反，内能变化应由末温减初温决定。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$W=0$，$\\Delta U=\\nu C_V(T_2-T_1)$"
+          },
+          {
+            "id": "B",
+            "text": "$W=\\nu C_V(T_1-T_2)$，$\\Delta U=\\nu C_V(T_2-T_1)$"
+          },
+          {
+            "id": "C",
+            "text": "$W=\\nu C_V(T_2-T_1)$，$\\Delta U=\\nu C_V(T_1-T_2)$"
+          },
+          {
+            "id": "D",
+            "text": "$W=\\nu C_V(T_1-T_2)$，$\\Delta U=\\nu C_V(T_1-T_2)$"
+          }
+        ],
+        "answer": "B",
+        "explain": "绝热过程 $Q=0$，由热力学第一定律 $0=\\Delta U+W$（$W$ 为气体对外做功），故 $W=-\\Delta U=\\nu C_V(T_1-T_2)$，而 $\\Delta U=\\nu C_V(T_2-T_1)$。选项 A 误把绝热当成等容；选项 D 把 $\\Delta U$ 的符号弄反，内能变化应由末温减初温决定。"
+      },
+      "sortOrder": 5
+    },
+    {
+      "code": "GEN-E99D99-05",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 5 题",
+      "material": "用波长 $\\lambda=600\\ \\text{nm}$ 的单色光垂直照射一单缝，在缝后焦距 $f=1.0\\ \\text{m}$ 的屏幕上观察夫琅禾费衍射图样。若中央明纹的宽度（两个第一暗纹之间的距离）为 $6.0\\ \\text{mm}$，则单缝宽度为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：第一暗纹位置 $x_1=\\dfrac{f\\lambda}{a}$，中央明纹宽度为 $2x_1=\\dfrac{2f\\lambda}{a}$，代入得 $a=\\dfrac{2f\\lambda}{\\Delta x}=\\dfrac{2\\times1.0\\times600\\times10^{-9}}{6.0\\times10^{-3}}=2.0\\times10^{-4}\\ \\text{m}=0.20\\ \\text{mm}$。选项 A 漏掉因子 2，把中央明纹半宽当成了全宽；选项 C 则多除了 2。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.10\\ \\text{mm}$"
+          },
+          {
+            "id": "B",
+            "text": "$0.20\\ \\text{mm}$"
+          },
+          {
+            "id": "C",
+            "text": "$0.05\\ \\text{mm}$"
+          },
+          {
+            "id": "D",
+            "text": "$0.40\\ \\text{mm}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "第一暗纹位置 $x_1=\\dfrac{f\\lambda}{a}$，中央明纹宽度为 $2x_1=\\dfrac{2f\\lambda}{a}$，代入得 $a=\\dfrac{2f\\lambda}{\\Delta x}=\\dfrac{2\\times1.0\\times600\\times10^{-9}}{6.0\\times10^{-3}}=2.0\\times10^{-4}\\ \\text{m}=0.20\\ \\text{mm}$。选项 A 漏掉因子 2，把中央明纹半宽当成了全宽；选项 C 则多除了 2。"
+      },
+      "sortOrder": 6
+    },
+    {
+      "code": "GEN-E99D99-06",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 6 题",
+      "material": "一个半径为 $R$ 的均匀带电球体，体电荷密度为 $\\rho$（$\\rho>0$）。取无穷远处为电势零点，球心处的电势为 $V_0$。若只把球的半径增大到 $2R$ 而总电荷量保持不变（电荷仍均匀分布），则新球心处电势与 $V_0$ 的关系是：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：均匀带电球体球心电势为 $V_0=\\frac{3Q}{8\\pi\\varepsilon_0 R}$，与半径成反比；总电荷不变而半径加倍，故电势加倍，$V'=2V_0$。误选 A 者只看到球外场与点电荷相同，忽略了球心电势还依赖球内积分路径；误选 D 者把反比关系记反了。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$V'=V_0$"
+          },
+          {
+            "id": "B",
+            "text": "$V'=2V_0$"
+          },
+          {
+            "id": "C",
+            "text": "$V'=\\sqrt{2}\\,V_0$"
+          },
+          {
+            "id": "D",
+            "text": "$V'=V_0/2$"
+          }
+        ],
+        "answer": "B",
+        "explain": "均匀带电球体球心电势为 $V_0=\\frac{3Q}{8\\pi\\varepsilon_0 R}$，与半径成反比；总电荷不变而半径加倍，故电势加倍，$V'=2V_0$。误选 A 者只看到球外场与点电荷相同，忽略了球心电势还依赖球内积分路径；误选 D 者把反比关系记反了。"
+      },
+      "sortOrder": 7
+    },
+    {
+      "code": "GEN-E99D99-07",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 7 题",
+      "material": "无限长同轴圆柱形电缆，内导体半径为 $a$，外导体为半径 $b$ 的薄圆筒，内外导体间充满磁导率为 $\\mu$ 的均匀介质。内导体通有电流 $I$（沿轴向），外导体通有等大反向的返回电流。在 $a<r<b$ 的介质区域内，磁感应强度大小为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：取半径为 $r$ 的同轴圆形安培环路，由对称性 $\\oint\\mathbf{B}\\cdot d\\mathbf{l}=2\\pi r B=\\mu I$，得 $B=\\frac{\\mu I}{2\\pi r}$。误选 B 者把内导体内部（$r<a$）的线性分布公式套用到介质区；误选 D 者误以为外导体反向电流把介质区磁场完全抵消，实际上外导体电流只影响 $r>b$ 的区域。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$B=\\frac{\\mu I}{2\\pi r}$"
+          },
+          {
+            "id": "B",
+            "text": "$B=\\frac{\\mu I r}{2\\pi a^2}$"
+          },
+          {
+            "id": "C",
+            "text": "$B=\\frac{\\mu I}{2\\pi b}$"
+          },
+          {
+            "id": "D",
+            "text": "$B=0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "取半径为 $r$ 的同轴圆形安培环路，由对称性 $\\oint\\mathbf{B}\\cdot d\\mathbf{l}=2\\pi r B=\\mu I$，得 $B=\\frac{\\mu I}{2\\pi r}$。误选 B 者把内导体内部（$r<a$）的线性分布公式套用到介质区；误选 D 者误以为外导体反向电流把介质区磁场完全抵消，实际上外导体电流只影响 $r>b$ 的区域。"
+      },
+      "sortOrder": 8
+    },
+    {
+      "code": "GEN-E99D99-08",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 8 题",
+      "material": "$1\\ \\text{mol}$ 单原子理想气体经历一个循环：先等容升温使压强由 $p_1$ 增至 $p_2$，再等压膨胀回到初态温度，最后等温压缩回到初态。整个循环中气体吸收的净热量 $Q$ 与对外做的净功 $W$ 的关系是：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：循环过程内能变化为零，由热力学第一定律 $Q=W$；该循环在 $p$-$V$ 图上沿顺时针方向进行，净功为正且大小等于循环所围面积，故 $Q=W>0$。误选 D 者忽略了循环一周内能变化为零；误选 C 者把“净热量等于净功”误记成净热量为零。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q=W>0$，且 $Q$ 等于循环所围面积"
+          },
+          {
+            "id": "B",
+            "text": "$Q=W<0$，且 $|Q|$ 等于循环所围面积"
+          },
+          {
+            "id": "C",
+            "text": "$Q=0$，$W>0$"
+          },
+          {
+            "id": "D",
+            "text": "$Q>W>0$，因为循环中气体内能发生了变化"
+          }
+        ],
+        "answer": "A",
+        "explain": "循环过程内能变化为零，由热力学第一定律 $Q=W$；该循环在 $p$-$V$ 图上沿顺时针方向进行，净功为正且大小等于循环所围面积，故 $Q=W>0$。误选 D 者忽略了循环一周内能变化为零；误选 C 者把“净热量等于净功”误记成净热量为零。"
+      },
+      "sortOrder": 9
+    },
+    {
+      "code": "GEN-E99D99-09",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 9 题",
+      "material": "真空中一半径为 $R$ 的球面均匀带电，总电荷为 $Q>0$。另有一点电荷 $q>0$ 位于球心处。设无穷远处为电势零点，则球面外距球心 $r$（$r>R$）处的电势为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：球面外电势等于球面电荷与点电荷各自产生电势的叠加：球面电荷在外部等效为集中于球心的点电荷 $Q$，点电荷 $q$ 在 $r$ 处产生 $q/(4\\pi\\varepsilon_0 r)$，故为 $\\dfrac{Q+q}{4\\pi\\varepsilon_0 r}$。误选 B 是把球面电荷当作集中在球心、却把点电荷电势按球面处取值；误选 C 则把球面电荷电势按球面处取值，混淆了球外与球面上的电势。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{1}{4\\pi\\varepsilon_0}\\dfrac{Q+q}{r}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{1}{4\\pi\\varepsilon_0}\\dfrac{Q}{r}+\\dfrac{1}{4\\pi\\varepsilon_0}\\dfrac{q}{R}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{1}{4\\pi\\varepsilon_0}\\dfrac{Q}{R}+\\dfrac{1}{4\\pi\\varepsilon_0}\\dfrac{q}{r}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{1}{4\\pi\\varepsilon_0}\\dfrac{Q+q}{R}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "球面外电势等于球面电荷与点电荷各自产生电势的叠加：球面电荷在外部等效为集中于球心的点电荷 $Q$，点电荷 $q$ 在 $r$ 处产生 $q/(4\\pi\\varepsilon_0 r)$，故为 $\\dfrac{Q+q}{4\\pi\\varepsilon_0 r}$。误选 B 是把球面电荷当作集中在球心、却把点电荷电势按球面处取值；误选 C 则把球面电荷电势按球面处取值，混淆了球外与球面上的电势。"
+      },
+      "sortOrder": 10
+    },
+    {
+      "code": "GEN-E99D99-10",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 10 题",
+      "material": "无限长直圆柱形导体中通有沿轴向的稳恒电流，电流在横截面上均匀分布，圆柱半径为 $R$。设圆柱外为真空，则距轴线 $r$（$r<R$）处的磁感应强度大小为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：取半径为 $r$ 的同心圆为安培环路，由对称性 $B\\cdot 2\\pi r=\\mu_0 I_{\\text{内}}$，而 $I_{\\text{内}}=I\\,r^2/R^2$，故 $B=\\mu_0 I r/(2\\pi R^2)$。误选 A 是直接套用无限长直导线外部公式，忽略了内部只包围部分电流；误选 C 是把 $r=R$ 处的值当作内部各点值。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{\\mu_0 I}{2\\pi r}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{\\mu_0 I r}{2\\pi R^2}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\mu_0 I}{2\\pi R}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{\\mu_0 I}{2\\pi R^2 r}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "取半径为 $r$ 的同心圆为安培环路，由对称性 $B\\cdot 2\\pi r=\\mu_0 I_{\\text{内}}$，而 $I_{\\text{内}}=I\\,r^2/R^2$，故 $B=\\mu_0 I r/(2\\pi R^2)$。误选 A 是直接套用无限长直导线外部公式，忽略了内部只包围部分电流；误选 C 是把 $r=R$ 处的值当作内部各点值。"
+      },
+      "sortOrder": 11
+    },
+    {
+      "code": "GEN-E99D99-11",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 11 题",
+      "material": "一无限长直螺线管单位长度绕有 $n$ 匝线圈，通有随时间均匀增加的电流 $I=kt$（$k>0$）。螺线管内部为真空，横截面积为 $S$。忽略边缘效应，则螺线管内距轴线 $r$ 处（远离导线）的感生电场大小 $E$ 为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：螺线管内磁场 $B=\\mu_0 n I=\\mu_0 n k t$，穿过半径 $r$ 的圆形回路的磁通量 $\\Phi=\\mu_0 n k t\\,\\pi r^2$，由法拉第定律 $E\\cdot 2\\pi r=\\mu_0 n k\\pi r^2$，得 $E=\\mu_0 n k r/2$。误选 A 是以为管内无磁场变化即无感生电场；误选 C 是套用管外公式，而本题 $r$ 在管内。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{\\mu_0 n k r}{2}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\mu_0 n k R^2}{2r}$（$R$ 为螺线管半径）"
+          },
+          {
+            "id": "D",
+            "text": "$\\mu_0 n k r$"
+          }
+        ],
+        "answer": "B",
+        "explain": "螺线管内磁场 $B=\\mu_0 n I=\\mu_0 n k t$，穿过半径 $r$ 的圆形回路的磁通量 $\\Phi=\\mu_0 n k t\\,\\pi r^2$，由法拉第定律 $E\\cdot 2\\pi r=\\mu_0 n k\\pi r^2$，得 $E=\\mu_0 n k r/2$。误选 A 是以为管内无磁场变化即无感生电场；误选 C 是套用管外公式，而本题 $r$ 在管内。"
+      },
+      "sortOrder": 12
+    },
+    {
+      "code": "GEN-E99D99-12",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 12 题",
+      "material": "一定量理想气体经一循环过程，在 $p$-$V$ 图中循环曲线所围面积为 $W_0>0$，循环沿顺时针方向进行。该循环中气体从高温热源吸收的热量为 $Q_1$，向低温热源放出的热量为 $Q_2$（取绝对值）。则下列说法正确的是",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：顺时针循环气体对外做正功，数值等于 $p$-$V$ 图所围面积 $W_0$；由热力学第一定律对整循环 $\\Delta U=0$，故 $W_0=Q_1-Q_2$，效率定义为 $\\eta=W_0/Q_1$。误选 C 把放出的热量也计入吸热；误选 D 混淆了净热量与内能变化，循环净吸热等于净功而非零。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "循环净功为 $-W_0$，热机效率 $\\eta=W_0/Q_1$"
+          },
+          {
+            "id": "B",
+            "text": "循环净功为 $W_0$，热机效率 $\\eta=W_0/Q_1$，且 $W_0=Q_1-Q_2$"
+          },
+          {
+            "id": "C",
+            "text": "循环净功为 $W_0$，热机效率 $\\eta=W_0/(Q_1+Q_2)$"
+          },
+          {
+            "id": "D",
+            "text": "循环净功为 $W_0$，但因气体回到初态，循环中吸收的净热量为零"
+          }
+        ],
+        "answer": "B",
+        "explain": "顺时针循环气体对外做正功，数值等于 $p$-$V$ 图所围面积 $W_0$；由热力学第一定律对整循环 $\\Delta U=0$，故 $W_0=Q_1-Q_2$，效率定义为 $\\eta=W_0/Q_1$。误选 C 把放出的热量也计入吸热；误选 D 混淆了净热量与内能变化，循环净吸热等于净功而非零。"
+      },
+      "sortOrder": 13
+    },
+    {
+      "code": "GEN-E99D99-13",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 13 题",
+      "material": "用波长 $\\lambda=500\\ \\text{nm}$ 的单色光垂直照射一光栅，光栅常数 $d=2.0\\ \\mu\\text{m}$。若某级主极大恰与单缝衍射的第一极小重合而缺级，则该缺级对应的主极大级数为",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：光栅主极大条件 $d\\sin\\theta=k\\lambda$，单缝衍射第一极小条件 $a\\sin\\theta=\\lambda$。缺级时 $k=d/a$，由 $d=2.0\\ \\mu\\text{m}$、$a=d/4=0.5\\ \\mu\\text{m}$ 得 $k=4$。误选 A、B 是把缺级条件与主极大间距或半波带数混淆；误选 D 是算错 $d/a$ 的比值。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$2$"
+          },
+          {
+            "id": "B",
+            "text": "$3$"
+          },
+          {
+            "id": "C",
+            "text": "$4$"
+          },
+          {
+            "id": "D",
+            "text": "$5$"
+          }
+        ],
+        "answer": "C",
+        "explain": "光栅主极大条件 $d\\sin\\theta=k\\lambda$，单缝衍射第一极小条件 $a\\sin\\theta=\\lambda$。缺级时 $k=d/a$，由 $d=2.0\\ \\mu\\text{m}$、$a=d/4=0.5\\ \\mu\\text{m}$ 得 $k=4$。误选 A、B 是把缺级条件与主极大间距或半波带数混淆；误选 D 是算错 $d/a$ 的比值。"
+      },
+      "sortOrder": 14
+    },
+    {
+      "code": "GEN-E99D99-14",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 14 题",
+      "material": "一个半径为 $R$ 的均匀带电球体，体电荷密度为 $\\rho$（$\\rho>0$）。取无穷远处为电势零点，则球心处的电势为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：球内场强 $E(r)=\\frac{\\rho r}{3\\varepsilon_0}$，球外场强 $E(r)=\\frac{\\rho R^3}{3\\varepsilon_0 r^2}$，沿径向从球心积分到无穷远得 $V(0)=\\int_0^R\\frac{\\rho r}{3\\varepsilon_0}dr+\\int_R^\\infty\\frac{\\rho R^3}{3\\varepsilon_0 r^2}dr=\\frac{\\rho R^2}{3\\varepsilon_0}$。误选 A 者常把球内场强错写成 $\\frac{\\rho r}{2\\varepsilon_0}$ 或漏算球外段积分；误选 C 者常把球心电势误当作球面电势的一半。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{\\rho R^{2}}{2\\varepsilon_0}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{\\rho R^{2}}{3\\varepsilon_0}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\rho R^{2}}{6\\varepsilon_0}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{\\rho R^{2}}{\\varepsilon_0}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "球内场强 $E(r)=\\frac{\\rho r}{3\\varepsilon_0}$，球外场强 $E(r)=\\frac{\\rho R^3}{3\\varepsilon_0 r^2}$，沿径向从球心积分到无穷远得 $V(0)=\\int_0^R\\frac{\\rho r}{3\\varepsilon_0}dr+\\int_R^\\infty\\frac{\\rho R^3}{3\\varepsilon_0 r^2}dr=\\frac{\\rho R^2}{3\\varepsilon_0}$。误选 A 者常把球内场强错写成 $\\frac{\\rho r}{2\\varepsilon_0}$ 或漏算球外段积分；误选 C 者常把球心电势误当作球面电势的一半。"
+      },
+      "sortOrder": 15
+    },
+    {
+      "code": "GEN-E99D99-15",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 15 题",
+      "material": "同轴电缆的内导体柱半径为 $a$，外导体圆筒内半径为 $b$，其间充满磁导率为 $\\mu$ 的均匀介质。内导体通有沿轴向的电流 $I$，外导体通有等值反向的返回电流（可视为均匀分布在外筒上）。在 $a<r<b$ 的介质中，距轴线 $r$ 处的磁感应强度大小为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：取半径为 $r$ 的同轴圆形回路，由安培环路定理 $\\oint\\mathbf{B}\\cdot d\\mathbf{l}=\\mu I_{\\text{内}}$，回路只包围内导体电流 $I$，故 $B=\\frac{\\mu I}{2\\pi r}$。误选 B 者把内导体内部的磁场分布 $\\frac{\\mu I r}{2\\pi a^2}$ 套用到介质区；误选 D 者误以为内、外电流相互抵消，但外导体电流不在该回路所围面积内。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{\\mu I}{2\\pi r}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{\\mu I r}{2\\pi a^{2}}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\mu I}{2\\pi b}$"
+          },
+          {
+            "id": "D",
+            "text": "$0$"
+          }
+        ],
+        "answer": "A",
+        "explain": "取半径为 $r$ 的同轴圆形回路，由安培环路定理 $\\oint\\mathbf{B}\\cdot d\\mathbf{l}=\\mu I_{\\text{内}}$，回路只包围内导体电流 $I$，故 $B=\\frac{\\mu I}{2\\pi r}$。误选 B 者把内导体内部的磁场分布 $\\frac{\\mu I r}{2\\pi a^2}$ 套用到介质区；误选 D 者误以为内、外电流相互抵消，但外导体电流不在该回路所围面积内。"
+      },
+      "sortOrder": 16
+    },
+    {
+      "code": "GEN-E99D99-16",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 16 题",
+      "material": "一无限长直导线通有随时间均匀增大的电流 $I=kt$（$k>0$）。在导线同一平面内有一矩形回路，其一边与导线平行，回路与导线保持相对静止。忽略回路自感，则回路中的感应电动势：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：直导线在回路处产生的磁通 $\\Phi\\propto I=kt$，故 $\\varepsilon=-d\\Phi/dt$ 大小恒定（与 $k$ 成正比）。由楞次定律，原磁通随 $I$ 增大而增大，感应电流的磁场要阻碍其增大，即与原磁场反向。误选 C 者把“电流增大”误当成“电动势增大”；误选 A、D 者把楞次定律的阻碍方向判断反了。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "大小恒定，方向使回路中感应电流的磁场与原磁场同向"
+          },
+          {
+            "id": "B",
+            "text": "大小恒定，方向使回路中感应电流的磁场与原磁场反向"
+          },
+          {
+            "id": "C",
+            "text": "随时间增大，方向使回路中感应电流的磁场与原磁场反向"
+          },
+          {
+            "id": "D",
+            "text": "随时间增大，方向使回路中感应电流的磁场与原磁场同向"
+          }
+        ],
+        "answer": "B",
+        "explain": "直导线在回路处产生的磁通 $\\Phi\\propto I=kt$，故 $\\varepsilon=-d\\Phi/dt$ 大小恒定（与 $k$ 成正比）。由楞次定律，原磁通随 $I$ 增大而增大，感应电流的磁场要阻碍其增大，即与原磁场反向。误选 C 者把“电流增大”误当成“电动势增大”；误选 A、D 者把楞次定律的阻碍方向判断反了。"
+      },
+      "sortOrder": 17
+    },
+    {
+      "code": "GEN-E99D99-17",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 17 题",
+      "material": "一定量的单原子理想气体经历一个循环过程：先等容升温使压强由 $p_1$ 增至 $p_2$，再等压膨胀，最后经一过程回到初态。若整个循环在 $p$-$V$ 图上围成的面积为 $W$（气体对外做正功），且气体在等容升温过程中吸热 $Q_V$，则整个循环中气体吸收的净热量 $Q_{\\text{net}}$ 与 $W$ 的关系以及循环效率 $\\eta$ 为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：循环过程内能变化为零，由热力学第一定律 $Q_{\\text{net}}=W$。循环中只有等容升温段吸热（其余两段放热或吸放热之和为负），故总吸热 $Q_{\\text{吸}}=Q_V$，效率 $\\eta=W/Q_V$。误选 C 者把净功又当作额外吸热重复计入；误选 B 者混淆了“净热量为零”与“内能变化为零”；误选 D 者把第一定律的符号约定弄反。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q_{\\text{net}}=W$，$\\eta=\\dfrac{W}{Q_V}$"
+          },
+          {
+            "id": "B",
+            "text": "$Q_{\\text{net}}=0$，$\\eta=\\dfrac{W}{Q_V}$"
+          },
+          {
+            "id": "C",
+            "text": "$Q_{\\text{net}}=W$，$\\eta=\\dfrac{W}{Q_V+W}$"
+          },
+          {
+            "id": "D",
+            "text": "$Q_{\\text{net}}=-W$，$\\eta=\\dfrac{W}{Q_V}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "循环过程内能变化为零，由热力学第一定律 $Q_{\\text{net}}=W$。循环中只有等容升温段吸热（其余两段放热或吸放热之和为负），故总吸热 $Q_{\\text{吸}}=Q_V$，效率 $\\eta=W/Q_V$。误选 C 者把净功又当作额外吸热重复计入；误选 B 者混淆了“净热量为零”与“内能变化为零”；误选 D 者把第一定律的符号约定弄反。"
+      },
+      "sortOrder": 18
+    },
+    {
+      "code": "GEN-E99D99-18",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 18 题",
+      "material": "用波长 $\\lambda=600\\ \\text{nm}$ 的单色光垂直照射一单缝，在缝后放置焦距 $f=1.0\\ \\text{m}$ 的透镜，在焦平面处的屏幕上观察衍射图样。若测得中央明纹的宽度为 $4.0\\ \\text{mm}$，则单缝的宽度约为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：单缝衍射中央明纹宽度为 $\\Delta x_0=\\frac{2\\lambda f}{a}$，故 $a=\\frac{2\\lambda f}{\\Delta x_0}=\\frac{2\\times 600\\times10^{-9}\\times 1.0}{4.0\\times10^{-3}}=3.0\\times10^{-4}\\ \\text{m}=0.30\\ \\text{mm}$。误选 A 者漏掉因子 2，把第一暗纹位置当成中央明纹半宽；误选 C、D 者把中央明纹宽度与单缝到屏的距离或条纹间距公式混用。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$0.15\\ \\text{mm}$"
+          },
+          {
+            "id": "B",
+            "text": "$0.30\\ \\text{mm}$"
+          },
+          {
+            "id": "C",
+            "text": "$0.60\\ \\text{mm}$"
+          },
+          {
+            "id": "D",
+            "text": "$1.2\\ \\text{mm}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "单缝衍射中央明纹宽度为 $\\Delta x_0=\\frac{2\\lambda f}{a}$，故 $a=\\frac{2\\lambda f}{\\Delta x_0}=\\frac{2\\times 600\\times10^{-9}\\times 1.0}{4.0\\times10^{-3}}=3.0\\times10^{-4}\\ \\text{m}=0.30\\ \\text{mm}$。误选 A 者漏掉因子 2，把第一暗纹位置当成中央明纹半宽；误选 C、D 者把中央明纹宽度与单缝到屏的距离或条纹间距公式混用。"
+      },
+      "sortOrder": 19
+    },
+    {
+      "code": "GEN-E99D99-19",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 19 题",
+      "material": "在真空中，一半径为 $R$ 的球面均匀带电，总电荷为 $Q>0$。以无穷远处为电势零点，则球面外距球心 $r$（$r>R$）处的电势 $V(r)$ 与球面内距球心 $r$（$r<R$）处的电势 $V_{\\text{in}}$ 分别为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：均匀带电球面外部的电场等效于电荷集中于球心的点电荷，故 $r>R$ 时 $V(r)=\\frac{Q}{4\\pi\\varepsilon_0 r}$；球面内部电场为零，电势处处等于球面上的电势 $\\frac{Q}{4\\pi\\varepsilon_0 R}$。误选 B 是误以为内部电势为零；误选 C 是把电场强度公式与电势公式混淆；误选 D 是误以为内部电势仍按 $1/r$ 变化。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$V(r)=\\frac{Q}{4\\pi\\varepsilon_0 r}$，$V_{\\text{in}}=\\frac{Q}{4\\pi\\varepsilon_0 R}$"
+          },
+          {
+            "id": "B",
+            "text": "$V(r)=\\frac{Q}{4\\pi\\varepsilon_0 r}$，$V_{\\text{in}}=0$"
+          },
+          {
+            "id": "C",
+            "text": "$V(r)=\\frac{Q}{4\\pi\\varepsilon_0 r^2}$，$V_{\\text{in}}=\\frac{Q}{4\\pi\\varepsilon_0 R^2}$"
+          },
+          {
+            "id": "D",
+            "text": "$V(r)=\\frac{Q}{4\\pi\\varepsilon_0 r}$，$V_{\\text{in}}=\\frac{Q}{4\\pi\\varepsilon_0 r}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "均匀带电球面外部的电场等效于电荷集中于球心的点电荷，故 $r>R$ 时 $V(r)=\\frac{Q}{4\\pi\\varepsilon_0 r}$；球面内部电场为零，电势处处等于球面上的电势 $\\frac{Q}{4\\pi\\varepsilon_0 R}$。误选 B 是误以为内部电势为零；误选 C 是把电场强度公式与电势公式混淆；误选 D 是误以为内部电势仍按 $1/r$ 变化。"
+      },
+      "sortOrder": 20
+    },
+    {
+      "code": "GEN-E99D99-20",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 20 题",
+      "material": "一无限长直圆柱形导体中通有沿轴向的稳恒电流，电流在横截面上均匀分布，圆柱半径为 $R$。设圆柱外为真空，则距轴线 $r$（$r<R$）处的磁感应强度大小 $B$ 与 $r$ 的关系为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由安培环路定理，取半径为 $r$ 的同心圆为环路，内部电流 $I_{\\text{内}}=I\\frac{r^2}{R^2}$，故 $B\\cdot 2\\pi r=\\mu_0 I\\frac{r^2}{R^2}$，得 $B=\\frac{\\mu_0 I r}{2\\pi R^2}$，即 $B\\propto r$。误选 A 是套用了外部 $B\\propto 1/r$ 的结论；误选 C 是误将电流与 $r^2$ 成正比直接当作 $B$ 的规律；误选 D 是误以为内部磁场均匀。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$B \\propto \\frac{1}{r}$"
+          },
+          {
+            "id": "B",
+            "text": "$B \\propto r$"
+          },
+          {
+            "id": "C",
+            "text": "$B \\propto r^2$"
+          },
+          {
+            "id": "D",
+            "text": "$B$ 与 $r$ 无关"
+          }
+        ],
+        "answer": "B",
+        "explain": "由安培环路定理，取半径为 $r$ 的同心圆为环路，内部电流 $I_{\\text{内}}=I\\frac{r^2}{R^2}$，故 $B\\cdot 2\\pi r=\\mu_0 I\\frac{r^2}{R^2}$，得 $B=\\frac{\\mu_0 I r}{2\\pi R^2}$，即 $B\\propto r$。误选 A 是套用了外部 $B\\propto 1/r$ 的结论；误选 C 是误将电流与 $r^2$ 成正比直接当作 $B$ 的规律；误选 D 是误以为内部磁场均匀。"
+      },
+      "sortOrder": 21
+    },
+    {
+      "code": "GEN-E99D99-21",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 21 题",
+      "material": "一定量的理想气体经历一个循环过程，在 $p$-$V$ 图中循环曲线所围面积为 $W_0>0$，循环沿逆时针方向进行。该循环中气体净吸收的热量 $Q_{\\text{净}}$ 与净做功 $W_{\\text{净}}$ 分别为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：逆时针循环在 $p$-$V$ 图中净做功为负，大小等于所围面积，故 $W_{\\text{净}}=-W_0$。循环过程内能变化为零，由热力学第一定律 $Q_{\\text{净}}=W_{\\text{净}}=-W_0$。误选 A 是忽略了循环方向；误选 C 和 D 是错误地将净热量与净做功的符号割裂。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q_{\\text{净}}=W_0$，$W_{\\text{净}}=W_0$"
+          },
+          {
+            "id": "B",
+            "text": "$Q_{\\text{净}}=-W_0$，$W_{\\text{净}}=-W_0$"
+          },
+          {
+            "id": "C",
+            "text": "$Q_{\\text{净}}=W_0$，$W_{\\text{净}}=-W_0$"
+          },
+          {
+            "id": "D",
+            "text": "$Q_{\\text{净}}=-W_0$，$W_{\\text{净}}=W_0$"
+          }
+        ],
+        "answer": "B",
+        "explain": "逆时针循环在 $p$-$V$ 图中净做功为负，大小等于所围面积，故 $W_{\\text{净}}=-W_0$。循环过程内能变化为零，由热力学第一定律 $Q_{\\text{净}}=W_{\\text{净}}=-W_0$。误选 A 是忽略了循环方向；误选 C 和 D 是错误地将净热量与净做功的符号割裂。"
+      },
+      "sortOrder": 22
+    },
+    {
+      "code": "GEN-E99D99-22",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 22 题",
+      "material": "在真空中，一无限大均匀带电平面（面电荷密度为 $\\sigma>0$）与一无限大接地导体平面平行放置，两平面间距为 $d$。取导体平面为电势零点，则两平面之间距导体平面为 $x$（$0<x<d$）处的电势为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：接地导体平面上的感应电荷使导体表面外侧合场强垂直于导体表面，两平面间合场强为 $E=\\sigma/\\varepsilon_0$，方向由带电平面指向导体平面，故 $V(x)=Ex=\\sigma x/\\varepsilon_0$。误选 A 是把无限大带电平面的单独场强 $\\sigma/(2\\varepsilon_0)$ 当作合场强，忽略了感应电荷的贡献；C、D 则把电势零点位置与场强方向弄反。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{\\sigma x}{2\\varepsilon_0}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{\\sigma x}{\\varepsilon_0}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\sigma (d-x)}{2\\varepsilon_0}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{\\sigma (d-x)}{\\varepsilon_0}$"
+          }
+        ],
+        "answer": "B",
+        "explain": "接地导体平面上的感应电荷使导体表面外侧合场强垂直于导体表面，两平面间合场强为 $E=\\sigma/\\varepsilon_0$，方向由带电平面指向导体平面，故 $V(x)=Ex=\\sigma x/\\varepsilon_0$。误选 A 是把无限大带电平面的单独场强 $\\sigma/(2\\varepsilon_0)$ 当作合场强，忽略了感应电荷的贡献；C、D 则把电势零点位置与场强方向弄反。"
+      },
+      "sortOrder": 23
+    },
+    {
+      "code": "GEN-E99D99-23",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 23 题",
+      "material": "一半径为 $R$ 的圆形导线回路置于均匀磁场中，磁场方向垂直于回路平面。磁感应强度随时间按 $B=B_0\\sin\\omega t$ 变化（$B_0>0$，$\\omega>0$）。回路电阻为 $R_0$。则回路中感应电流的最大值为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：由法拉第电磁感应定律，感应电动势大小为 $\\varepsilon=\\left|\\dfrac{d\\Phi}{dt}\\right|=\\pi R^2 B_0\\omega|\\cos\\omega t|$，故最大感应电流为 $\\pi R^2 B_0\\omega/R_0$。误选 C 是漏掉了对时间求导产生的因子 $\\omega$；误选 B 是把面积误算为周长 $2\\pi R$；误选 D 是对 $\\sin\\omega t$ 多求了一次导。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$\\dfrac{\\pi R^2 B_0\\omega}{R_0}$"
+          },
+          {
+            "id": "B",
+            "text": "$\\dfrac{2\\pi R B_0\\omega}{R_0}$"
+          },
+          {
+            "id": "C",
+            "text": "$\\dfrac{\\pi R^2 B_0}{R_0}$"
+          },
+          {
+            "id": "D",
+            "text": "$\\dfrac{\\pi R^2 B_0\\omega^2}{R_0}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "由法拉第电磁感应定律，感应电动势大小为 $\\varepsilon=\\left|\\dfrac{d\\Phi}{dt}\\right|=\\pi R^2 B_0\\omega|\\cos\\omega t|$，故最大感应电流为 $\\pi R^2 B_0\\omega/R_0$。误选 C 是漏掉了对时间求导产生的因子 $\\omega$；误选 B 是把面积误算为周长 $2\\pi R$；误选 D 是对 $\\sin\\omega t$ 多求了一次导。"
+      },
+      "sortOrder": 24
+    },
+    {
+      "code": "GEN-E99D99-24",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 24 题",
+      "material": "一定量的双原子理想气体（视为刚性分子）经历一可逆卡诺循环，高温热源温度为 $T_1$，低温热源温度为 $T_2$（$T_1>T_2$）。若气体在高温热源处吸热 $Q_1$，则在一个循环中气体对外做的净功为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：可逆卡诺循环的效率为 $\\eta=1-T_2/T_1$，净功 $W=\\eta Q_1=Q_1(1-T_2/T_1)$，与工作物质是否为双原子气体无关。误选 B 是把放出的热量 $Q_2=Q_1T_2/T_1$ 当作净功；误选 C 把温度比写反，会得到负功；误选 D 错误地引入了自由度因子。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$Q_1\\left(1-\\dfrac{T_2}{T_1}\\right)$"
+          },
+          {
+            "id": "B",
+            "text": "$Q_1\\dfrac{T_2}{T_1}$"
+          },
+          {
+            "id": "C",
+            "text": "$Q_1\\left(1-\\dfrac{T_1}{T_2}\\right)$"
+          },
+          {
+            "id": "D",
+            "text": "$Q_1\\left(1-\\dfrac{T_2}{T_1}\\right)\\cdot\\dfrac{5}{2}$"
+          }
+        ],
+        "answer": "A",
+        "explain": "可逆卡诺循环的效率为 $\\eta=1-T_2/T_1$，净功 $W=\\eta Q_1=Q_1(1-T_2/T_1)$，与工作物质是否为双原子气体无关。误选 B 是把放出的热量 $Q_2=Q_1T_2/T_1$ 当作净功；误选 C 把温度比写反，会得到负功；误选 D 错误地引入了自由度因子。"
+      },
+      "sortOrder": 25
+    },
+    {
+      "code": "GEN-E99D99-25",
+      "role": "training",
+      "kind": "choice",
+      "title": "静电场与高斯定理、稳恒磁场与安培环路 · AI 生成第 25 题",
+      "material": "用波长 $\\lambda=600\\ \\text{nm}$ 的单色光垂直照射一光栅，光栅常数 $d=3.0\\ \\mu\\text{m}$。若缝宽 $a$ 满足 $a=d/3$，则屏上实际能观察到的主极大最高级次为：",
+      "question": "请选出正确答案。",
+      "requirement": "先自己判断，再选一项；选错会有追问。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "答案正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "把题干里的关键词圈出来，再看四个选项分别差在哪。",
+          "question": "四个选项里哪两个最容易混？它们差在哪个概念上？"
+        },
+        "level2": {
+          "text": "排掉明显不成立的，剩下的两个再对着题干逐字核一遍。"
+        }
+      },
+      "insufficient": {
+        "ask": "先说说你为什么排除掉另外两个。",
+        "summary": "尚未给出排除理由。"
+      },
+      "commentary": "解析：光栅方程 $d\\sin\\theta=k\\lambda$ 给出 $|k|\\le d/\\lambda=5$，但 $a=d/3$ 使第 $k=\\pm3,\\pm6,\\dots$ 级主极大因单缝衍射的缺级条件 $k=d/a\\cdot m$ 而缺失，故实际可观察到的最高级次为 $k=\\pm4$。误选 C 只用了光栅方程而漏掉缺级；误选 A 把缺级级次 $3$ 当作最高级次；误选 D 则把缺级条件与主极大条件混淆。\n—— AI 按大纲生成，未经教师审核",
+      "checker": {
+        "kind": "choice",
+        "options": [
+          {
+            "id": "A",
+            "text": "$3$"
+          },
+          {
+            "id": "B",
+            "text": "$4$"
+          },
+          {
+            "id": "C",
+            "text": "$5$"
+          },
+          {
+            "id": "D",
+            "text": "$2$"
+          }
+        ],
+        "answer": "B",
+        "explain": "光栅方程 $d\\sin\\theta=k\\lambda$ 给出 $|k|\\le d/\\lambda=5$，但 $a=d/3$ 使第 $k=\\pm3,\\pm6,\\dots$ 级主极大因单缝衍射的缺级条件 $k=d/a\\cdot m$ 而缺失，故实际可观察到的最高级次为 $k=\\pm4$。误选 C 只用了光栅方程而漏掉缺级；误选 A 把缺级级次 $3$ 当作最高级次；误选 D 则把缺级条件与主极大条件混淆。"
+      },
+      "sortOrder": 26
+    },
+    {
+      "code": "EP-R1",
+      "role": "retest",
+      "kind": "numeric",
+      "title": "独立复测：理想气体等温膨胀做功",
+      "material": "$1\\,\\text{mol}$ 理想气体在恒定温度 $T = 300\\,\\text{K}$ 下等温膨胀，体积从 $V_1$ 变为 $V_2 = 2V_1$。取 $R = 8.31\\,\\text{J/(mol\\cdot K)}$，$\\ln 2 \\approx 0.693$。",
+      "question": "气体对外做的功 $W$ 约为多少（保留整数，单位 J）？",
+      "requirement": "复测期间不提供提示；写出最终数值并带单位（J）。",
+      "rubric": {
+        "items": [
+          {
+            "key": "k",
+            "label": "物理规律与公式取对"
+          },
+          {
+            "key": "l",
+            "label": "数值与单位换算正确"
+          }
+        ],
+        "passAll": true
+      },
+      "hints": {
+        "level1": {
+          "text": "复测期间不提供提示。"
+        },
+        "level2": {
+          "text": "复测期间不提供提示。"
+        }
+      },
+      "insufficient": {
+        "ask": "复测期间不提供提示，请直接作答。",
+        "summary": "复测中未提供提示。"
+      },
+      "commentary": "复测讲评：等温过程 $W = \\nu RT \\ln(V_2/V_1) = 1 \\times 8.31 \\times 300 \\times 0.693 \\approx 1728\\,\\text{J}$。",
+      "checker": {
+        "kind": "numeric",
+        "expected": 1728,
+        "tolerance": 5,
+        "unit": "J"
+      },
+      "sortOrder": 27
+    }
+  ]
+}

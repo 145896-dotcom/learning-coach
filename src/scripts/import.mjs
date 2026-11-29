@@ -3,7 +3,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { openDatabase, nowIso, audit } from '../db.mjs';
+import { openDatabase, nowIso, audit, transaction } from '../db.mjs';
 
 const file = process.argv[2];
 if (!file) {
@@ -56,6 +56,10 @@ for (let i = exercises.length - 1; i >= 0; i -= 1) {
   if (blocked.some((b) => b.code === ex.code && (!b.course || b.course === payload.course))) exercises.splice(i, 1);
 }
 const blockedCount = beforeBlock - exercises.length;
+if (exercises.length === 0) {
+  console.error('应用下线清单后没有剩余可导入题目');
+  process.exit(1);
+}
 
 // 答案订正层：人工复核发现题库答案有误时，写进 data/answer-overrides.json，导入时自动套用
 const overridePath = resolve(process.cwd(), 'data', 'answer-overrides.json');
@@ -136,51 +140,54 @@ for (const ex of exercises) {
   seen.add(ex.code);
 }
 
-const latest = db.prepare('SELECT * FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC LIMIT 1').get(payload.course);
-const versionNo = (latest?.version_no || 0) + 1;
-const label = payload.label || `导入 · 第 ${versionNo} 版（草稿）`;
-
-const info = db.prepare(`INSERT INTO pack_versions
-  (course_id, version_no, status, label, rubric_json, requires_signoff, created_by, created_at, note)
-  VALUES (?, ?, 'draft', ?, '{}', 1, 'import', ?, ?)`)
-  .run(payload.course, versionNo, label, nowIso(), payload.note || `从 ${file} 导入，待教师复核后发布`);
-const versionId = Number(info.lastInsertRowid);
-
-let order = 0;
-for (const ex of exercises) {
-  order += 1;
-  db.prepare(`INSERT INTO exercises
-    (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json,
-     insufficient_json, commentary, checker_json, pair_code, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(
-      versionId,
-      ex.code,
-      ex.role === 'retest' ? 'retest' : 'training',
-      ex.kind,
-      ex.title,
-      ex.material || '',
-      ex.question,
-      ex.requirement || '',
-      JSON.stringify(ex.rubric || { items: [{ key: 'k', label: '达标' }], passAll: true }),
-      JSON.stringify(ex.hints || { level1: { text: '再看一遍题目要求。' }, level2: { text: '把中间一步写出来。' } }),
-      JSON.stringify(ex.insufficient || { ask: '先写下你的判断。', summary: '信息不足。' }),
-      ex.commentary || '',
-      JSON.stringify(ex.checker || { kind: 'open' }),
-      ex.pairCode || ex.code,
-      ex.sortOrder ?? order,
-    );
-}
-
-audit(db, { actorKind: 'system', actorName: 'import', action: 'import_pack', target: payload.course, detail: { file, versionNo, count: exercises.length } });
-
-// --publish：直接上线（用于批量导入演示题库）。签认人留空，界面仍显示“待教师签认”。
 const shouldPublish = process.argv.includes('--publish');
-if (shouldPublish) {
-  db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(payload.course);
-  db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = 'import' WHERE id = ?")
-    .run(nowIso(), versionId);
-}
+const versionNo = transaction(db, (tx) => {
+  const latest = tx.prepare('SELECT * FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC LIMIT 1').get(payload.course);
+  const nextVersion = (latest?.version_no || 0) + 1;
+  const label = payload.label || `导入 · 第 ${nextVersion} 版（草稿）`;
+
+  const info = tx.prepare(`INSERT INTO pack_versions
+    (course_id, version_no, status, label, rubric_json, requires_signoff, created_by, created_at, note)
+    VALUES (?, ?, 'draft', ?, '{}', 1, 'import', ?, ?)`)
+    .run(payload.course, nextVersion, label, nowIso(), payload.note || `从 ${file} 导入，待教师复核后发布`);
+  const versionId = Number(info.lastInsertRowid);
+
+  let order = 0;
+  for (const ex of exercises) {
+    order += 1;
+    tx.prepare(`INSERT INTO exercises
+      (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json,
+       insufficient_json, commentary, checker_json, pair_code, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        versionId,
+        ex.code,
+        ex.role === 'retest' ? 'retest' : 'training',
+        ex.kind,
+        ex.title,
+        ex.material || '',
+        ex.question,
+        ex.requirement || '',
+        JSON.stringify(ex.rubric || { items: [{ key: 'k', label: '达标' }], passAll: true }),
+        JSON.stringify(ex.hints || { level1: { text: '再看一遍题目要求。' }, level2: { text: '把中间一步写出来。' } }),
+        JSON.stringify(ex.insufficient || { ask: '先写下你的判断。', summary: '信息不足。' }),
+        ex.commentary || '',
+        JSON.stringify(ex.checker || { kind: 'open' }),
+        ex.pairCode || ex.code,
+        ex.sortOrder ?? order,
+      );
+  }
+
+  audit(tx, { actorKind: 'system', actorName: 'import', action: 'import_pack', target: payload.course, detail: { file, versionNo: nextVersion, count: exercises.length } });
+
+  // --publish：直接上线（用于批量导入演示题库）。签认人留空，界面仍显示“待教师签认”。
+  if (shouldPublish) {
+    tx.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(payload.course);
+    tx.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = 'import' WHERE id = ?")
+      .run(nowIso(), versionId);
+  }
+  return nextVersion;
+});
 
 console.log(`已导入 ${exercises.length} 道题到「${course.name}」v${versionNo}（${shouldPublish ? '已发布' : '草稿'}）。`);
 if (appliedOverrides > 0) console.log(`其中 ${appliedOverrides} 道的答案按 data/answer-overrides.json 做了订正。`);

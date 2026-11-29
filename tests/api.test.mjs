@@ -350,6 +350,61 @@ test('AI 自动判分：模型返回结构化评分，抽检可复核', async ()
   }
 });
 
+test('教材库可以检索与筛选', async () => {
+  const all = await makeClient()('GET', '/api/books');
+  assert.equal(all.status, 200);
+  assert.ok(all.json.total >= 20, `应至少 20 本书，实际 ${all.json.total}`);
+
+  const sample = all.json.books[0];
+  for (const field of ['title', 'authors', 'category', 'kind', 'courses']) {
+    assert.ok(field in sample, `书目缺少字段 ${field}`);
+  }
+  assert.ok(all.json.facets.categories.length >= 3);
+
+  const byTitle = await makeClient()('GET', `/api/books?q=${encodeURIComponent('数据结构')}`);
+  assert.ok(byTitle.json.total >= 1, '按书名检索应有结果');
+  assert.ok(byTitle.json.books.every((b) => JSON.stringify(b).includes('数据结构')));
+
+  const byIsbn = await makeClient()('GET', `/api/books?q=${encodeURIComponent('978-7-04-058981-8')}`);
+  assert.ok(byIsbn.json.total >= 1, '按 ISBN 检索应有结果');
+
+  const byCourse = await makeClient()('GET', '/api/books?course=calculus');
+  assert.ok(byCourse.json.total >= 1);
+  assert.ok(byCourse.json.books.every((b) => b.courses.includes('calculus')));
+
+  const byCategory = await makeClient()('GET', `/api/books?category=${encodeURIComponent('专业课 · 408')}`);
+  assert.ok(byCategory.json.total >= 4, '408 方向应至少 4 本');
+
+  const none = await makeClient()('GET', `/api/books?q=${encodeURIComponent('不存在的书名xyz')}`);
+  assert.equal(none.json.total, 0);
+});
+
+test('教材库只有管理员能改', async () => {
+  const anon = await makeClient()('POST', '/api/books', { title: '偷偷加的书' });
+  assert.ok([401, 403].includes(anon.status), '未登录应被拒');
+
+  await admin('POST', '/api/auth/login', { username: 'admin', password: 'admin-pass' });
+  const created = await admin('POST', '/api/books', {
+    title: '测试用书',
+    authors: '测试作者',
+    publisher: '测试出版社',
+    category: '公共基础课',
+    kind: '参考书',
+    courses: ['physics'],
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.json.book.title, '测试用书');
+  assert.deepEqual(created.json.book.courses, ['physics']);
+
+  const updated = await admin('PUT', `/api/books/${created.json.book.id}`, { year: '2024' });
+  assert.equal(updated.json.book.year, '2024');
+
+  const removed = await admin('DELETE', `/api/books/${created.json.book.id}`);
+  assert.equal(removed.status, 200);
+
+  const after = await makeClient()('GET', `/api/books/${created.json.book.id}`);
+  assert.equal(after.status, 404);
+});
 test('受试者编号必须有激活码才能认领', async () => {
   const participants = await assistant('GET', '/api/assistant/participants?course=programming');
   const target = participants.json.participants.find((p) => p.code === 'P-T03');
@@ -399,7 +454,7 @@ test('开放题不下发伪判定', async () => {
   const list = await client('GET', '/api/student/exercises?course=data-structures');
   const row = db.prepare(`
     SELECT e.id FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id
-    WHERE p.status = 'published' AND p.course_id = 'data-structures' AND e.kind = 'open' LIMIT 1
+    WHERE p.status = 'published' AND p.course_id = 'data-structures' AND e.role = 'training' AND e.kind = 'open' LIMIT 1
   `).get();
   assert.ok(row, '数据结构应有开放题');
   const res = await client('POST', '/api/student/preview', { exerciseId: row.id, body: '这段两层循环的时间复杂度是 O(n^2)，因为内层执行 n(n-1)/2 次。' });
@@ -411,7 +466,7 @@ test('匿名导出不含组别以外的身份信息，CSV 可下载', async () =
   await admin('POST', '/api/auth/login', { username: 'admin', password: 'admin-pass' });
   const exported = await admin('GET', '/api/admin/export');
   assert.equal(exported.status, 200);
-  assert.equal(exported.json.courses.length, 16);
+  assert.equal(exported.json.courses.length, 17);
   const english = exported.json.courses.find((c) => c.code === 'english');
   assert.ok(english.samples.length === 20);
   assert.ok(!JSON.stringify(exported.json).includes('password'));
@@ -420,4 +475,205 @@ test('匿名导出不含组别以外的身份信息，CSV 可下载', async () =
   assert.equal(csv.status, 200);
   assert.match(csv.text, /匿名编号/);
   assert.match(csv.text, /题包版本/);
+});
+
+test('不变量：首次提交不泄露参考答案，订正后才下发，他人不可越权读取（IDOR）', async () => {
+  const s1 = makeClient();
+  const s2 = makeClient();
+  await s1('POST', '/api/student/session', {});
+  await s1('POST', '/api/student/consent', { share: true, model: false });
+  await s2('POST', '/api/student/session', {});
+  await s2('POST', '/api/student/consent', { share: true, model: false });
+
+  const list = await s1('GET', '/api/student/exercises?course=english');
+  const choice = list.json.exercises.find((e) => e.kind === 'choice');
+  assert.ok(choice, '英语应有选择题');
+
+  const first = await s1('POST', '/api/student/attempts', { exerciseId: choice.id, body: 'A' });
+  assert.equal(first.status, 200);
+  assert.equal(first.json.reference, undefined);
+  const attemptId = first.json.attempt.id;
+
+  const beforeCorr = await s1('GET', `/api/student/attempts/${attemptId}`);
+  assert.equal(beforeCorr.status, 200);
+  assert.equal(beforeCorr.json.reference, null, '订正前不得下发参考答案');
+
+  // IDOR：另一名学生不能读取、要提示或订正他人的作答
+  assert.equal((await s2('GET', `/api/student/attempts/${attemptId}`)).status, 403);
+  assert.equal((await s2('POST', `/api/student/attempts/${attemptId}/hint`, { level: 1 })).status, 403);
+  assert.equal((await s2('POST', `/api/student/attempts/${attemptId}/correction`, { body: 'B' })).status, 403);
+
+  const corr = await s1('POST', `/api/student/attempts/${attemptId}/correction`, { body: 'B' });
+  assert.equal(corr.status, 200);
+  assert.ok(corr.json.reference && corr.json.reference.answer, '订正后才应下发参考答案');
+
+  const afterCorr = await s1('GET', `/api/student/attempts/${attemptId}`);
+  assert.ok(afterCorr.json.reference && afterCorr.json.reference.answer);
+});
+
+test('不变量：复测永不泄露答案、解析、提示或预览判定', async () => {
+  const retestEx = db.prepare(`
+    SELECT e.id FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id
+    WHERE p.status = 'published' AND e.role = 'retest' LIMIT 1
+  `).get();
+  assert.ok(retestEx, '应有已发布的复测题');
+
+  const probe = makeClient();
+  await probe('POST', '/api/student/session', {});
+  const preview = await probe('POST', '/api/student/preview', { exerciseId: retestEx.id, body: 'stock <= 3' });
+  assert.equal(preview.status, 403);
+  assert.equal(preview.json.error.code, 'retest_locked');
+
+  // 使用前面测试中 P-T01 已提交的 retest_first 尝试
+  const participants = await assistant('GET', '/api/assistant/participants?course=programming');
+  const p01 = participants.json.participants.find((p) => p.code === 'P-T01');
+  const retestAttempt = db.prepare("SELECT id FROM attempts WHERE participant_id = ? AND stage = 'retest_first'").get(p01.participantId);
+  assert.ok(retestAttempt, 'P-T01 应有复测记录');
+
+  const holder = makeClient();
+  await holder('POST', '/api/student/session', { code: 'P-T01', claim: p01.claimCode });
+
+  assert.equal((await holder('GET', `/api/student/attempts/${retestAttempt.id}`)).status, 403);
+  assert.equal((await holder('POST', `/api/student/attempts/${retestAttempt.id}/correction`, { body: 'stock <= 3' })).status, 403);
+  assert.equal((await holder('POST', `/api/student/attempts/${retestAttempt.id}/hint`, { level: 1 })).status, 403);
+  assert.equal((await holder('POST', `/api/student/attempts/${retestAttempt.id}/message`, { text: 'stock <= 3' })).status, 403);
+  assert.equal((await holder('POST', `/api/student/attempts/${retestAttempt.id}/summary`, {})).status, 403);
+});
+
+test('安全：激活码连续输错达上限后锁定，不能继续暴力猜解', async () => {
+  const participants = await assistant('GET', '/api/assistant/participants?course=programming');
+  const target = participants.json.participants.find((p) => p.code === 'P-T04');
+  assert.ok(target?.claimCode);
+
+  for (let i = 0; i < 4; i += 1) {
+    const r = await makeClient()('POST', '/api/student/session', { code: 'P-T04', claim: `BAD00${i}` });
+    assert.equal(r.status, 403);
+  }
+  const fifth = await makeClient()('POST', '/api/student/session', { code: 'P-T04', claim: 'BAD004' });
+  assert.equal(fifth.status, 429);
+
+  // 即使此时拿到正确激活码，锁定期内也必须被拒
+  const blockedValid = await makeClient()('POST', '/api/student/session', { code: 'P-T04', claim: target.claimCode });
+  assert.equal(blockedValid.status, 429);
+});
+
+test('安全：/attempts/:id/message 受 AI 额度约束，超额回退规则追问', async () => {
+  const { config } = await import('../src/config.mjs');
+  const realFetch = globalThis.fetch;
+  let aiCalls = 0;
+  const prevDaily = config.aiDailyCalls;
+  const prevPerIp = config.aiPerIpCalls;
+  config.ai.baseUrl = 'http://fake-coach.local';
+  config.ai.apiKey = 'test-key';
+  config.ai.model = 'fake-model';
+  config.aiDailyCalls = 1;
+  config.aiPerIpCalls = 1;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith('http://fake-coach.local')) {
+      aiCalls += 1;
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ observation: 'AI观察', question: 'AI追问？', needsHuman: false }) } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(url, options);
+  };
+
+  try {
+    const c = makeClient();
+    await c('POST', '/api/student/session', {});
+    await c('POST', '/api/student/consent', { share: true, model: true });
+    const list = await c('GET', '/api/student/exercises?course=english');
+    const ex = list.json.exercises.find((e) => e.code === 'EN-T1');
+
+    const first = await c('POST', '/api/student/attempts', {
+      exerciseId: ex.id, body: 'Everyone needs the library open all night.', mode: 'model',
+    });
+    assert.equal(first.status, 200);
+
+    const msg = await c('POST', `/api/student/attempts/${first.json.attempt.id}/message`, {
+      text: 'All students want it open.',
+    });
+    assert.equal(msg.status, 200);
+    assert.equal(msg.json.turn.source, 'rule', '额度耗尽后 message 不应绕过预算继续调模型');
+    assert.ok(aiCalls <= 1, `AI 调用次数不应超过每日上限 1，实际 ${aiCalls}`);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.ai.baseUrl = '';
+    config.ai.apiKey = '';
+    config.ai.model = '';
+    config.aiDailyCalls = prevDaily;
+    config.aiPerIpCalls = prevPerIp;
+  }
+});
+
+test('题包回滚拒绝草稿版本，畸形 URI 参数返回 400', async () => {
+  const draft = await teacherEn('POST', '/api/teacher/packs/english/new-version', { label: '未发布草稿' });
+  assert.equal(draft.status, 200);
+  const badRollback = await teacherEn('POST', `/api/teacher/packs/${draft.json.pack.id}/rollback`, {});
+  assert.equal(badRollback.status, 409);
+  assert.equal(badRollback.json.error.code, 'invalid_rollback_target');
+
+  const badUri = await student('GET', '/api/student/attempts/%ZZ');
+  assert.equal(badUri.status, 400);
+  assert.equal(badUri.json.error.code, 'invalid_uri');
+});
+
+test('多课程动态 Rubric：物理复测返回物理专属评分项，单一项 k 可独立判分', async () => {
+  const review = await admin('GET', '/api/teacher/review?course=physics');
+  assert.equal(review.status, 200);
+  assert.deepEqual(
+    review.json.rubric.map((r) => r.label),
+    ['位移取对', '区分速率与速度'],
+  );
+
+  // 造一条单一项 rubric（只有 k）的复测作答，验证动态校验不强制要求 l
+  const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = 'physics' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+  const exInfo = db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, rubric_json, checker_json)
+    VALUES (?, 'PH-R-SINGLE', 'retest', 'open', '单项复测', 'q', ?, '{}')`)
+    .run(pack.id, JSON.stringify({ items: [{ key: 'k', label: '单位正确' }] }));
+  const learnerInfo = db.prepare("INSERT INTO learners (anon_code, consent_share, created_at, last_seen_at) VALUES ('S-PHYS01', 1, '2026-11-28T00:00:00.000Z', '2026-11-28T00:00:00.000Z')").run();
+  const attemptInfo = db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'physics', ?, ?, 'retest_first', '5 m/s', '2026-11-28T00:00:00.000Z')`)
+    .run(Number(learnerInfo.lastInsertRowid), pack.id, Number(exInfo.lastInsertRowid));
+  const attemptId = Number(attemptInfo.lastInsertRowid);
+  db.prepare("INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (?, 'B-PHYS01', 'pending', '', 'unavailable', '2026-11-28T00:00:00.000Z')")
+    .run(attemptId);
+
+  const scored = await admin('POST', '/api/teacher/scores', { attemptId, k: 1, evidence: '单位无误', lock: true });
+  assert.equal(scored.status, 200);
+  assert.equal(scored.json.score.verdict, 'pass');
+  assert.equal(scored.json.score.k, 1);
+  assert.equal(scored.json.score.l, null);
+});
+
+test('演示模式发布未签认草稿保留待签认状态，签认后发布保留签认人', async () => {
+  const draft1 = await teacherEn('POST', '/api/teacher/packs/english/new-version', { label: '演示未签认版' });
+  assert.equal(draft1.status, 200);
+  const pub1 = await teacherEn('POST', `/api/teacher/packs/${draft1.json.pack.id}/publish`, {});
+  assert.equal(pub1.status, 200);
+  assert.equal(pub1.json.pack.signed_off_by, null, '演示模式未签认发布应保持待签认');
+
+  const draft2 = await teacherEn('POST', '/api/teacher/packs/english/new-version', { label: '演示已签认版' });
+  const signed = await teacherEn('POST', `/api/teacher/packs/${draft2.json.pack.id}/signoff`, {});
+  assert.equal(signed.status, 200);
+  assert.ok(signed.json.pack.signed_off_by);
+  const pub2 = await teacherEn('POST', `/api/teacher/packs/${draft2.json.pack.id}/publish`, {});
+  assert.equal(pub2.status, 200);
+  assert.equal(pub2.json.pack.signed_off_by, signed.json.pack.signed_off_by);
+});
+
+test('并发首次提交保持幂等，不抛出 500 唯一索引错误', async () => {
+  const c = makeClient();
+  await c('POST', '/api/student/session', {});
+  await c('POST', '/api/student/consent', { share: true, model: false });
+  const list = await c('GET', '/api/student/exercises?course=english');
+  const ex = list.json.exercises.find((e) => e.code === 'EN-T1');
+
+  const [r1, r2] = await Promise.all([
+    c('POST', '/api/student/attempts', { exerciseId: ex.id, body: 'Everyone wants longer hours.' }),
+    c('POST', '/api/student/attempts', { exerciseId: ex.id, body: 'Everyone wants longer hours.' }),
+  ]);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  assert.equal(r1.json.attempt.id, r2.json.attempt.id);
 });

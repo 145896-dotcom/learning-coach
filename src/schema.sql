@@ -212,3 +212,26 @@ CREATE TABLE IF NOT EXISTS audits (
 );
 
 CREATE INDEX IF NOT EXISTS ix_audit_at ON audits (at DESC);
+-- 教材库：只存书目元数据（题名、责任者、版次、出版项、ISBN、对应课程与章节），
+-- 不含任何正文内容。检索靠 LIKE，书目规模在几十到几百本，不需要全文索引。
+CREATE TABLE IF NOT EXISTS books (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  title       TEXT NOT NULL,
+  subtitle    TEXT NOT NULL DEFAULT '',
+  authors     TEXT NOT NULL DEFAULT '',
+  edition     TEXT NOT NULL DEFAULT '',
+  publisher   TEXT NOT NULL DEFAULT '',
+  year        TEXT NOT NULL DEFAULT '',
+  isbn        TEXT NOT NULL DEFAULT '',
+  category    TEXT NOT NULL DEFAULT '公共基础课',
+  kind        TEXT NOT NULL DEFAULT '教材',
+  courses     TEXT NOT NULL DEFAULT '',
+  chapters    TEXT NOT NULL DEFAULT '',
+  summary     TEXT NOT NULL DEFAULT '',
+  link        TEXT NOT NULL DEFAULT '',
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
+CREATE INDEX IF NOT EXISTS idx_books_category ON books(category);

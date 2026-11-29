@@ -39,6 +39,8 @@ export const config = {
   mode: (process.env.APP_MODE || 'demo').toLowerCase() === 'pilot' ? 'pilot' : 'demo',
   // 公开演示：开启后全站限流、模型调用有日额度，界面上也会明说“随时清空”
   publicDemo: /^(1|true|yes|on)$/i.test(process.env.PUBLIC_DEMO || ''),
+  // 仅当显式部署在可信反向代理（如 Caddy/Nginx）后时开启，才信任 X-Forwarded-For / X-Forwarded-Proto
+  trustProxy: /^(1|true|yes|on)$/i.test(process.env.TRUST_PROXY || ''),
   requestPerMinute: toInt(process.env.REQUEST_PER_MINUTE, 180),
   aiDailyCalls: toInt(process.env.AI_DAILY_CALLS, 600),
   aiPerIpCalls: toInt(process.env.AI_PER_IP_HOURLY, 40),

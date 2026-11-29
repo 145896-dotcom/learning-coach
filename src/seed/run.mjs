@@ -7,6 +7,7 @@ import { COURSES, PACK_SEEDS } from './content.mjs';
 import { SAMPLES } from './samples.mjs';
 import { assess, sampleResult } from '../domain/checker.mjs';
 import { stratifiedAssign } from '../domain/groups.mjs';
+import { seedBooks } from './books-run.mjs';
 
 const TABLES = ['coach_turns', 'scores', 'attempts', 'favorites', 'learners', 'pilot_sessions', 'participants',
   'assignment_runs', 'samples', 'exercises', 'pack_versions', 'courses', 'auth_sessions', 'users', 'audits', 'meta'];
@@ -228,5 +229,6 @@ export function seedDatabase(db, { force = false, withDemoResults = true, passwo
   setMeta(db, 'app_mode', config.mode);
   audit(db, { actorKind: 'system', actorName: 'seed', action: 'seed', target: 'database', detail: { courses: COURSES.length, sampleStats } });
 
-  return { skipped: false, generated, credentials, sampleStats, seededAt: getMeta(db, 'seeded_at') };
+  const books = seedBooks(db);
+  return { skipped: false, generated, credentials, sampleStats, books, seededAt: getMeta(db, 'seeded_at') };
 }
