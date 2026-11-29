@@ -1295,3 +1295,21 @@ pre.summary {
 .access-item:hover { border-color: var(--border-glow); background: var(--surface-hover); }
 .access-name { display: block; font-size: 13px; color: var(--accent-bright); font-weight: 550; }
 .access-note { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+/* ---------- 掌握度（双轨进度条） ---------- */
+.kp-list { display: flex; flex-direction: column; }
+.kp-row { padding: 14px 2px; border-top: 1px solid var(--border); }
+.kp-row:first-child { border-top: 0; padding-top: 4px; }
+.kp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.kp-bars { display: grid; grid-template-columns: 62px minmax(80px, 1fr) 120px; gap: 7px 10px; align-items: center; }
+.kp-track { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.kp-fill { height: 100%; border-radius: 999px; background: var(--accent-solid); transition: width .3s ease; }
+.kp-fill.scaffold { background: var(--warn); }
+@media (max-width: 720px) {
+  .kp-bars { grid-template-columns: 56px 1fr 92px; }
+}
+
+/* ---------- 知识点标签编辑（教师端） ---------- */
+.tag-grid { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.tag-grid label { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); }
+.kp-manage-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.kp-manage-row:last-child { border-bottom: 0; }

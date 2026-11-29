@@ -36,6 +36,9 @@ const state = {
   reference: null,
   favorites: [],
   progress: [],
+  masteryOverview: null,
+  masteryDetail: null,
+  masteryCourse: '',
   retest: null,
   retestCourse: '',
   summary: null,
@@ -87,6 +90,7 @@ const ICONS = {
   progress: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   retest: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>',
   favorites: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z" stroke-linejoin="round"/></svg>',
+  mastery: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19V5M4 19h16"/><path d="M8 16v-3M12 16V9M16 16v-5" stroke-linecap="round"/></svg>',
   menu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
 };
 
@@ -190,7 +194,7 @@ async function boot() {
     state.publicDemo = Boolean(data.publicDemo);
     if (state.learner) {
       state.retestCourse = state.learner.participant?.courseId || state.courses[0]?.code || 'english';
-      await Promise.all([loadFavorites(), loadProgress()]);
+      await Promise.all([loadFavorites(), loadProgress(), loadMasteryOverview()]);
     }
     render();
   } catch (error) {
@@ -217,6 +221,31 @@ async function loadFavorites() {
 
 async function loadProgress() {
   try { state.progress = (await api('/api/student/progress')).courses; } catch { state.progress = []; }
+}
+
+async function loadMasteryOverview() {
+  try {
+    const data = await api('/api/student/mastery');
+    state.masteryOverview = data.courses || [];
+    if (!state.masteryCourse) {
+      const withEvidence = state.masteryOverview.find((c) => c.evidenceCount > 0) || state.masteryOverview.find((c) => c.configured);
+      state.masteryCourse = withEvidence?.code || state.courses[0]?.code || '';
+    }
+  } catch {
+    state.masteryOverview = [];
+  }
+}
+
+async function loadMasteryDetail(courseCode) {
+  const target = courseCode || state.masteryCourse;
+  if (!target) return;
+  state.masteryCourse = target;
+  try { state.masteryDetail = await api(`/api/student/mastery?course=${encodeURIComponent(target)}`); }
+  catch { state.masteryDetail = null; }
+}
+
+function totalMasteredCount() {
+  return (state.masteryOverview || []).reduce((sum, course) => sum + (course.masteredCount || 0), 0);
 }
 
 async function loadLibrary() {
@@ -358,6 +387,9 @@ function renderShell() {
         </button>
         <button class="nav-item ${state.nav === 'progress' ? 'active' : ''}" data-action="go-nav" data-nav="progress">
           ${ICONS.progress}<span>我的进度</span><span class="nav-count">${totalProgressCount()}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'mastery' ? 'active' : ''}" data-action="go-nav" data-nav="mastery">
+          ${ICONS.mastery}<span>掌握度</span><span class="nav-count">${totalMasteredCount() || ''}</span>
         </button>
         <button class="nav-item ${state.nav === 'retest' ? 'active' : ''}" data-action="go-nav" data-nav="retest">
           ${ICONS.retest}<span>48h 复测</span>
@@ -838,7 +870,9 @@ function renderCmdBar() {  const course = state.course ? state.courses.find((c) 
 
 function renderMainView() {
   if (state.nav === 'library') return renderLibraryView();
-  if (state.nav === 'progress') return renderProgressView();  if (state.nav === 'retest') return renderRetestView();
+  if (state.nav === 'progress') return renderProgressView();
+  if (state.nav === 'mastery') return renderMasteryView();
+  if (state.nav === 'retest') return renderRetestView();
   if (state.nav === 'favorites') return renderFavoritesView();
   if (state.nav === 'library') return renderLibraryView();
   if (state.subview === 'exercise') return renderExercise();
@@ -1182,6 +1216,77 @@ function renderProgressView() {
   </div>` : '<div class="panel"><div class="empty">还没有作答记录，去「探索课程」挑一道题开始吧。</div></div>'}`;
 }
 
+function renderMasteryView() {
+  const detail = state.masteryDetail;
+  const overview = state.masteryOverview || [];
+  const current = overview.find((c) => c.code === state.masteryCourse) || null;
+  const selectHtml = `
+    <select id="mastery-course-select" aria-label="选择掌握度课程" style="width:auto;min-width:220px">
+      ${overview.filter((c) => c.configured || c.evidenceCount > 0).map((c) => `<option value="${esc(c.code)}" ${state.masteryCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('') || '<option value="">暂无已配置知识点的课程</option>'}
+    </select>`;
+
+  let body = '';
+  if (!detail) {
+    body = '<div class="panel"><div class="empty">正在加载掌握度…</div></div>';
+  } else if (!detail.available) {
+    body = `<div class="panel"><div class="empty">${esc(detail.reason || '这门课的知识点还没整理。')}</div></div>`;
+  } else {
+    const stateLabel = { insufficient: ['badge-neutral', '证据不足'], learning: ['badge-warn', '待巩固'], mastered: ['badge-ok', '已掌握'] };
+    body = `
+    <div class="panel" style="margin-bottom:16px">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="tiny muted">本课程知识点</div>
+          <div class="mono" style="font-size:20px;font-weight:700">${detail.masteredCount} / ${detail.kpCount}<span class="tiny muted" style="font-weight:400;margin-left:6px">已独立掌握</span></div>
+        </div>
+        <div class="tiny muted" style="max-width:520px">独立轨只统计“按时、非提前、已锁定的复测”证据；训练首答与订正进入支架轨。两个进度条分开显示，避免把“在提示下做对”当成掌握。</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="kp-list">
+        ${detail.kps.map((kp) => {
+          const [badgeCls, badgeLabel] = stateLabel[kp.independent.state] || ['badge-neutral', '证据不足'];
+          const remaining = Math.max(0, (detail.independentMinEvidence || 3) - kp.independent.evidenceCount);
+          return `
+          <div class="kp-row">
+            <div class="kp-head">
+              <strong>${esc(kp.name)}</strong>
+              <span class="badge ${badgeCls}">${badgeLabel}</span>
+            </div>
+            <div class="kp-bars">
+              <span class="tiny muted">独立轨</span>
+              <div class="kp-track"><div class="kp-fill" style="width:${kp.independent.scorePct == null ? 0 : Math.max(3, kp.independent.scorePct)}%"></div></div>
+              <span class="tiny mono muted">${kp.independent.evidenceCount} 条 · ${kp.independent.scorePct == null ? '—' : `${kp.independent.scorePct}%`}</span>
+              <span class="tiny muted">支架轨</span>
+              <div class="kp-track"><div class="kp-fill scaffold" style="width:${kp.scaffold.scorePct == null ? 0 : Math.max(3, kp.scaffold.scorePct)}%"></div></div>
+              <span class="tiny mono muted">${kp.scaffold.evidenceCount} 条 · ${kp.scaffold.scorePct == null ? '—' : `${kp.scaffold.scorePct}%`}</span>
+            </div>
+            ${kp.independent.state === 'insufficient' && remaining > 0 ? `<div class="tiny muted">还差 ${remaining} 条独立复测证据才显示是否掌握。</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+    ${detail.recommend ? `
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head"><h3>推荐下一题</h3><span class="badge badge-info">${esc(detail.recommend.kpName)}</span></div>
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="small"><span class="mono tiny muted">${esc(detail.recommend.code)}</span> ${esc(detail.recommend.title)}</div>
+          <div class="tiny muted">${esc(detail.recommend.reason)}</div>
+        </div>
+        <button class="btn btn-primary" data-action="mastery-start" data-id="${detail.recommend.exerciseId}">开始这道题</button>
+      </div>
+    </div>` : ''}`;
+  }
+
+  return `
+  <div class="page-header">
+    <div><h1>掌握度</h1><p>${current ? `${esc(current.name)}：${current.evidenceCount} 条学习证据` : '按知识点看“独立掌握”与“在支架下进步”两条轨。'}</p></div>
+    ${selectHtml}
+  </div>
+  ${body}`;
+}
+
 function renderRetestView() {
   const r = state.retest;
   const selectHtml = `
@@ -1398,10 +1503,20 @@ root.addEventListener('click', async (event) => {
     state.railOpen = false;
     if (state.nav === 'courses' && state.subview !== 'grid' && !state.course) state.subview = 'grid';
     if (state.nav === 'progress') await loadProgress();
+    if (state.nav === 'mastery') { await loadMasteryOverview(); await loadMasteryDetail(); }
     if (state.nav === 'retest') await loadRetest();
     if (state.nav === 'favorites') await loadFavorites();
       if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
     render();
+    return;
+  }
+  if (action === 'mastery-start') {
+    state.course = state.masteryCourse;
+    state.nav = 'courses';
+    state.subview = 'exercise';
+    await withBusy(el, async () => {
+      await openExercise(Number(el.dataset.id));
+    });
     return;
   }
 
@@ -1619,6 +1734,10 @@ root.addEventListener('change', async (event) => {
   if (event.target.id === 'lib-kind') { state.libraryKind = event.target.value; refreshLibraryResults(); return; }
   if (event.target.id === 'retest-course-select') {
     await loadRetest(event.target.value);
+    render();
+  }
+  if (event.target.id === 'mastery-course-select') {
+    await loadMasteryDetail(event.target.value);
     render();
   }
 });

@@ -5,6 +5,7 @@ import { blindCode } from '../auth.mjs';
 import { classifyRetest, retestGate } from '../domain/retest.mjs';
 import { autoGrade } from '../domain/scoring.mjs';
 import { chooseOption } from '../domain/checker.mjs';
+import { recordIndependentEvidence } from '../domain/mastery.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { getLearner, parseExercise, activePack } from './shared.mjs';
@@ -202,6 +203,8 @@ export default function registerRetest(router) {
     } catch (error) {
       autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote, message: error.message };
     }
+    // 判分锁定后才生成独立掌握度证据；pending 留待人工判分后再补
+    if (autoGraded.done) recordIndependentEvidence(ctx.db, attemptId);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), 'system', 'scoring', 'retest_autograde', String(attemptId), JSON.stringify({
         consentModel,

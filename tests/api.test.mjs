@@ -15,6 +15,8 @@ process.env.AI_MODEL = '';
 
 const { openDatabase } = await import('../src/db.mjs');
 const { seedDatabase } = await import('../src/seed/run.mjs');
+const { seedKnowledge } = await import('../src/seed/knowledge-run.mjs');
+const { backfillLearning } = await import('../src/domain/backfill.mjs');
 const { createApp } = await import('../src/app.mjs');
 
 const db = openDatabase();
@@ -28,6 +30,9 @@ const seeded = seedDatabase(db, {
   },
 });
 assert.equal(seeded.skipped, false);
+// 知识点在种子库上建立一次：后续复测/训练提交会自动产生掌握度证据
+const knowledgeSeed = seedKnowledge(db);
+assert.ok(knowledgeSeed.some((item) => item.course === 'english'), '应给英语写入知识点');
 
 const server = createServer(createApp({ db, logger: { error() {}, warn() {} } }));
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -1156,4 +1161,120 @@ test('补判重跑：未同意模型不发请求；重跑幂等且不新增评�
     config.ai.apiKey = '';
     config.ai.model = '';
   }
+});
+
+test('知识点种子幂等，学生掌握度只看自己的证据且不泄露答案', async () => {
+  const before = db.prepare("SELECT COUNT(*) AS n FROM knowledge_points WHERE course_id = 'english'").get().n;
+  seedKnowledge(db, { courses: ['english'] });
+  const after = db.prepare("SELECT COUNT(*) AS n FROM knowledge_points WHERE course_id = 'english'").get().n;
+  assert.equal(after, before, '重复播种不应新增知识点');
+  const tagged = db.prepare(`
+    SELECT COUNT(DISTINCT ek.exercise_id) AS n FROM exercise_kc ek
+    JOIN knowledge_points k ON k.id = ek.kp_id WHERE k.course_id = 'english'
+  `).get().n;
+  assert.ok(tagged >= 20, `英语已标注题数应覆盖试点题包，实际 ${tagged}`);
+
+  const c = makeClient();
+  const session = await c('POST', '/api/student/session', {});
+  const learnerCode = session.json.learner.code;
+  const overview = await c('GET', '/api/student/mastery');
+  assert.equal(overview.status, 200);
+  const english = overview.json.courses.find((item) => item.code === 'english');
+  assert.ok(english.configured, '英语应已配置知识点');
+  const empty = await c('GET', '/api/student/mastery?course=english');
+  assert.equal(empty.json.available, true);
+  assert.equal(empty.json.kps.length, 7);
+  assert.ok(empty.json.recommend && empty.json.recommend.exerciseId, '没有记录时应推荐一道没做过的题');
+  const serialized = JSON.stringify(empty.json);
+  assert.doesNotMatch(serialized, /"answer"/, '掌握度接口不得返回答案');
+  assert.doesNotMatch(serialized, /"explain"/, '掌握度接口不得返回解析');
+
+  const list = await c('GET', '/api/student/exercises?course=english');
+  const enT1 = list.json.exercises.find((e) => e.code === 'EN-T1');
+  await c('POST', '/api/student/consent', { share: true, model: false });
+  const submitted = await c('POST', '/api/student/attempts', {
+    exerciseId: enT1.id, body: 'Everyone needs the library to stay open all night.', elapsedSec: 30,
+  });
+  assert.equal(submitted.status, 200);
+
+  const detail = await c('GET', '/api/student/mastery?course=english');
+  const kc1 = detail.json.kps.find((kp) => kp.name === '建议表达');
+  assert.equal(kc1.scaffold.evidenceCount, 1, '首答应记入支架轨');
+  assert.equal(kc1.independent.evidenceCount, 0, '训练不能推动独立轨');
+  assert.equal(kc1.independent.state, 'insufficient');
+
+  const other = makeClient();
+  await other('POST', '/api/student/session', {});
+  const otherDetail = await other('GET', '/api/student/mastery?course=english');
+  const otherKc1 = otherDetail.json.kps.find((kp) => kp.name === '建议表达');
+  assert.equal(otherKc1.scaffold.evidenceCount, 0, '不能读到别人的掌握度');
+  assert.equal((await makeClient()('GET', '/api/student/mastery?course=english')).status, 401);
+  void learnerCode;
+});
+
+test('教师可改已发布题的知识点标签；掌握度按课程聚合且小样本只给计数', async () => {
+  const knowledge = await teacherEn('GET', '/api/teacher/knowledge?course=english');
+  assert.equal(knowledge.status, 200);
+  assert.ok(knowledge.json.kps.length >= 7);
+  assert.ok(knowledge.json.exercises.length >= 7);
+  const fallbackTagged = knowledge.json.exercises.find((ex) => ex.kpIds.length > 0);
+  assert.ok(fallbackTagged, '试点题包应已有知识点标签');
+  const suggestKp = knowledge.json.kps.find((kp) => kp.name === '建议表达');
+  const tagged = await teacherEn('PATCH', `/api/teacher/exercises/${fallbackTagged.id}/knowledge`, { kpIds: [suggestKp.id], weights: { [suggestKp.id]: 3 } });
+  assert.equal(tagged.status, 200, '已发布题允许改知识点（元数据例外）');
+  const relisted = await teacherEn('GET', '/api/teacher/knowledge?course=english');
+  const updated = relisted.json.exercises.find((ex) => ex.id === fallbackTagged.id);
+  assert.deepEqual(updated.kpIds, [suggestKp.id]);
+  assert.equal(updated.weights[suggestKp.id], 3);
+  assert.ok(db.prepare("SELECT 1 AS ok FROM audits WHERE action = 'tag_exercise' LIMIT 1").get());
+
+  const programming = await teacherPg('GET', '/api/teacher/knowledge?course=programming');
+  assert.equal(programming.status, 200);
+  const pgKp = programming.json.kps[0];
+  const cross = await teacherEn('PATCH', `/api/teacher/exercises/${fallbackTagged.id}/knowledge`, { kpIds: [pgKp.id] });
+  assert.equal(cross.status, 400);
+  assert.equal(cross.json.error.code, 'invalid_kp');
+  assert.equal((await teacherPg('PATCH', `/api/teacher/exercises/${fallbackTagged.id}/knowledge`, { kpIds: [] })).status, 403);
+
+  const mastery = await teacherEn('GET', '/api/teacher/mastery?course=english');
+  assert.equal(mastery.status, 200);
+  assert.ok(mastery.json.kps.length >= 7);
+  assert.ok(mastery.json.coverage.ratio > 0);
+  assert.ok(mastery.json.kps.every((kp) => typeof kp.smallSample === 'boolean'));
+  assert.ok(mastery.json.kps.some((kp) => kp.smallSample === true && kp.independentAvgPct === null), '小样本不给百分比');
+
+  // 版本复制不丢知识点标签
+  const draft = await teacherEn('POST', '/api/teacher/packs/english/new-version', { label: '知识点复制验证' });
+  assert.equal(draft.status, 200);
+  const newEnT1 = db.prepare("SELECT id FROM exercises WHERE pack_version_id = ? AND code = 'EN-T1'").get(draft.json.pack.id);
+  const copied = db.prepare('SELECT COUNT(*) AS n FROM exercise_kc WHERE exercise_id = ?').get(newEnT1.id).n;
+  assert.ok(copied >= 1, '新版本应复制知识点标签');
+});
+
+test('复测锁定后按评分项产生独立证据；历史回填幂等', async () => {
+  const learner = db.prepare("SELECT id FROM learners WHERE anon_code = 'E-T12'").get();
+  assert.ok(learner, 'AI 自动判分测试里的 E-T12 应存在');
+  const events = db.prepare("SELECT kind, COUNT(*) AS n FROM mastery_events WHERE learner_id = ? GROUP BY kind").all(learner.id);
+  const independent = events.find((row) => row.kind === 'independent')?.n || 0;
+  assert.equal(independent, 3, '复测三项 rubric 应各产生一条独立证据（人工改判覆盖同一事件）');
+  const snapshot = db.prepare(`
+    SELECT COUNT(*) AS n, SUM(independent_count) AS total FROM mastery WHERE learner_id = ?
+  `).get(learner.id);
+  assert.ok(snapshot.n >= 3);
+  assert.equal(snapshot.total, 3);
+
+  // 第一次回填会把历史上直接写入的作答补齐；第二次必须完全幂等
+  backfillLearning(db);
+  const before = {
+    metrics: db.prepare('SELECT COUNT(*) AS n FROM attempt_metrics').get().n,
+    events: db.prepare('SELECT COUNT(*) AS n FROM mastery_events').get().n,
+    mastery: db.prepare('SELECT COUNT(*) AS n FROM mastery').get().n,
+  };
+  backfillLearning(db);
+  const after = {
+    metrics: db.prepare('SELECT COUNT(*) AS n FROM attempt_metrics').get().n,
+    events: db.prepare('SELECT COUNT(*) AS n FROM mastery_events').get().n,
+    mastery: db.prepare('SELECT COUNT(*) AS n FROM mastery').get().n,
+  };
+  assert.deepEqual(after, before, '重复回填不应新增指标/证据/快照行');
 });

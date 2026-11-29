@@ -155,6 +155,58 @@ CREATE TABLE IF NOT EXISTS attempt_metrics (
   updated_at   TEXT NOT NULL
 );
 
+-- 知识点树：课程 → 知识点（parent_id 预留二级）。source 标记 seed/derived/teacher。
+CREATE TABLE IF NOT EXISTS knowledge_points (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id  TEXT NOT NULL REFERENCES courses(code),
+  code       TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  parent_id  INTEGER REFERENCES knowledge_points(id),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  source     TEXT NOT NULL DEFAULT 'teacher',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (course_id, code)
+);
+
+-- 题 × 知识点。weight 作为难度 b（-1..1，教师按 1..5 录入后换算），
+-- rubric_key 仅用于复测：把评分项 k/l/m 映射到知识点，独立证据按项记分。
+CREATE TABLE IF NOT EXISTS exercise_kc (
+  exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+  kp_id       INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+  weight      REAL NOT NULL DEFAULT 0,
+  rubric_key  TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (exercise_id, kp_id)
+);
+CREATE INDEX IF NOT EXISTS ix_exercise_kc_kp ON exercise_kc(kp_id);
+
+-- 掌握度证据：kind=independent 只来自按时/非提前且已锁定的复测；scaffolded 来自训练首答与订正。
+CREATE TABLE IF NOT EXISTS mastery_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  kp_id      INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+  attempt_id INTEGER REFERENCES attempts(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('independent','scaffolded')),
+  score      INTEGER NOT NULL CHECK (score IN (0,1)),
+  created_at TEXT NOT NULL,
+  UNIQUE (attempt_id, kp_id, kind)
+);
+CREATE INDEX IF NOT EXISTS ix_mastery_events_learner ON mastery_events(learner_id, kp_id);
+
+-- 掌握度快照：由事件全量重放得到，读接口直接取。
+CREATE TABLE IF NOT EXISTS mastery (
+  learner_id          INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  kp_id               INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+  independent_theta   REAL NOT NULL DEFAULT 0,
+  scaffold_theta      REAL NOT NULL DEFAULT 0,
+  independent_count   INTEGER NOT NULL DEFAULT 0,
+  scaffold_count      INTEGER NOT NULL DEFAULT 0,
+  independently_mastered INTEGER NOT NULL DEFAULT 0,
+  last_event_at       TEXT,
+  updated_at          TEXT NOT NULL,
+  PRIMARY KEY (learner_id, kp_id)
+);
+
 CREATE TABLE IF NOT EXISTS favorites (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,

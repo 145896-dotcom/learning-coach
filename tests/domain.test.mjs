@@ -587,3 +587,118 @@ test('训练卡点：指标聚合、缺失指标回退、下钻不含作答正�
   assert.equal(clampDurationSec(12.6), 13);
   db.close();
 });
+
+test('知识点派生：标题前缀归一化与噪声回退', async () => {
+  const { normalizePrefix, buildKnowledgePlan, PILOT_KNOWLEDGE } = await import('../src/seed/knowledge-points.mjs');
+  assert.equal(normalizePrefix('绪论 / 本节试题精选 · 第 3 题'), '绪论');
+  assert.equal(normalizePrefix('数据链路层 · 第 12 题'), '数据链路层');
+  assert.equal(normalizePrefix('一、单项选择题 · 第 1 题'), '', '题型标签不是章节，按噪声处理');
+  assert.equal(normalizePrefix('题库 · 第 2 题'), '');
+  assert.equal(normalizePrefix('（无标题）'), '');
+
+  const derived = buildKnowledgePlan('data-structures', [
+    { id: 1, code: 'A', role: 'training', title: '绪论 / 本节试题精选 · 第 1 题' },
+    { id: 2, code: 'B', role: 'training', title: '绪论 / 本节试题精选 · 第 2 题' },
+    { id: 3, code: 'C', role: 'training', title: '树与二叉树 · 第 1 题' },
+    { id: 4, code: 'D', role: 'training', title: '树与二叉树 · 第 2 题' },
+    { id: 5, code: 'E', role: 'retest', title: '题库 · 复测' },
+  ]);
+  assert.equal(derived.mode, 'derived');
+  assert.ok(derived.kps.some((kp) => kp.name === '绪论'));
+  assert.ok(derived.kps.some((kp) => kp.name === '树与二叉树'));
+  const byExercise = new Map();
+  for (const item of derived.assignments) byExercise.set(item.exerciseId, item.kpCode);
+  assert.notEqual(byExercise.get(1), byExercise.get(3), '不同章节应落到不同知识点');
+  assert.equal(byExercise.get(5), 'KC-99', '无标题的复测落到综合练习');
+
+  const fallback = buildKnowledgePlan('military', [
+    { id: 10, code: 'M1', role: 'training', title: '题库 · 第 1 题' },
+    { id: 11, code: 'M2', role: 'training', title: '题库 · 第 2 题' },
+  ]);
+  assert.equal(fallback.mode, 'fallback');
+  assert.deepEqual(fallback.kps.map((kp) => kp.name), ['综合练习']);
+
+  const pilot = buildKnowledgePlan('english', [
+    { id: 20, code: 'EN-T1', role: 'training', title: '建议' },
+    { id: 21, code: 'GEN-X-01', role: 'training', title: '英文建议信措辞 · 第 1 题' },
+    { id: 22, code: 'EN-R1', role: 'retest', title: '独立复测' },
+  ]);
+  assert.equal(pilot.mode, 'pilot');
+  const enR1 = pilot.assignments.filter((item) => item.exerciseId === 22).map((item) => item.rubricKey).sort();
+  assert.deepEqual(enR1, ['k', 'l', 'm'], '复测按评分项映射到三个知识点');
+  assert.equal(pilot.assignments.find((item) => item.exerciseId === 21).kpCode, PILOT_KNOWLEDGE.english.fallbackKp);
+});
+
+test('掌握度：独立轨与支架轨互不推动，门限与改判幂等', async () => {
+  const { recordScaffoldedEvidence, recordIndependentEvidence, recomputeMastery } = await import('../src/domain/mastery.mjs');
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('cm','掌握度课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('cm', 1, 'published', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  const kp = Number(db.prepare(`INSERT INTO knowledge_points (course_id, code, name, sort_order, source, created_at, updated_at)
+    VALUES ('cm','KC-1','知识点一',1,'seed','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run().lastInsertRowid);
+  const ex = Number(db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, rubric_json, checker_json)
+    VALUES (1,'CQ1','training','choice','题','问', ?, ?)`).run(
+    JSON.stringify({ items: [{ key: 'k', label: '对' }] }),
+    JSON.stringify({ kind: 'choice', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }], answer: 'A' }),
+  ).lastInsertRowid);
+  const retest = Number(db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, rubric_json, checker_json)
+    VALUES (1,'CR1','retest','choice','复测','问', ?, ?)`).run(
+    JSON.stringify({ items: [{ key: 'k', label: '对' }] }),
+    JSON.stringify({ kind: 'choice', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }], answer: 'A' }),
+  ).lastInsertRowid);
+  db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 0, ?)').run(ex, kp, '');
+  db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 0, ?)').run(retest, kp, 'k');
+  const learner = Number(db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('M1','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run().lastInsertRowid);
+
+  // 训练首答：只进支架轨
+  const trainingAttempt = Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'cm', 1, ?, 'first', 'A', '2026-01-02T00:00:00.000Z')`).run(learner, ex).lastInsertRowid);
+  recordScaffoldedEvidence(db, trainingAttempt, 1);
+  let snapshot = db.prepare('SELECT * FROM mastery WHERE learner_id = ? AND kp_id = ?').get(learner, kp);
+  assert.equal(snapshot.scaffold_count, 1);
+  assert.equal(snapshot.independent_count, 0, '支架证据不能推动独立轨');
+
+  // 复测未锁定：不产生独立证据
+  const retestAttempt = Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'cm', 1, ?, 'retest_first', 'A', '2026-01-03T00:00:00.000Z')`).run(learner, retest).lastInsertRowid);
+  db.prepare("INSERT INTO scores (attempt_id, blind_code, k, verdict, source, created_at) VALUES (?, 'B-M1', 1, 'pass', 'rule', '2026-01-03T00:00:00.000Z')")
+    .run(retestAttempt);
+  recordIndependentEvidence(db, retestAttempt);
+  snapshot = db.prepare('SELECT * FROM mastery WHERE learner_id = ? AND kp_id = ?').get(learner, kp);
+  assert.equal(snapshot.independent_count, 0, '未锁定的评分不能作为独立证据');
+
+  // 锁定后按 rubric_key 记分；不足 3 条仍显示证据不足
+  db.prepare('UPDATE scores SET locked_at = ? WHERE attempt_id = ?').run('2026-01-03T01:00:00.000Z', retestAttempt);
+  recordIndependentEvidence(db, retestAttempt);
+  snapshot = db.prepare('SELECT * FROM mastery WHERE learner_id = ? AND kp_id = ?').get(learner, kp);
+  assert.equal(snapshot.independent_count, 1);
+  assert.equal(snapshot.independently_mastered, 0, '少于 3 条独立证据不算掌握');
+
+  // 再补两条独立证据（改判也走同一条事件，不重复累计）；每题只能有一次 retest_first，另建两道复测题
+  for (let i = 0; i < 2; i += 1) {
+    const extraExercise = Number(db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, rubric_json, checker_json)
+      VALUES (1, ?, 'retest', 'choice', '复测', '问', ?, ?)`).run(
+      `CR-${i + 2}`,
+      JSON.stringify({ items: [{ key: 'k', label: '对' }] }),
+      JSON.stringify({ kind: 'choice', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }], answer: 'A' }),
+    ).lastInsertRowid);
+    db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 0, ?)').run(extraExercise, kp, 'k');
+    const info = db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+      VALUES (?, 'cm', 1, ?, 'retest_first', 'A', ?)`).run(learner, extraExercise, `2026-01-0${4 + i}T00:00:00.000Z`);
+    const id = Number(info.lastInsertRowid);
+    db.prepare("INSERT INTO scores (attempt_id, blind_code, k, verdict, source, created_at) VALUES (?, ?, 1, 'pass', 'rule', '2026-01-04T00:00:00.000Z')").run(id, `B-M${i + 2}`);
+    db.prepare('UPDATE scores SET locked_at = ? WHERE attempt_id = ?').run('2026-01-04T01:00:00.000Z', id);
+    recordIndependentEvidence(db, id);
+  }
+  snapshot = db.prepare('SELECT * FROM mastery WHERE learner_id = ? AND kp_id = ?').get(learner, kp);
+  assert.equal(snapshot.independent_count, 3);
+  assert.equal(snapshot.independently_mastered, 1);
+
+  // 同一条事件重复记录不会翻倍
+  recordIndependentEvidence(db, retestAttempt);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mastery_events WHERE learner_id = ?').get(learner).n, 4, '1 条支架 + 3 条独立');
+  const replay = recomputeMastery(db, learner, kp);
+  assert.equal(replay.independentCount, 3);
+  db.close();
+});

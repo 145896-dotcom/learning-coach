@@ -4,6 +4,7 @@ import { requireUser } from '../auth.mjs';
 import { courseStats, adjudicateParticipant } from '../domain/stats.mjs';
 import { assess, sampleResult } from '../domain/checker.mjs';
 import { trainingInsights, exerciseDrilldown } from '../domain/metrics.mjs';
+import { teacherMastery, recordIndependentEvidence } from '../domain/mastery.mjs';
 import { autoGrade } from '../domain/scoring.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
@@ -92,6 +93,19 @@ export default function register(router) {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
             .run(id, ex.code, ex.role, ex.kind, ex.title, ex.material, ex.question, ex.requirement,
               ex.rubric_json, ex.hints_json, ex.insufficient_json, ex.commentary, ex.checker_json, ex.pair_code, ex.sort_order);
+        }
+        // 知识点标签是课程级元数据，发新版本时按题号复制，避免教师重新标注
+        const kpRows = db.prepare(`
+          SELECT ek.kp_id, ek.weight, ek.rubric_key, oldEx.code
+          FROM exercise_kc ek JOIN exercises oldEx ON oldEx.id = ek.exercise_id
+          WHERE oldEx.pack_version_id = ?
+        `).all(source.id);
+        for (const tag of kpRows) {
+          const newEx = db.prepare('SELECT id FROM exercises WHERE pack_version_id = ? AND code = ?').get(id, tag.code);
+          if (!newEx) continue;
+          db.prepare(`INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)
+                      ON CONFLICT(exercise_id, kp_id) DO UPDATE SET weight = excluded.weight, rubric_key = excluded.rubric_key`)
+            .run(newEx.id, tag.kp_id, tag.weight, tag.rubric_key);
         }
       }
       return id;
@@ -293,6 +307,7 @@ export default function register(router) {
       .run(vals.k, vals.l, vals.m, pass ? 'pass' : 'fail', String(ctx.body?.evidence || ''), user.id, lock ? nowIso() : null, attemptId);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, lock ? 'lock_score' : 'save_score', String(attemptId), JSON.stringify({ ...vals, pass }));
+    if (lock) recordIndependentEvidence(ctx.db, attemptId);
     return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
   });
 
@@ -395,7 +410,149 @@ export default function register(router) {
         String(ctx.body?.note || '人工复核后改判'), nowIso(), attemptId);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'override_score', String(attemptId), JSON.stringify({ ...vals, pass }));
+    // 人工改判会覆盖同一批独立证据并重算掌握度
+    recordIndependentEvidence(ctx.db, attemptId);
     return { score: ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId) };
+  });
+
+  // ---- 知识点与掌握度 ----
+  function knowledgePanel(db, courseCode) {
+    const kps = db.prepare(`
+      SELECT k.*, (SELECT COUNT(*) FROM exercise_kc ek WHERE ek.kp_id = k.id) AS exercise_count
+      FROM knowledge_points k WHERE k.course_id = ? ORDER BY k.sort_order, k.id
+    `).all(courseCode).map((kp) => ({
+      id: kp.id,
+      code: kp.code,
+      name: kp.name,
+      source: kp.source,
+      sortOrder: kp.sort_order,
+      exerciseCount: kp.exercise_count,
+    }));
+    const pack = activePack(db, courseCode);
+    const exercises = pack ? db.prepare('SELECT id, code, role, kind, title FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(pack.id) : [];
+    const tagRows = db.prepare(`
+      SELECT ek.exercise_id, ek.kp_id, ek.weight, ek.rubric_key
+      FROM exercise_kc ek JOIN knowledge_points k ON k.id = ek.kp_id WHERE k.course_id = ?
+    `).all(courseCode);
+    const tagsByExercise = new Map();
+    for (const row of tagRows) {
+      if (!tagsByExercise.has(row.exercise_id)) tagsByExercise.set(row.exercise_id, []);
+      tagsByExercise.get(row.exercise_id).push(row);
+    }
+    const tagged = exercises.filter((ex) => (tagsByExercise.get(ex.id) || []).length > 0).length;
+    return {
+      kps,
+      exercises: exercises.map((ex) => {
+        const tags = tagsByExercise.get(ex.id) || [];
+        return {
+          id: ex.id,
+          code: ex.code,
+          role: ex.role,
+          kind: ex.kind,
+          title: ex.title,
+          kpIds: tags.map((tag) => tag.kp_id),
+          weights: Object.fromEntries(tags.map((tag) => [tag.kp_id, tag.weight])),
+          rubricKeys: Object.fromEntries(tags.map((tag) => [tag.kp_id, tag.rubric_key])),
+        };
+      }),
+      coverage: { tagged, total: exercises.length, ratio: exercises.length ? Math.round((tagged / exercises.length) * 1000) / 1000 : 0 },
+    };
+  }
+
+  router.get('/api/teacher/knowledge', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const course = loadCourse(ctx.db, courseCode);
+    return { course: { code: course.code, name: course.name }, ...knowledgePanel(ctx.db, courseCode) };
+  });
+
+  router.post('/api/teacher/knowledge', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = String(ctx.body?.course || user.courseCode || '');
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    loadCourse(ctx.db, courseCode);
+    const name = String(ctx.body?.name || '').trim();
+    if (!name) throw new HttpError(400, 'empty_name', '请填写知识点名称');
+    if (name.length > 40) throw new HttpError(400, 'too_long', '知识点名称不要超过 40 字');
+    let seq = 1;
+    let code = '';
+    while (!code) {
+      const candidate = `T-${String(seq).padStart(2, '0')}`;
+      if (!ctx.db.prepare('SELECT 1 AS ok FROM knowledge_points WHERE course_id = ? AND code = ?').get(courseCode, candidate)) code = candidate;
+      seq += 1;
+    }
+    const sort = (ctx.db.prepare('SELECT MAX(sort_order) AS n FROM knowledge_points WHERE course_id = ?').get(courseCode).n || 0) + 1;
+    const info = ctx.db.prepare(`INSERT INTO knowledge_points (course_id, code, name, sort_order, source, created_at, updated_at)
+                                 VALUES (?, ?, ?, ?, 'teacher', ?, ?)`)
+      .run(courseCode, code, name, sort, nowIso(), nowIso());
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'create_knowledge_point', String(Number(info.lastInsertRowid)), JSON.stringify({ courseCode, name }));
+    return { kp: ctx.db.prepare('SELECT * FROM knowledge_points WHERE id = ?').get(Number(info.lastInsertRowid)) };
+  });
+
+  router.patch('/api/teacher/knowledge/:id', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const kp = ctx.db.prepare('SELECT * FROM knowledge_points WHERE id = ?').get(Number(ctx.params.id));
+    if (!kp) throw new HttpError(404, 'kp_not_found', '没有这个知识点');
+    requireCourseAccess(user, kp.course_id);
+    const updates = [];
+    const values = [];
+    if (typeof ctx.body?.name === 'string') {
+      const name = ctx.body.name.trim();
+      if (!name) throw new HttpError(400, 'empty_name', '知识点名称不能为空');
+      if (name.length > 40) throw new HttpError(400, 'too_long', '知识点名称不要超过 40 字');
+      updates.push('name = ?'); values.push(name);
+    }
+    if (Number.isFinite(Number(ctx.body?.sortOrder))) {
+      updates.push('sort_order = ?'); values.push(Number(ctx.body.sortOrder));
+    }
+    if (!updates.length) return { kp };
+    // 教师改过的知识点保持 source=teacher，后续 seed 不再覆盖
+    updates.push("source = 'teacher'", 'updated_at = ?');
+    values.push(nowIso(), kp.id);
+    ctx.db.prepare(`UPDATE knowledge_points SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'edit_knowledge_point', String(kp.id), JSON.stringify({ fields: Object.keys(ctx.body || {}) }));
+    return { kp: ctx.db.prepare('SELECT * FROM knowledge_points WHERE id = ?').get(kp.id) };
+  });
+
+  router.patch('/api/teacher/exercises/:id/knowledge', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const row = ctx.db.prepare(`
+      SELECT e.*, p.course_id AS course_code, p.status AS pack_status
+      FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?
+    `).get(Number(ctx.params.id));
+    if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    requireCourseAccess(user, row.course_code);
+    const rawIds = Array.isArray(ctx.body?.kpIds) ? ctx.body.kpIds.map(Number).filter(Number.isFinite) : [];
+    const weights = ctx.body?.weights && typeof ctx.body.weights === 'object' ? ctx.body.weights : {};
+    const validKps = ctx.db.prepare('SELECT id FROM knowledge_points WHERE course_id = ?').all(row.course_code).map((kp) => kp.id);
+    for (const id of rawIds) {
+      if (!validKps.includes(id)) throw new HttpError(400, 'invalid_kp', '知识点不属于这门课程');
+    }
+    ctx.db.prepare('DELETE FROM exercise_kc WHERE exercise_id = ?').run(row.id);
+    for (const kpId of [...new Set(rawIds)]) {
+      const rawWeight = Number(weights[kpId] ?? weights[String(kpId)] ?? 0);
+      const weight = rawWeight >= 1 && rawWeight <= 5 ? rawWeight : 0;
+      ctx.db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)')
+        .run(row.id, kpId, weight, String(ctx.body?.rubricKeys?.[kpId] || ''));
+    }
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'tag_exercise', String(row.id), JSON.stringify({ kpIds: rawIds, packStatus: row.pack_status }));
+    return { exercise: { id: row.id, kpIds: [...new Set(rawIds)] } };
+  });
+
+  router.get('/api/teacher/mastery', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const course = loadCourse(ctx.db, courseCode);
+    const data = teacherMastery(ctx.db, courseCode);
+    return { course: { code: course.code, name: course.name }, ...data };
   });
 
   // ---- 训练卡点报表 ----
@@ -472,6 +629,7 @@ export default function register(router) {
       .run(nowIso(), user.role, user.username, 'retry_grade', String(attemptId), JSON.stringify({
         allowModel, graderReady, source: graded.source, verdict: graded.verdict,
       }));
+    if (graded.verdict !== 'pending') recordIndependentEvidence(ctx.db, attemptId);
     const fresh = ctx.db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId);
     return {
       unchanged: false,

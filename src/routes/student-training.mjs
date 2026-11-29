@@ -2,6 +2,7 @@ import { HttpError } from '../http.mjs';
 import { nowIso } from '../db.mjs';
 import { assess, chooseOption, isPass } from '../domain/checker.mjs';
 import { recordFirstAttemptMetrics, bumpAttemptMetric, upsertAttemptMetrics } from '../domain/metrics.mjs';
+import { recordScaffoldedEvidence } from '../domain/mastery.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { appendTurn, getLearner, listTurns, parseExercise, activePack, revealFor } from './shared.mjs';
@@ -198,6 +199,7 @@ export default function registerTraining(router) {
 
     const assessment = assess(exercise, body);
     recordFirstAttemptMetrics(ctx.db, attemptId, assessment, ctx.body?.elapsedSec);
+    recordScaffoldedEvidence(ctx.db, attemptId, assessment.verdict === 'accept' ? 1 : 0);
     // 公开演示时限额度：仅在真正需要调用模型时扣减额度；额度用完退回到规则追问
     const wantsModel = ctx.body?.mode === 'model' && Boolean(learner.consent_model);
     const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
@@ -335,6 +337,7 @@ export default function registerTraining(router) {
       findings: assessment.findings || [],
       durationSec: ctx.body?.elapsedSec,
     });
+    recordScaffoldedEvidence(ctx.db, correctionId, assessment.verdict === 'accept' ? 1 : 0);
     return {
       correction: { id: correctionId, body, createdAt: nowIso() },
       original: { id: attempt.id, body: attempt.body, createdAt: attempt.created_at },

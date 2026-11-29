@@ -333,6 +333,12 @@ async function loadCourse() {
       detail.insightsDrilldown = await api(`/api/teacher/training-insights?course=${encodeURIComponent(state.course)}&exerciseId=${state.insightsExercise}`);
     }
   }
+  if (state.courseSub === 'mastery') {
+    detail.mastery = await api(`/api/teacher/mastery?course=${encodeURIComponent(state.course)}`);
+  }
+  if (state.courseSub === 'knowledge') {
+    detail.knowledge = await api(`/api/teacher/knowledge?course=${encodeURIComponent(state.course)}`);
+  }
   renderCoursePanel(courses, detail);
 }
 
@@ -451,6 +457,64 @@ function renderCoursePanel(courses, detail) {
           </table>
         </div>`;
     }
+  } else if (sub === 'mastery') {
+    const data = detail.mastery || { kps: [], coverage: { tagged: 0, total: 0, ratio: 0 } };
+    tableHtml = `
+      <p class="tiny muted" style="margin:14px 0">知识点覆盖率 ${Math.round((data.coverage.ratio || 0) * 1000) / 10}%（${data.coverage.tagged}/${data.coverage.total} 题已标注）。少于 ${data.smallSample || 5} 名学生有证据时不显示百分比，只显示计数。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>知识点</th><th>有证据学生</th><th>独立证据</th><th>支架证据</th><th>独立均分</th><th>已掌握</th><th>陪练组</th><th>讲评组</th></tr></thead>
+          <tbody>
+            ${(data.kps || []).map((kp) => `
+              <tr>
+                <td><strong>${esc(kp.name)}</strong><div class="tiny muted mono">${esc(kp.code)} · ${esc(kp.source)}</div></td>
+                <td class="mono">${kp.learners}</td>
+                <td class="mono">${kp.independentEvidence}</td>
+                <td class="mono">${kp.scaffoldEvidence}</td>
+                <td class="mono">${kp.independentAvgPct == null ? '<span class="tiny muted">样本不足</span>' : `${kp.independentAvgPct}%`}</td>
+                <td class="mono">${kp.mastered}</td>
+                <td class="tiny">${kp.groups.coach.learners} 人 / 掌握 ${kp.groups.coach.mastered}</td>
+                <td class="tiny">${kp.groups.commentary.learners} 人 / 掌握 ${kp.groups.commentary.mastered}</td>
+              </tr>`).join('') || '<tr><td colspan="8" class="empty">这门课还没有知识点，去「知识点」页签添加</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
+  } else if (sub === 'knowledge') {
+    const data = detail.knowledge || { kps: [], exercises: [], coverage: { tagged: 0, total: 0 } };
+    tableHtml = `
+      <div class="panel" style="margin:14px 0">
+        <div class="row"><strong>新建知识点</strong>
+          <input type="text" id="new-kp-name" placeholder="例如：边界与比较符" style="width:240px;min-width:180px">
+          <button class="btn btn-sm btn-primary" data-action="add-kp">添加</button>
+          <span class="tiny muted" style="margin-left:auto">已标注 ${data.coverage.tagged}/${data.coverage.total} 题</span>
+        </div>
+        <div style="margin-top:10px">
+          ${data.kps.map((kp) => `
+            <div class="kp-manage-row">
+              <span class="mono tiny muted" style="width:52px">${esc(kp.code)}</span>
+              <input type="text" value="${esc(kp.name)}" data-kp-name="${kp.id}" style="max-width:260px" aria-label="知识点名称">
+              <button class="btn btn-sm" data-action="rename-kp" data-id="${kp.id}">改名</button>
+              <span class="tiny muted">${kp.exerciseCount} 题 · ${esc(kp.source)}</span>
+            </div>`).join('') || '<div class="empty">还没有知识点</div>'}
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>题目</th><th>类型</th><th>知识点标签</th><th>难度(1–5)</th><th></th></tr></thead>
+          <tbody>
+            ${data.exercises.map((ex) => `
+              <tr>
+                <td><span class="mono tiny muted">${esc(ex.code)}</span><div class="small">${esc(ex.title)}</div></td>
+                <td class="tiny muted">${esc(ex.kind)}${ex.role === 'retest' ? ' · 复测' : ''}</td>
+                <td><div class="tag-grid">
+                  ${data.kps.map((kp) => `<label><input type="checkbox" data-kp-exercise="${ex.id}" value="${kp.id}" ${ex.kpIds.includes(kp.id) ? 'checked' : ''}>${esc(kp.name)}</label>`).join('')}
+                </div></td>
+                <td><input type="number" min="1" max="5" step="1" value="${ex.kpIds.length === 1 && ex.weights[ex.kpIds[0]] >= 1 ? ex.weights[ex.kpIds[0]] : ''}" data-kp-weight="${ex.id}" style="width:64px" placeholder="—"></td>
+                <td><button class="btn btn-sm btn-primary" data-action="save-kp-tags" data-id="${ex.id}">保存标签</button></td>
+              </tr>`).join('') || '<tr><td colspan="5" class="empty">当前题包还没有题目</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
   } else {
     tableHtml = `
       <div class="table-wrap">
@@ -485,6 +549,8 @@ function renderCoursePanel(courses, detail) {
         <button class="seg-btn ${sub === 'participants' ? 'active' : ''}" data-action="course-sub" data-sub="participants">受试者 (${detail.participants.length})</button>
         <button class="seg-btn ${sub === 'samples' ? 'active' : ''}" data-action="course-sub" data-sub="samples">样例 (${detail.samples.length})</button>
         <button class="seg-btn ${sub === 'insights' ? 'active' : ''}" data-action="course-sub" data-sub="insights">训练卡点</button>
+        <button class="seg-btn ${sub === 'mastery' ? 'active' : ''}" data-action="course-sub" data-sub="mastery">掌握度</button>
+        <button class="seg-btn ${sub === 'knowledge' ? 'active' : ''}" data-action="course-sub" data-sub="knowledge">知识点</button>
       </div>
     </div>
     ${tableHtml}`,
@@ -654,12 +720,46 @@ root.addEventListener('click', async (event) => {
   if (action === 'course-sub') {
     state.courseSub = el.dataset.sub;
     state.insightsExercise = null;
-    if (state.courseSub === 'insights') { await loadCourse(); return; }
+    if (['insights', 'mastery', 'knowledge'].includes(state.courseSub)) { await loadCourse(); return; }
     if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
     return;
   }
   if (action === 'insights-exercise') { state.insightsExercise = Number(el.dataset.id); await loadCourse(); return; }
   if (action === 'insights-back') { state.insightsExercise = null; await loadCourse(); return; }
+  if (action === 'add-kp') {
+    const name = document.getElementById('new-kp-name')?.value.trim();
+    if (!name) { toast('请填写知识点名称', 'error'); return; }
+    try {
+      await api('/api/teacher/knowledge', { method: 'POST', body: { course: state.course, name } });
+      toast('已添加知识点');
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'rename-kp') {
+    const id = Number(el.dataset.id);
+    const name = document.querySelector(`[data-kp-name="${id}"]`)?.value.trim();
+    if (!name) { toast('知识点名称不能为空', 'error'); return; }
+    try {
+      await api(`/api/teacher/knowledge/${id}`, { method: 'PATCH', body: { name } });
+      toast('已改名');
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'save-kp-tags') {
+    const exerciseId = Number(el.dataset.id);
+    const kpIds = [...document.querySelectorAll(`[data-kp-exercise="${exerciseId}"]:checked`)].map((input) => Number(input.value));
+    const weightRaw = Number(document.querySelector(`[data-kp-weight="${exerciseId}"]`)?.value || 0);
+    const weights = {};
+    for (const id of kpIds) weights[id] = weightRaw >= 1 && weightRaw <= 5 ? weightRaw : 0;
+    try {
+      await api(`/api/teacher/exercises/${exerciseId}/knowledge`, { method: 'PATCH', body: { kpIds, weights } });
+      toast('标签已保存');
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
   if (action === 'retry-grade') {
     try {
       const d = await api('/api/teacher/grading/retry', { method: 'POST', body: { attemptId: Number(el.dataset.attempt) } });
