@@ -44,7 +44,7 @@
 - `f323d27` P1-2 训练可观测 + 迟测窗口
 - `b698098` F1 知识点图谱与双轨掌握度
 - `803b3c7` Phase 1-A 文档同步
-- 本轮补充方案提交：见 `git log --oneline -3`（提交信息含 WP1–WP5／F2/F3/F12）
+- `13f1230` 补充方案 WP1–WP5 一次性落地（A 数据、B 治理、C 内容、D 学习闭环、E 工程，85 测试全过）
 
 ## 三、技术栈与硬约束
 
@@ -133,11 +133,13 @@ npm run backup / restore     # 数据库备份还原
 
 ## 八、工作区当前状态
 
-- 服务正在 `5178` 端口运行（`node src/server.mjs`，日志 `data/server.log`）
+- 服务正在 `5178` 端口运行（`node src/server.mjs`，日志 `data/server.log`）；重启时先停旧进程再起
+- 最新功能提交：`13f1230 feat: 一次性落地补充方案 WP1–WP5（数据/治理/内容/闭环/工程）`，已推送到 `origin/master`
 - 本轮迁移前备份：`data/backups/learning-coach-pre-supplement-2026-11-29T14-34-30-247Z.db`
 - 演示库已执行：新版本发布（english/programming v3）→ 知识点 CSV 全量导入 → 6 套复测卷 → `backfill-late` → `backfill-learning`；演示库另有 E-T12/E-C12 的 F12 提醒与 F2 复习项
 - 工作区应保持干净；`data/` 下数据库、备份、日志与 `data/upload` 不入库
 - 截图证据在 `D:\工作区4\shots\2026-11-29-*.jpg`（学生复习/提醒/隐私、教师签认质量门/知识点覆盖、助教待办、管理端系统与用量）
+- 方案 DOCX/PDF 可用 `python -B scripts/build-docx.py <md> <docx> --pdf` 重新生成（Windows 下 LibreOffice headless 转 PDF）
 
 ## 九、新会话怎么开场
 
