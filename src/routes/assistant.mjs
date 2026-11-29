@@ -5,6 +5,8 @@ import { stratifiedAssign, newSeed } from '../domain/groups.mjs';
 import { claimCode } from '../auth.mjs';
 import { retestGate } from '../domain/retest.mjs';
 import { loadCourse, requireCourseAccess } from './shared.mjs';
+import { teacherReviewDue } from '../domain/review.mjs';
+import { courseStats } from '../domain/stats.mjs';
 
 function assistantCourses(ctx) {
   requireUser(ctx, ['assistant', 'admin']);
@@ -193,4 +195,35 @@ export default function register(router) {
       .run(nowIso(), user.role, user.username, 'update_session', participant.anon_code, JSON.stringify({ trainingEnd, retestAt, missingReason, earlyVerified }));
     return { session: sessionSummary(ctx.db, ctx.db.prepare('SELECT * FROM participants WHERE id = ?').get(participant.id)) };
   });
+
+  // 助教待办：缺测 / 提前待核 / 迟测待评 / 复习到期
+  router.get('/api/assistant/todo', async (ctx) => {
+    requireUser(ctx, ['assistant', 'admin']);
+    const courses = ctx.query.get('course')
+      ? [loadCourse(ctx.db, ctx.query.get('course'))]
+      : ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();
+    const items = [];
+    const totals = { missing: 0, earlyPending: 0, latePending: 0, reviewDue: 0, blockedReview: 0 };
+    for (const course of courses) {
+      const stats = courseStats(ctx.db, course.code);
+      const review = teacherReviewDue(ctx.db, course.code);
+      for (const row of stats.rows) {
+        if (row.state === 'missing') {
+          totals.missing += 1;
+          items.push({ course: course.code, type: 'missing', learnerCode: row.code, reason: row.reason || '缺测' });
+        } else if (row.early && row.state === 'pending') {
+          totals.earlyPending += 1;
+          items.push({ course: course.code, type: 'early_pending', learnerCode: row.code, reason: '提前作答待核实' });
+        } else if (row.late && row.state === 'pending') {
+          totals.latePending += 1;
+          items.push({ course: course.code, type: 'late_pending', learnerCode: row.code, reason: row.reason || '迟测待评' });
+        }
+      }
+      totals.reviewDue += review.counts.due;
+      totals.blockedReview += review.counts.blocked;
+      if (review.counts.due) items.push({ course: course.code, type: 'review_due', count: review.counts.due, learners: review.learnersDue });
+    }
+    return { items: items.slice(0, 100), totals, now: nowIso() };
+  });
 }
+

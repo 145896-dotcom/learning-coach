@@ -3,6 +3,7 @@ import { config } from './config.mjs';
 import { openDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
 import { COURSES } from './seed/content.mjs';
+import { notificationCycle } from './domain/notifications.mjs';
 
 const db = openDatabase();
 
@@ -40,8 +41,19 @@ server.listen(config.port, config.host, () => {
   console.log('');
 });
 
+// F12：每 10 分钟生成一次复测到期/迟测/缺测提醒（站内必写；企微/SMTP 通道配置后才外发）
+function runNotificationCycle() {
+  notificationCycle(db).then((result) => {
+    if (result.created) console.log(`[notify] 新增站内提醒 ${result.created} 条`);
+  }).catch((error) => console.error('[notify] 提醒周期失败：', error.message));
+}
+runNotificationCycle();
+const notifyTimer = setInterval(runNotificationCycle, 10 * 60 * 1000);
+notifyTimer.unref();
+
 function shutdown(signal) {
   console.log(`\n收到 ${signal}，正在关闭…`);
+  clearInterval(notifyTimer);
   server.close(() => {
     try { db.close(); } catch { /* ignore */ }
     process.exit(0);

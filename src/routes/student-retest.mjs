@@ -6,6 +6,8 @@ import { classifyRetest, retestGate } from '../domain/retest.mjs';
 import { autoGrade } from '../domain/scoring.mjs';
 import { chooseOption } from '../domain/checker.mjs';
 import { recordIndependentEvidence } from '../domain/mastery.mjs';
+import { assignForm } from '../domain/retest-forms.mjs';
+import { withAiContext } from '../ai/client.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { getLearner, parseExercise, activePack } from './shared.mjs';
@@ -38,17 +40,29 @@ export default function registerRetest(router) {
     const gate = retestGate({ trainingEndAt: session?.training_end_at });
     const existing = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
       .get(learner.id, courseCode);
-    let exerciseRow = session?.retest_exercise_id
-      ? ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id)
-      : null;
+    // F3：有等效卷时按匿名编号确定性分卷；没有卷时退回旧的单题逻辑
+    const form = assignForm(ctx.db, { courseCode, anonCode: learner.anon_code });
+    let exerciseRow = null;
+    if (form) {
+      exerciseRow = form.items.length
+        ? ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(form.items[0].exercise_id)
+        : null;
+    }
+    if (!exerciseRow && session?.retest_exercise_id) {
+      exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id);
+    }
     if (!exerciseRow) {
       const pack = activePack(ctx.db, courseCode);
       exerciseRow = pack ? ctx.db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id) : null;
     }
     const exercise = exerciseRow ? parseExercise(exerciseRow) : null;
+    const existingForm = existing?.retest_form_id
+      ? ctx.db.prepare('SELECT code, label FROM retest_forms WHERE id = ?').get(existing.retest_form_id)
+      : null;
     return {
       available: true,
       open: gate.open && !existing,
+      form: form ? { code: form.code, label: form.label, itemCount: form.items.length } : (existingForm ? { code: existingForm.code, label: existingForm.label, itemCount: 1 } : null),
       dueAt: gate.dueAt,
       onTimeUntil: gate.onTimeUntil,
       lateUntil: gate.lateUntil,
@@ -112,9 +126,16 @@ export default function registerRetest(router) {
 
     const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
       .get(learner.id, courseCode);
-    let exerciseRow = session.retest_exercise_id
-      ? ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id)
-      : null;
+    // F3：优先使用按匿名编号分配的等效卷；同一学生每次拿到的卷固定
+    const assignedForm = assignForm(ctx.db, { courseCode, anonCode: learner.anon_code });
+    let formId = assignedForm?.id ?? null;
+    let exerciseRow = null;
+    if (assignedForm?.items?.length) {
+      exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(assignedForm.items[0].exercise_id);
+    }
+    if (!exerciseRow && session.retest_exercise_id) {
+      exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id);
+    }
     if (!exerciseRow) {
       const pack = activePack(ctx.db, courseCode);
       exerciseRow = pack ? ctx.db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id) : null;
@@ -131,10 +152,10 @@ export default function registerRetest(router) {
     }
 
     const recordRepeat = (original) => {
-      ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, late, created_at)
-                      VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?, ?)`)
+      ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, late, retest_form_id, created_at)
+                      VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?, ?, ?)`)
         .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
-          classification.early ? 1 : 0, classification.late ? 1 : 0, nowIso());
+          classification.early ? 1 : 0, classification.late ? 1 : 0, formId ?? original.retest_form_id ?? null, nowIso());
       return {
         locked: true,
         repeated: true,
@@ -150,10 +171,10 @@ export default function registerRetest(router) {
     let attemptId;
     try {
       attemptId = transaction(ctx.db, (db) => {
-        const info = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, explanation, mode, early, late, created_at)
-          VALUES (?, ?, ?, ?, ?, 'retest_first', ?, ?, 'rule', ?, ?, ?)`)
+        const info = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, explanation, mode, early, late, retest_form_id, created_at)
+          VALUES (?, ?, ?, ?, ?, 'retest_first', ?, ?, 'rule', ?, ?, ?, ?)`)
           .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
-            String(ctx.body?.explanation || '').slice(0, 1500), classification.early ? 1 : 0, classification.late ? 1 : 0, submittedAt);
+            String(ctx.body?.explanation || '').slice(0, 1500), classification.early ? 1 : 0, classification.late ? 1 : 0, formId, submittedAt);
         const id = Number(info.lastInsertRowid);
         const code = blindCode(`${courseCode}-${id}`);
         db.prepare('INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -188,12 +209,12 @@ export default function registerRetest(router) {
     }
     let autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote };
     try {
-      const graded = await autoGrade(ctx.db, {
+      const graded = await withAiContext({ db: ctx.db, purpose: 'retest_auto_grade', learnerId: learner.id }, () => autoGrade(ctx.db, {
         attempt: { id: attemptId, body: answerBody, explanation: String(ctx.body?.explanation || '') },
         exercise: retestExercise,
         courseCode,
         allowModel,
-      });
+      }));
       autoGraded = {
         source: graded.source,
         done: graded.verdict !== 'pending',

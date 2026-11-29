@@ -56,8 +56,13 @@ const COLUMN_ADDITIONS = [
   ['attempts', 'explanation', "TEXT NOT NULL DEFAULT ''"],
   ['attempts', 'late', 'INTEGER NOT NULL DEFAULT 0'],
   ['participants', 'claim_code', "TEXT NOT NULL DEFAULT ''"],
+  ['learners', 'notify_opt_out', 'INTEGER NOT NULL DEFAULT 0'],
+  ['attempts', 'review_item_id', 'INTEGER'],
+  ['attempts', 'retest_form_id', 'INTEGER'],
   ['books', 'ebook_status', "TEXT NOT NULL DEFAULT 'unknown'"],
   ['books', 'ebook_note', "TEXT NOT NULL DEFAULT ''"],
+  ['pack_versions', 'content_hash', 'TEXT'],
+  ['pack_versions', 'validation_json', "TEXT NOT NULL DEFAULT '{}'"],
 ];
 
 function ensureColumns(db) {

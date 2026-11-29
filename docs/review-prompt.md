@@ -20,7 +20,7 @@
 | Database | SQLite via `node:sqlite` `DatabaseSync`, file `data/learning-coach.db` (git-ignored). Schema in `src/schema.sql`, additive migrations in `src/db.mjs`. |
 | Frontend | Two static pages, vanilla ES modules: `public/index.html` + `public/app.js` (student), `public/staff.html` + `public/staff.js` (teacher/TA/admin). No framework, no transpiler. |
 | Math rendering | KaTeX 0.16.11 vendored at `public/vendor/katex/` (offline, no CDN). |
-| Tests | `npm test` → `node --test` (28 tests currently passing). |
+| Tests | `npm test` → `node --test` (85 tests currently passing; CI in `.github/workflows/ci.yml` also runs a static state check and HTTP smoke). |
 | OS | Developed on Windows; must also run on Linux (Docker image is provided in `deploy/`). |
 
 **Rules for your changes:**

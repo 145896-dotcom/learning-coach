@@ -59,6 +59,19 @@ export const config = {
   retestLateHours: Math.max(0, toInt(process.env.RETEST_LATE_HOURS, 72)),
   passGapPoints: Number.parseFloat(process.env.PASS_GAP_POINTS || '15'),
   spotCheckPercent: toInt(process.env.SPOT_CHECK_PERCENT, 10),
+  // 个人数据保留期（天）：超过这个时间未活跃的学习者可由 npm run purge-data 清理
+  dataRetentionDays: Math.max(1, toInt(process.env.DATA_RETENTION_DAYS, 90)),
+  // 提醒通道（可选，默认关闭；站内提醒始终写库）
+  notify: {
+    wecomWebhook: (process.env.NOTIFY_WECOM_WEBHOOK || '').trim(),
+    smtp: {
+      host: (process.env.NOTIFY_SMTP_HOST || '').trim(),
+      port: toInt(process.env.NOTIFY_SMTP_PORT, 465),
+      user: (process.env.NOTIFY_SMTP_USER || '').trim(),
+      pass: process.env.NOTIFY_SMTP_PASS || '',
+      to: (process.env.NOTIFY_SMTP_TO || '').trim(),
+    },
+  },
   sessionTtlHours: 12,
   maxBodyBytes: 256 * 1024,
   ai: {
@@ -66,6 +79,9 @@ export const config = {
     apiKey: aiKey,
     model: aiModel,
     timeoutMs: toInt(process.env.AI_TIMEOUT_MS, 20000),
+    // 成本估算单价（元 / 百万 token）；默认 0 表示只记 token 不估钱
+    priceInPerM: Number(process.env.AI_PRICE_IN_PER_M || 0),
+    priceOutPerM: Number(process.env.AI_PRICE_OUT_PER_M || 0),
   },
   bootstrapAccounts: {
     admin: { username: process.env.ADMIN_USERNAME || 'admin', password: process.env.ADMIN_PASSWORD || '', role: 'admin', displayName: '系统管理员' },

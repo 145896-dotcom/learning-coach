@@ -95,7 +95,7 @@ export function trainingInsights(db, courseCode) {
     FROM attempts a
     JOIN exercises e ON e.id = a.exercise_id
     LEFT JOIN attempt_metrics m ON m.attempt_id = a.id
-    WHERE a.course_id = ? AND a.stage = 'first'
+    WHERE a.course_id = ? AND a.stage = 'first' AND a.review_item_id IS NULL
     ORDER BY a.id
   `).all(courseCode);
 
@@ -188,7 +188,7 @@ export function exerciseDrilldown(db, courseCode, exerciseId) {
     JOIN learners l ON l.id = a.learner_id
     LEFT JOIN attempt_metrics m ON m.attempt_id = a.id
     JOIN exercises e ON e.id = a.exercise_id
-    WHERE a.course_id = ? AND a.exercise_id = ? AND a.stage = 'first'
+    WHERE a.course_id = ? AND a.exercise_id = ? AND a.stage = 'first' AND a.review_item_id IS NULL
     ORDER BY a.id DESC
   `).all(courseCode, exerciseId);
 

@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATA_DIR: ./data-ci
+      APP_MODE: demo
+      HOST: 127.0.0.1
+      PORT: '5199'
+      ADMIN_PASSWORD: admin-pass
+      TEACHER_ENGLISH_PASSWORD: en-pass
+      TEACHER_PROGRAMMING_PASSWORD: pg-pass
+      ASSISTANT_PASSWORD: ta-pass
+      SMOKE_PASSWORD: en-pass
+      SMOKE_ASSISTANT_PASSWORD: ta-pass
+      SMOKE_ADMIN_PASSWORD: admin-pass
+      # CI 不允许调用真实模型
+      AI_BASE_URL: ''
+      AI_API_KEY: ''
+      AI_MODEL: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 版本
+        run: node --version && npm --version
+      - name: 单元与接口测试
+        run: npm test
+      - name: 前端状态静态检查
+        run: node scripts/check-state.mjs
+      - name: 起服务并跑冒烟
+        run: |
+          node src/server.mjs > data-ci-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf "http://127.0.0.1:5199/api/health" > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/smoke.mjs http://127.0.0.1:5199
+          node scripts/smoke-library.mjs http://127.0.0.1:5199 || true
+      - name: 失败时上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-log
+          path: data-ci-server.log

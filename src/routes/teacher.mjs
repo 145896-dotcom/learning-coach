@@ -4,7 +4,15 @@ import { requireUser } from '../auth.mjs';
 import { courseStats, adjudicateParticipant } from '../domain/stats.mjs';
 import { assess, sampleResult } from '../domain/checker.mjs';
 import { trainingInsights, exerciseDrilldown } from '../domain/metrics.mjs';
-import { teacherMastery, recordIndependentEvidence } from '../domain/mastery.mjs';
+import { teacherMastery, recordIndependentEvidence, syncExerciseKcEvidence } from '../domain/mastery.mjs';
+import { teacherReviewDue } from '../domain/review.mjs';
+import { testChannels } from '../domain/notifications.mjs';
+import { withAiContext } from '../ai/client.mjs';
+import { listForms } from '../domain/retest-forms.mjs';
+import { validatePack, signoffStatus, exerciseContentHash, packContentHash } from '../domain/signoff.mjs';
+import { createDraftVersionTx, latestPackVersion } from '../domain/packs.mjs';
+import { applyKcsCsv, exportKcsCsv, knowledgeCoverage } from '../domain/kcs-import.mjs';
+import { PILOT_KNOWLEDGE } from '../seed/knowledge-points.mjs';
 import { autoGrade } from '../domain/scoring.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
@@ -25,6 +33,26 @@ function packRow(db, id) {
 
 function signoffName(user) {
   return `${user.displayName}（${user.username}）`;
+}
+
+/** 题包列表/详情的签认摘要：没有签认记录时不做逐题哈希，避免大课程列表变慢。 */
+export function packSignoffSummary(db, packId) {
+  const total = db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(packId).n;
+  const signedRows = db.prepare('SELECT COUNT(*) AS n FROM signoff_items WHERE pack_version_id = ?').get(packId).n;
+  if (signedRows === 0) return { total, signed: 0, invalid: total, pending: total };
+  const status = signoffStatus(db, packId);
+  return { total: status.total, signed: status.signed, invalid: status.invalid, pending: status.invalid };
+}
+
+function packValidationSummary(db, pack) {
+  let parsed = {};
+  try { parsed = JSON.parse(pack.validation_json || '{}'); } catch { parsed = {}; }
+  return {
+    ok: parsed.ok ?? null,
+    severe: (parsed.severe || []).length,
+    warnings: (parsed.warnings || []).length,
+    checkedAt: parsed.checkedAt || null,
+  };
 }
 
 export default function register(router) {
@@ -64,9 +92,15 @@ export default function register(router) {
           blindCode: row.blindCode || null,
         };
       });
-    const packs = ctx.db.prepare('SELECT id, version_no, status, label, published_at, created_at, note, requires_signoff, signed_off_by, signed_off_at FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC').all(ctx.params.code);
+    const packs = ctx.db.prepare('SELECT id, version_no, status, label, published_at, created_at, note, requires_signoff, signed_off_by, signed_off_at, content_hash, validation_json FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC').all(ctx.params.code)
+      .map((pack) => ({
+        ...pack,
+        signoff: ['published', 'draft', 'paused'].includes(pack.status) ? packSignoffSummary(ctx.db, pack.id) : { total: 0, signed: 0, invalid: 0, pending: 0 },
+        validation: packValidationSummary(ctx.db, pack),
+      }));
     const samples = ctx.db.prepare('SELECT * FROM samples WHERE course_id = ? ORDER BY code').all(ctx.params.code);
-    return { stats, participants, packs, samples };
+    const review = teacherReviewDue(ctx.db, ctx.params.code);
+    return { stats, participants, packs, samples, review };
   });
 
   // ---- 题包版本 ----
@@ -74,54 +108,63 @@ export default function register(router) {
     const user = requireUser(ctx, ['teacher', 'admin']);
     requireCourseAccess(user, ctx.params.course);
     loadCourse(ctx.db, ctx.params.course);
-    const latest = ctx.db.prepare('SELECT * FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC LIMIT 1').get(ctx.params.course);
-    const versionNo = (latest?.version_no || 0) + 1;
-    const source = latest || null;
-    const label = String(ctx.body?.label || `第 ${versionNo} 版（草稿）`);
-    const versionId = transaction(ctx.db, (db) => {
-      const info = db.prepare(`INSERT INTO pack_versions
-        (course_id, version_no, status, label, rubric_json, requires_signoff, created_by, created_at, note)
-        VALUES (?, ?, 'draft', ?, ?, 1, ?, ?, ?)`)
-        .run(ctx.params.course, versionNo, label, source?.rubric_json || '{}', user.username, nowIso(), '由上一版复制而来，可自由编辑，发布后不可修改');
-      const id = Number(info.lastInsertRowid);
-      if (source) {
-        const rows = db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order').all(source.id);
-        for (const ex of rows) {
-          db.prepare(`INSERT INTO exercises
-            (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json,
-             insufficient_json, commentary, checker_json, pair_code, sort_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-            .run(id, ex.code, ex.role, ex.kind, ex.title, ex.material, ex.question, ex.requirement,
-              ex.rubric_json, ex.hints_json, ex.insufficient_json, ex.commentary, ex.checker_json, ex.pair_code, ex.sort_order);
-        }
-        // 知识点标签是课程级元数据，发新版本时按题号复制，避免教师重新标注
-        const kpRows = db.prepare(`
-          SELECT ek.kp_id, ek.weight, ek.rubric_key, oldEx.code
-          FROM exercise_kc ek JOIN exercises oldEx ON oldEx.id = ek.exercise_id
-          WHERE oldEx.pack_version_id = ?
-        `).all(source.id);
-        for (const tag of kpRows) {
-          const newEx = db.prepare('SELECT id FROM exercises WHERE pack_version_id = ? AND code = ?').get(id, tag.code);
-          if (!newEx) continue;
-          db.prepare(`INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)
-                      ON CONFLICT(exercise_id, kp_id) DO UPDATE SET weight = excluded.weight, rubric_key = excluded.rubric_key`)
-            .run(newEx.id, tag.kp_id, tag.weight, tag.rubric_key);
-        }
-      }
-      return id;
-    });
-    return { pack: packRow(ctx.db, versionId) };
+    const label = String(ctx.body?.label || '');
+    const created = transaction(ctx.db, (db) => createDraftVersionTx(db, ctx.params.course, { label, createdBy: user.username }));
+    return { pack: packRow(ctx.db, created.id) };
   });
 
   router.post('/api/teacher/packs/:id/signoff', async (ctx) => {
     const user = requireUser(ctx, ['teacher', 'admin']);
     const pack = packRow(ctx.db, ctx.params.id);
     requireCourseAccess(user, pack.course_id);
-    ctx.db.prepare('UPDATE pack_versions SET signed_off_by = ?, signed_off_at = ? WHERE id = ?')
-      .run(`${user.displayName}（${user.username}）`, nowIso(), pack.id);
+    if (pack.status === 'published') throw new HttpError(409, 'already_published', '已发布的题包不能再次签认；请新建版本后再签认');
+    const exercises = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(pack.id);
+    const requested = Array.isArray(ctx.body?.exerciseIds)
+      ? ctx.body.exerciseIds.map(Number).filter(Number.isFinite)
+      : exercises.map((row) => row.id);
+    const validIds = new Set(exercises.map((row) => row.id));
+    for (const id of requested) {
+      if (!validIds.has(id)) throw new HttpError(400, 'invalid_exercise', '签认清单里有不属于这个题包的题');
+    }
+    if (!requested.length) throw new HttpError(409, 'empty_pack', '题包里还没有题目，不能签认');
+    const signer = signoffName(user);
+    const signedAt = nowIso();
+    const status = transaction(ctx.db, (db) => {
+      const insert = db.prepare(`INSERT INTO signoff_items (pack_version_id, exercise_id, signed_off_by, signed_off_at, content_hash)
+                                 VALUES (?, ?, ?, ?, ?)
+                                 ON CONFLICT(pack_version_id, exercise_id) DO UPDATE SET
+                                   signed_off_by = excluded.signed_off_by,
+                                   signed_off_at = excluded.signed_off_at,
+                                   content_hash = excluded.content_hash`);
+      for (const row of exercises) {
+        if (!requested.includes(row.id)) continue;
+        insert.run(pack.id, row.id, signer, signedAt, exerciseContentHash(db, row));
+      }
+      const next = signoffStatus(db, pack.id);
+      const allSigned = next.total > 0 && next.signed === next.total;
+      db.prepare('UPDATE pack_versions SET signed_off_by = ?, signed_off_at = ?, content_hash = ? WHERE id = ?')
+        .run(allSigned ? signer : pack.signed_off_by || null, allSigned ? signedAt : pack.signed_off_at || null, allSigned ? next.packHash : null, pack.id);
+      return next;
+    });
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nowIso(), user.role, user.username, 'signoff_pack', String(pack.id), JSON.stringify({ versionNo: pack.version_no }));
-    return { pack: packRow(ctx.db, pack.id) };
+      .run(nowIso(), user.role, user.username, 'signoff_pack', String(pack.id), JSON.stringify({
+        versionNo: pack.version_no, signedNow: requested.length, signed: status.signed, total: status.total, allSigned: status.signed === status.total,
+      }));
+    return { pack: packRow(ctx.db, pack.id), signoff: status };
+  });
+
+  // ---- 发布前质量门 ----
+  router.post('/api/teacher/packs/:id/validate', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    const pilotKcs = Boolean(PILOT_KNOWLEDGE[pack.course_id]);
+    const result = validatePack(ctx.db, pack.id, { pilotKcs });
+    const payload = { ...result, checkedAt: nowIso() };
+    ctx.db.prepare('UPDATE pack_versions SET validation_json = ? WHERE id = ?').run(JSON.stringify(payload), pack.id);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'validate_pack', String(pack.id), JSON.stringify({ ok: result.ok, severe: result.severe.length, warnings: result.warnings.length }));
+    return { validation: payload, signoff: signoffStatus(ctx.db, pack.id) };
   });
 
   router.post('/api/teacher/packs/:id/publish', async (ctx) => {
@@ -129,21 +172,45 @@ export default function register(router) {
     const pack = packRow(ctx.db, ctx.params.id);
     requireCourseAccess(user, pack.course_id);
     if (pack.status === 'published') throw new HttpError(409, 'already_published', '这一版已经发布');
-    // 试点模式下，未签认的题包不许上线（演示模式放行，界面仍标“待签认”）
-    if (ctx.config.mode === 'pilot' && pack.requires_signoff && !pack.signed_off_by) {
-      throw new HttpError(409, 'signoff_required', '试点模式下题包必须先签认才能发布');
-    }
     const exerciseCount = ctx.db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id).n;
     if (!exerciseCount) throw new HttpError(409, 'empty_pack', '题包里还没有题目，不能发布');
+
+    const pilotKcs = Boolean(PILOT_KNOWLEDGE[pack.course_id]);
+    const validation = validatePack(ctx.db, pack.id, { pilotKcs });
+    const status = signoffStatus(ctx.db, pack.id);
+    const unsignedRequired = pack.requires_signoff === 1 && status.signed < status.total;
+    if (validation.severe.length > 0) {
+      throw new HttpError(409, 'invalid_content', `质量门拦下 ${validation.severe.length} 个严重问题，不能发布`, {
+        severe: validation.severe.slice(0, 20),
+        warnings: validation.warnings.slice(0, 20),
+      });
+    }
+    if (ctx.config.mode === 'pilot' && unsignedRequired) {
+      throw new HttpError(409, 'signoff_required', `试点模式下必须逐题签认后才能发布（已签认 ${status.signed}/${status.total}）`, {
+        signed: status.signed, total: status.total,
+      });
+    }
+    const validationPayload = {
+      ...validation,
+      checkedAt: nowIso(),
+      demoRelease: ctx.config.mode !== 'pilot' && unsignedRequired ? '演示模式：未完成逐题签认，已记录警告后发布' : null,
+    };
     transaction(ctx.db, (db) => {
       db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(pack.course_id);
-      // 仅更新发布状态，保留原有 signed_off_by（演示模式未签认发布后界面仍标“待签认”；试点模式上面已强制签认）
-      db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ? WHERE id = ?")
-        .run(nowIso(), user.username, pack.id);
+      db.prepare(`UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ?, content_hash = ?, validation_json = ? WHERE id = ?`)
+        .run(nowIso(), user.username, status.packHash, JSON.stringify(validationPayload), pack.id);
     });
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nowIso(), user.role, user.username, 'publish_pack', String(pack.id), JSON.stringify({ versionNo: pack.version_no }));
-    return { pack: packRow(ctx.db, pack.id) };
+      .run(nowIso(), user.role, user.username, 'publish_pack', String(pack.id), JSON.stringify({
+        versionNo: pack.version_no,
+        contentHash: status.packHash,
+        signed: status.signed,
+        total: status.total,
+        severe: 0,
+        warnings: validation.warnings.length,
+        demoUnsignedRelease: Boolean(validationPayload.demoRelease),
+      }));
+    return { pack: packRow(ctx.db, pack.id), signoff: status, validation: validationPayload };
   });
 
   router.post('/api/teacher/packs/:id/pause', async (ctx) => {
@@ -428,7 +495,8 @@ export default function register(router) {
       sortOrder: kp.sort_order,
       exerciseCount: kp.exercise_count,
     }));
-    const pack = activePack(db, courseCode);
+    // 知识点编辑面向“最新版本”（通常是刚新建的草稿）；不用 activePack，避免教师改到已发布版本
+    const pack = latestPackVersion(db, courseCode);
     const exercises = pack ? db.prepare('SELECT id, code, role, kind, title FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(pack.id) : [];
     const tagRows = db.prepare(`
       SELECT ek.exercise_id, ek.kp_id, ek.weight, ek.rubric_key
@@ -465,7 +533,46 @@ export default function register(router) {
     if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
     requireCourseAccess(user, courseCode);
     const course = loadCourse(ctx.db, courseCode);
-    return { course: { code: course.code, name: course.name }, ...knowledgePanel(ctx.db, courseCode) };
+    return { course: { code: course.code, name: course.name }, ...knowledgePanel(ctx.db, courseCode), coverageDetail: knowledgeCoverage(ctx.db, courseCode) };
+  });
+
+  router.get('/api/teacher/knowledge/export', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const csv = exportKcsCsv(ctx.db, courseCode);
+    ctx.res.writeHead(200, {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="kcs-${courseCode}.csv"`,
+      'cache-control': 'no-store',
+    });
+    ctx.res.end(`\uFEFF${csv}`);
+    return null;
+  });
+
+  router.post('/api/teacher/knowledge/import', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = String(ctx.body?.course || user.courseCode || '');
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    const csv = String(ctx.body?.csv || '');
+    if (!csv.trim()) throw new HttpError(400, 'empty_csv', 'CSV 内容为空');
+    const pack = ctx.db.prepare('SELECT * FROM pack_versions WHERE course_id = ? ORDER BY version_no DESC LIMIT 1').get(courseCode);
+    if (!pack) throw new HttpError(409, 'no_pack', '这门课还没有题包');
+    if (pack.status !== 'draft') {
+      throw new HttpError(409, 'draft_required', '知识点标签属于签认内容：请先「新建草稿」版本，再导入 CSV');
+    }
+    let report;
+    try {
+      report = applyKcsCsv(ctx.db, {
+        course: courseCode, csv, replace: Boolean(ctx.body?.replace), packId: pack.id,
+        actor: { kind: user.role, name: user.username },
+      });
+    } catch (error) {
+      throw new HttpError(400, 'import_failed', error.message);
+    }
+    return { report };
   });
 
   router.post('/api/teacher/knowledge', async (ctx) => {
@@ -527,22 +634,42 @@ export default function register(router) {
     `).get(Number(ctx.params.id));
     if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道题');
     requireCourseAccess(user, row.course_code);
+    // 知识点标签进签认哈希：已发布题包不能直接改标签，必须新建版本（或暂停后重签）
+    if (row.pack_status === 'published') {
+      throw new HttpError(409, 'published_tag_edit_forbidden', '知识点标签属于签认内容：已发布题包请先新建版本再改标签，或暂停题包并重新签认');
+    }
+    if (!['draft', 'paused'].includes(row.pack_status)) {
+      throw new HttpError(409, 'immutable', '历史版本的题不能修改标签');
+    }
     const rawIds = Array.isArray(ctx.body?.kpIds) ? ctx.body.kpIds.map(Number).filter(Number.isFinite) : [];
     const weights = ctx.body?.weights && typeof ctx.body.weights === 'object' ? ctx.body.weights : {};
     const validKps = ctx.db.prepare('SELECT id FROM knowledge_points WHERE course_id = ?').all(row.course_code).map((kp) => kp.id);
     for (const id of rawIds) {
       if (!validKps.includes(id)) throw new HttpError(400, 'invalid_kp', '知识点不属于这门课程');
     }
-    ctx.db.prepare('DELETE FROM exercise_kc WHERE exercise_id = ?').run(row.id);
-    for (const kpId of [...new Set(rawIds)]) {
-      const rawWeight = Number(weights[kpId] ?? weights[String(kpId)] ?? 0);
-      const weight = rawWeight >= 1 && rawWeight <= 5 ? rawWeight : 0;
-      ctx.db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)')
-        .run(row.id, kpId, weight, String(ctx.body?.rubricKeys?.[kpId] || ''));
+    const sync = transaction(ctx.db, (db) => {
+      db.prepare('DELETE FROM exercise_kc WHERE exercise_id = ?').run(row.id);
+      for (const kpId of [...new Set(rawIds)]) {
+        const rawWeight = Number(weights[kpId] ?? weights[String(kpId)] ?? 0);
+        const weight = rawWeight >= 1 && rawWeight <= 5 ? rawWeight : 0;
+        db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)')
+          .run(row.id, kpId, weight, String(ctx.body?.rubricKeys?.[kpId] || ''));
+      }
+      return syncExerciseKcEvidence(db, row.id);
+    });
+    if (row.pack_status === 'paused') {
+      // 暂停版本改标签后，整体签认失效，需重新签认后才能再次发布
+      ctx.db.prepare("UPDATE pack_versions SET content_hash = NULL, signed_off_by = NULL, signed_off_at = NULL, validation_json = '{}' WHERE id = (SELECT pack_version_id FROM exercises WHERE id = ?)")
+        .run(row.id);
     }
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nowIso(), user.role, user.username, 'tag_exercise', String(row.id), JSON.stringify({ kpIds: rawIds, packStatus: row.pack_status }));
-    return { exercise: { id: row.id, kpIds: [...new Set(rawIds)] } };
+      .run(nowIso(), user.role, user.username, 'tag_exercise', String(row.id), JSON.stringify({
+        kpIds: rawIds,
+        packStatus: row.pack_status,
+        masterySync: '标签变更导致掌握度定向重算',
+        ...sync,
+      }));
+    return { exercise: { id: row.id, kpIds: [...new Set(rawIds)] }, masterySync: sync };
   });
 
   router.get('/api/teacher/mastery', async (ctx) => {
@@ -553,6 +680,31 @@ export default function register(router) {
     const course = loadCourse(ctx.db, courseCode);
     const data = teacherMastery(ctx.db, courseCode);
     return { course: { code: course.code, name: course.name }, ...data };
+  });
+
+  router.get('/api/teacher/review-due', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    loadCourse(ctx.db, courseCode);
+    return { course: courseCode, ...teacherReviewDue(ctx.db, courseCode) };
+  });
+
+  router.get('/api/teacher/retest-forms', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = ctx.query.get('course') || user.courseCode;
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    return { course: courseCode, forms: listForms(ctx.db, courseCode) };
+  });
+
+  router.post('/api/teacher/notifications/test', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const result = await testChannels();
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'test_notify_channels', 'notifications', JSON.stringify(result.channels));
+    return result;
   });
 
   // ---- 训练卡点报表 ----
@@ -619,12 +771,12 @@ export default function register(router) {
       if (!budget.ok) throw new HttpError(429, 'ai_budget_exhausted', '模型调用额度已用完，请稍后再试或人工评分');
     }
 
-    const graded = await autoGrade(ctx.db, {
+    const graded = await withAiContext({ db: ctx.db, purpose: 'teacher_retry_grade', learnerId: attempt.learner_id }, () => autoGrade(ctx.db, {
       attempt: { id: attemptId, body: attempt.body, explanation: attempt.explanation || '' },
       exercise,
       courseCode: attempt.course_id,
       allowModel,
-    });
+    }));
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'retry_grade', String(attemptId), JSON.stringify({
         allowModel, graderReady, source: graded.source, verdict: graded.verdict,
@@ -648,7 +800,11 @@ export default function register(router) {
     const course = loadCourse(ctx.db, courseCode);
     const pack = activePack(ctx.db, courseCode);
     const participants = ctx.db.prepare('SELECT * FROM participants WHERE course_id = ? ORDER BY anon_code').all(courseCode);
-    const header = ['课程', '匿名编号', '组别', '前测分层', '分配状态', '练习结束时刻', '48小时应测时刻', '实际复测时刻', '到测情况', '复测判定', '盲评码', '题包版本', '迟测窗口截止'];
+    const formByParticipant = new Map(ctx.db.prepare(`
+      SELECT a.participant_id, f.code FROM attempts a JOIN retest_forms f ON f.id = a.retest_form_id
+      WHERE a.course_id = ? AND a.stage = 'retest_first'
+    `).all(courseCode).map((row) => [row.participant_id, row.code]));
+    const header = ['课程', '匿名编号', '组别', '前测分层', '分配状态', '练习结束时刻', '48小时应测时刻', '实际复测时刻', '到测情况', '复测判定', '盲评码', '题包版本', '迟测窗口截止', '复测卷'];
     const rows = participants.map((p) => {
       const row = adjudicateParticipant(ctx.db, p);
       const session = ctx.db.prepare('SELECT * FROM pilot_sessions WHERE participant_id = ?').get(p.id);
@@ -676,6 +832,7 @@ export default function register(router) {
         row.blindCode || '',
         pack ? `v${pack.version_no}` : '',
         row.lateUntil || '',
+        formByParticipant.get(p.id) || '',
       ];
     });
     // 防 CSV 公式注入：以 = + - @ 开头的单元格加前导单引号，Excel 不会当公式执行

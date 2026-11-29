@@ -14,15 +14,22 @@ export const PILOT_KNOWLEDGE = {
       { code: 'EN-KC4', name: '证据定位' },
       { code: 'EN-KC5', name: '改写与简洁' },
       { code: 'EN-KC6', name: '数字与比例' },
-      { code: 'EN-KC7', name: '综合练习' },
+      { code: 'EN-KC7', name: '语气与礼貌' },
+      { code: 'EN-KC8', name: '论证与因果关系' },
+      { code: 'EN-KC9', name: '综合练习' },
     ],
+    // 难度 1–5：1 基础概念，3 期末中等，5 综合／易错
+    weights: {
+      'EN-T1': 2, 'EN-T2': 2, 'EN-T3': 3, 'EN-T4': 3, 'EN-T5': 3, 'EN-T6': 4, 'EN-R1': 4,
+    },
+    defaultWeight: 3,
     tag: {
-      'EN-T1': ['EN-KC1'],
+      'EN-T1': ['EN-KC1', 'EN-KC7'],
       'EN-T2': ['EN-KC2', 'EN-KC6'],
       'EN-T3': ['EN-KC5', 'EN-KC3'],
-      'EN-T4': ['EN-KC3'],
+      'EN-T4': ['EN-KC3', 'EN-KC4'],
       'EN-T5': ['EN-KC1', 'EN-KC2'],
-      'EN-T6': ['EN-KC4', 'EN-KC1'],
+      'EN-T6': ['EN-KC4', 'EN-KC8'],
     },
     retest: {
       'EN-R1': [
@@ -31,7 +38,7 @@ export const PILOT_KNOWLEDGE = {
         { code: 'EN-KC3', rubricKey: 'm' },
       ],
     },
-    fallbackKp: 'EN-KC7',
+    fallbackKp: 'EN-KC9',
   },
   programming: {
     kps: [
@@ -39,15 +46,22 @@ export const PILOT_KNOWLEDGE = {
       { code: 'PG-KC2', name: '空集与短路' },
       { code: 'PG-KC3', name: '解释临界值' },
       { code: 'PG-KC4', name: '循环与数组边界' },
-      { code: 'PG-KC5', name: '综合练习' },
+      { code: 'PG-KC5', name: '条件组合与优先级' },
+      { code: 'PG-KC6', name: '整数与浮点边界' },
+      { code: 'PG-KC7', name: '输入校验' },
+      { code: 'PG-KC8', name: '综合练习' },
     ],
+    weights: {
+      'PG-T1': 2, 'PG-T2': 2, 'PG-T3': 3, 'PG-T4': 4, 'PG-T5': 3, 'PG-T6': 4, 'PG-R1': 4,
+    },
+    defaultWeight: 3,
     tag: {
       'PG-T1': ['PG-KC1'],
-      'PG-T2': ['PG-KC1'],
-      'PG-T3': ['PG-KC1'],
+      'PG-T2': ['PG-KC1', 'PG-KC3'],
+      'PG-T3': ['PG-KC1', 'PG-KC4'],
       'PG-T4': ['PG-KC1', 'PG-KC3'],
-      'PG-T5': ['PG-KC2'],
-      'PG-T6': ['PG-KC1'],
+      'PG-T5': ['PG-KC2', 'PG-KC7'],
+      'PG-T6': ['PG-KC1', 'PG-KC6'],
     },
     retest: {
       'PG-R1': [
@@ -55,7 +69,7 @@ export const PILOT_KNOWLEDGE = {
         { code: 'PG-KC3', rubricKey: 'l' },
       ],
     },
-    fallbackKp: 'PG-KC5',
+    fallbackKp: 'PG-KC8',
   },
 };
 
@@ -95,14 +109,19 @@ export function buildKnowledgePlan(courseCode, exercises) {
   if (pilot) {
     const kps = pilot.kps.map((kp, index) => ({ code: kp.code, name: kp.name, sortOrder: index + 1 }));
     const assignments = [];
+    const weightFor = (exercise) => {
+      const explicit = pilot.weights?.[exercise.code];
+      return explicit >= 1 && explicit <= 5 ? explicit : (pilot.defaultWeight || 0);
+    };
     for (const exercise of exercises) {
+      const weight = weightFor(exercise);
       const retestTag = pilot.retest?.[exercise.code];
       if (retestTag) {
-        for (const item of retestTag) assignments.push({ exerciseId: exercise.id, kpCode: item.code, weight: 0, rubricKey: item.rubricKey });
+        for (const item of retestTag) assignments.push({ exerciseId: exercise.id, kpCode: item.code, weight, rubricKey: item.rubricKey });
         continue;
       }
       const codes = pilot.tag?.[exercise.code] || [pilot.fallbackKp];
-      for (const code of codes) assignments.push({ exerciseId: exercise.id, kpCode: code, weight: 0, rubricKey: '' });
+      for (const code of codes) assignments.push({ exerciseId: exercise.id, kpCode: code, weight, rubricKey: '' });
     }
     return { mode: 'pilot', kps, assignments };
   }

@@ -702,3 +702,189 @@ test('掌握度：独立轨与支架轨互不推动，门限与改判幂等', as
   assert.equal(replay.independentCount, 3);
   db.close();
 });
+
+test('数据修复：迟测/提前不产生独立证据，旧 late=0 也能被统计识别', async () => {
+  const { recordIndependentEvidence } = await import('../src/domain/mastery.mjs');
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('cf','修复课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('cf', 1, 'published', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  const kp = Number(db.prepare(`INSERT INTO knowledge_points (course_id, code, name, sort_order, source, created_at, updated_at)
+    VALUES ('cf','K1','知识点',1,'seed','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run().lastInsertRowid);
+  const learner = Number(db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('F1','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run().lastInsertRowid);
+  const makeRetest = (code, { early = 0, late = 0 } = {}) => {
+    const ex = Number(db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, rubric_json, checker_json)
+      VALUES (1, ?, 'retest', 'choice', 't', 'q', ?, '{}')`).run(code, JSON.stringify({ items: [{ key: 'k', label: '对' }] })).lastInsertRowid);
+    db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 0, ?)').run(ex, kp, 'k');
+    const attempt = Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, early, late, created_at)
+      VALUES (?, 'cf', 1, ?, 'retest_first', 'A', ?, ?, '2026-01-02T00:00:00.000Z')`).run(learner, ex, early, late).lastInsertRowid);
+    db.prepare(`INSERT INTO scores (attempt_id, blind_code, k, verdict, locked_at, source, created_at)
+      VALUES (?, ?, 1, 'pass', '2026-01-02T01:00:00.000Z', 'rule', '2026-01-02T00:00:00.000Z')`).run(attempt, `B-${code}`);
+    return attempt;
+  };
+  const lateAttempt = makeRetest('LATE', { late: 1 });
+  const earlyAttempt = makeRetest('EARLY', { early: 1 });
+  const ontimeAttempt = makeRetest('ONTIME');
+  assert.equal(recordIndependentEvidence(db, lateAttempt).recorded, 0, '迟测不进独立轨');
+  assert.equal(recordIndependentEvidence(db, earlyAttempt).recorded, 0, '提前不进独立轨');
+  assert.equal(recordIndependentEvidence(db, ontimeAttempt).recorded, 1, '按时锁定才产生独立证据');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM mastery_events WHERE kind = 'independent'").get().n, 1);
+
+  // stats：库里 late=0（旧数据），但提交时间落在迟测窗口 → 必须识别为迟测
+  db.prepare("INSERT INTO participants (course_id, anon_code, group_code, stratum, allocation, created_at) VALUES ('cf','F-P1','coach','A','assigned','2026-01-01T00:00:00.000Z')").run();
+  const pid = Number(db.prepare("SELECT id FROM participants WHERE anon_code='F-P1'").get().id);
+  const now = new Date();
+  const trainingEnd = new Date(now.getTime() - 121 * 3600 * 1000).toISOString();
+  db.prepare("INSERT INTO pilot_sessions (participant_id, training_end_at, updated_at) VALUES (?, ?, '2026-01-01T00:00:00.000Z')").run(pid, trainingEnd);
+  const lateEx = Number(db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question) VALUES (1, 'SQLATE', 'retest', 'choice', 't', 'q')`).run().lastInsertRowid);
+  const pLearner = Number(db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('F-P1','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run().lastInsertRowid);
+  const lateSubmittedAt = new Date(now.getTime() - 40 * 3600 * 1000).toISOString(); // 应测后 33h：迟测
+  const statAttempt = Number(db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, early, late, created_at)
+    VALUES (?, ?, 'cf', 1, ?, 'retest_first', 'A', 0, 0, ?)`).run(pLearner, pid, lateEx, lateSubmittedAt).lastInsertRowid);
+  db.prepare(`INSERT INTO scores (attempt_id, blind_code, k, verdict, locked_at, source, created_at)
+    VALUES (?, 'B-SQLATE', 1, 'pass', '2026-01-01T00:00:00.000Z', 'rule', '2026-01-01T00:00:00.000Z')`).run(statAttempt);
+  const { courseStats } = await import('../src/domain/stats.mjs');
+  const stats = courseStats(db, 'cf', now);
+  const row = stats.rows.find((item) => item.code === 'F-P1');
+  assert.equal(row.late, true, '旧 late=0 的历史迟测应被时间口径识别');
+  assert.equal(stats.groups.coach.latePass, 1);
+  assert.equal(stats.groups.coach.pass, 0);
+  db.close();
+});
+
+test('数据修复：旧 late 回填幂等、dry-run 不写库', async () => {
+  const { backfillLate } = await import('../src/domain/late-backfill.mjs');
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('cl','迟到课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('cl', 1, 'published', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  db.prepare("INSERT INTO exercises (pack_version_id, code, role, kind, title, question) VALUES (1,'R1','retest','choice','t','q')").run();
+  db.prepare("INSERT INTO participants (course_id, anon_code, group_code, stratum, allocation, created_at) VALUES ('cl','L1','coach','A','assigned','2026-01-01T00:00:00.000Z')").run();
+  const now = new Date();
+  const trainingEnd = new Date(now.getTime() - 121 * 3600 * 1000).toISOString();
+  db.prepare("INSERT INTO pilot_sessions (participant_id, training_end_at, updated_at) VALUES (1, ?, '2026-01-01T00:00:00.000Z')").run(trainingEnd);
+  db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('L1','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run();
+  const attempt = Number(db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, early, late, created_at)
+    VALUES (1, 1, 'cl', 1, 1, 'retest_first', 'A', 0, 0, ?)`).run(new Date(now.getTime() - 40 * 3600 * 1000).toISOString()).lastInsertRowid);
+
+  const dry = backfillLate(db, { dryRun: true });
+  assert.equal(dry.updated, 1);
+  assert.equal(db.prepare('SELECT late FROM attempts WHERE id = ?').get(attempt).late, 0, 'dry-run 不写库');
+  const first = backfillLate(db);
+  assert.equal(first.updated, 1);
+  assert.equal(db.prepare('SELECT late FROM attempts WHERE id = ?').get(attempt).late, 1);
+  const second = backfillLate(db);
+  assert.equal(second.updated, 0, '重复执行幂等');
+  assert.equal(second.already, 1);
+  db.close();
+});
+
+test('数据修复：回填只删该题失效的事件，不整组误删', async () => {
+  const { recordScaffoldedEvidence } = await import('../src/domain/mastery.mjs');
+  const { backfillLearning } = await import('../src/domain/backfill.mjs');
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('cb','回填课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('cb', 1, 'published', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  const kp = Number(db.prepare(`INSERT INTO knowledge_points (course_id, code, name, sort_order, source, created_at, updated_at)
+    VALUES ('cb','K1','知识点',1,'seed','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`).run().lastInsertRowid);
+  const checker = JSON.stringify({ kind: 'choice', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }], answer: 'A' });
+  const makeExercise = (code) => {
+    const id = Number(db.prepare(`INSERT INTO exercises (pack_version_id, code, role, kind, title, question, checker_json)
+      VALUES (1, ?, 'training', 'choice', 't', 'q', ?)`).run(code, checker).lastInsertRowid);
+    db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 1, ?)').run(id, kp, '');
+    return id;
+  };
+  const ex1 = makeExercise('E1');
+  const ex2 = makeExercise('E2');
+  const learner = Number(db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('B1','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run().lastInsertRowid);
+  const makeAttempt = (ex, created) => Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at)
+    VALUES (?, 'cb', 1, ?, 'first', 'A', ?)`).run(learner, ex, created).lastInsertRowid);
+  const attempt1 = makeAttempt(ex1, '2026-01-02T00:00:00.000Z');
+  const attempt2 = makeAttempt(ex2, '2026-01-03T00:00:00.000Z');
+  recordScaffoldedEvidence(db, attempt1, 1);
+  recordScaffoldedEvidence(db, attempt2, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mastery_events').get().n, 2);
+
+  // 取消 E2 的知识点标签；E1 仍挂同一知识点
+  db.prepare('DELETE FROM exercise_kc WHERE exercise_id = ?').run(ex2);
+  const stats = backfillLearning(db);
+  assert.equal(stats.staleEventsDeleted, 1, '只删失效的那条事件');
+  const remaining = db.prepare('SELECT attempt_id, kp_id FROM mastery_events').all();
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].attempt_id, attempt1, '同知识点的另一道题事件必须保留');
+  assert.equal(db.prepare('SELECT scaffold_count FROM mastery WHERE learner_id = ? AND kp_id = ?').get(learner, kp).scaffold_count, 1);
+  db.close();
+});
+
+test('保留期清理：dry-run 不删，apply 只删过期且保留最小审计', async () => {
+  const { purgeExpiredLearners } = await import('../src/domain/privacy.mjs');
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  const old = new Date(Date.now() - 200 * 24 * 3600 * 1000).toISOString();
+  const fresh = new Date().toISOString();
+  db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('OLD1', ?, ?)").run(old, old);
+  const oldId = Number(db.prepare("SELECT id FROM learners WHERE anon_code='OLD1'").get().id);
+  db.prepare("INSERT INTO learners (anon_code, created_at, last_seen_at) VALUES ('NEW1', ?, ?)").run(fresh, fresh);
+  db.prepare("INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, created_at) VALUES (?, 'x', 1, 1, 'first', 'b', ?)")
+    .run(oldId, old);
+
+  const dry = purgeExpiredLearners(db, { days: 90, apply: false });
+  assert.equal(dry.candidates.length, 1);
+  assert.equal(dry.deleted, 0);
+  assert.ok(db.prepare("SELECT 1 AS ok FROM learners WHERE anon_code='OLD1'").get());
+
+  const applied = purgeExpiredLearners(db, { days: 90, apply: true });
+  assert.equal(applied.deleted, 1);
+  assert.equal(db.prepare("SELECT 1 AS ok FROM learners WHERE anon_code='OLD1'").get(), undefined);
+  assert.ok(db.prepare("SELECT 1 AS ok FROM learners WHERE anon_code='NEW1'").get());
+  assert.ok(db.prepare("SELECT 1 AS ok FROM audits WHERE action = 'purge_expired_learners'").get());
+  db.close();
+});
+test('知识点 CSV：解析与覆盖写入（域层）', async () => {
+  const { parseCsv, applyKcsCsv, exportKcsCsv, knowledgeCoverage } = await import('../src/domain/kcs-import.mjs');
+  const parsed = parseCsv('a,b\n"含,逗号","含""引号"""\n');
+  assert.deepEqual(parsed, [['a', 'b'], ['含,逗号', '含"引号"']]);
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('ck','导入课','live','','',1)").run();
+  db.prepare("INSERT INTO pack_versions (course_id, version_no, status, label, created_at) VALUES ('ck', 1, 'draft', 'v1', '2026-01-01T00:00:00.000Z')").run();
+  const checker = JSON.stringify({ kind: 'choice', options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }], answer: 'A' });
+  for (const code of ['Q1', 'Q2']) {
+    db.prepare("INSERT INTO exercises (pack_version_id, code, role, kind, title, question, rubric_json, checker_json) VALUES (1, ?, 'training', 'choice', ?, 'q', ?, ?)")
+      .run(code, code, JSON.stringify({ items: [{ key: 'k', label: '对' }] }), checker);
+  }
+  const csv = ['course,exercise_code,kp_code,kp_name,weight,rubric_key','ck,Q1,K1,知识点一,3,','ck,Q2,K1,知识点一,5,','ck,Q2,K2,知识点二,2,','ck,QX,K1,知识点一,3,','ck,Q1,K1,知识点一,9,'].join('\n');
+  const report = applyKcsCsv(db, { course: 'ck', csv });
+  assert.equal(report.tagsWritten, 3);
+  assert.ok(report.errors.length >= 2);
+  const coverage = knowledgeCoverage(db, 'ck');
+  assert.equal(coverage.tagged, 2);
+  assert.equal(coverage.weighted, 2);
+  const exported = exportKcsCsv(db, 'ck');
+  assert.match(exported, /ck,Q1,K1,知识点一,3,/);
+  applyKcsCsv(db, { course: 'ck', csv: 'course,exercise_code,kp_code,kp_name,weight,rubric_key\nck,Q1,K2,知识点二,1,', replace: true });
+  const rows = db.prepare("SELECT k.code FROM exercise_kc ek JOIN knowledge_points k ON k.id=ek.kp_id JOIN exercises e ON e.id=ek.exercise_id WHERE e.code='Q1'").all();
+  assert.deepEqual(rows.map((row) => row.code), ['K2']);
+  db.prepare("UPDATE pack_versions SET status='published'").run();
+  assert.throws(() => applyKcsCsv(db, { course: 'ck', csv }), /只能写入草稿版本/);
+  db.close();
+});
+test('FSRS：评分与间隔阶梯纯函数', async () => {
+  const { scheduleReview } = await import('../src/domain/review.mjs');
+  const again = scheduleReview({ stability: 3, difficulty: 0.4, rating: 1 });
+  assert.equal(again.stability, 0);
+  assert.equal(again.intervalDays, 1);
+  assert.equal(again.lapses, 1);
+  assert.ok(again.difficulty > 0.4);
+  const good = scheduleReview({ stability: 0, difficulty: 0.3, rating: 3 });
+  assert.equal(good.stability, 1);
+  assert.equal(good.intervalDays, 3);
+  const easy = scheduleReview({ stability: 0, difficulty: 0.3, rating: 4 });
+  assert.equal(easy.stability, 2);
+  assert.ok(easy.intervalDays >= 7);
+  const hard = scheduleReview({ stability: 2, difficulty: 0.3, rating: 2 });
+  assert.equal(hard.stability, 2);
+  assert.ok(hard.intervalDays >= 1 && hard.intervalDays <= 7);
+  assert.equal(scheduleReview({ stability: 99, rating: 3 }).stability, 4, '稳定度封顶');
+});

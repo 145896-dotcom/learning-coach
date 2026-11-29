@@ -121,10 +121,12 @@ export function recordScaffoldedEvidence(db, attemptId, score = null) {
   return { recorded: kps.length };
 }
 
-/** 记录一次复测独立证据；提前/未锁定/判分未出结果时什么都不做。 */
+/** 记录一次复测独立证据；提前／迟测／未锁定／判分未出结果时什么都不做。 */
 export function recordIndependentEvidence(db, attemptId) {
   const attempt = db.prepare('SELECT * FROM attempts WHERE id = ?').get(attemptId);
-  if (!attempt || attempt.stage !== 'retest_first' || attempt.early) return { recorded: 0 };
+  if (!attempt || attempt.stage !== 'retest_first') return { recorded: 0 };
+  // 独立轨只吃“按时、非提前、非迟测”的复测证据
+  if (attempt.early || Number(attempt.late) === 1) return { recorded: 0 };
   const score = db.prepare('SELECT * FROM scores WHERE attempt_id = ?').get(attemptId);
   if (!score || !score.locked_at || !['pass', 'fail'].includes(score.verdict)) return { recorded: 0 };
   const kps = kpsForExercise(db, attempt.exercise_id);
@@ -325,4 +327,54 @@ export function teacherMastery(db, courseCode) {
     },
     smallSample: MASTERY.smallSample,
   };
+}
+
+/**
+ * 教师改完某道题的知识点标签后，立即同步该题历史作答的证据：
+ * - 删掉已取消标签产生的事件（只删这条题的事件，不动同知识点的其它题）；
+ * - 为新增标签补记历史证据（首答/订正→支架；elegible 复测→独立）；
+ * - 对所有受影响 (learner, kp) 做定向重算。
+ * 返回受影响事件与重算数量，便于写审计。
+ */
+export function syncExerciseKcEvidence(db, exerciseId) {
+  const kps = kpsForExercise(db, exerciseId);
+  const kpIds = kps.map((kp) => kp.kp_id);
+  const attempts = db.prepare('SELECT * FROM attempts WHERE exercise_id = ? ORDER BY id').all(exerciseId);
+  const affected = new Set();
+  let deletedEvents = 0;
+  let recorded = 0;
+
+  const recordPair = (event) => affected.add(String(event.learner_id) + ':' + String(event.kp_id));
+  const deleteIndependent = db.prepare("DELETE FROM mastery_events WHERE attempt_id = ? AND kind = 'independent'");
+
+  for (const attempt of attempts) {
+    const existing = db.prepare('SELECT id, kp_id FROM mastery_events WHERE attempt_id = ?').all(attempt.id);
+    for (const event of existing) {
+      if (!kpIds.includes(event.kp_id)) {
+        db.prepare('DELETE FROM mastery_events WHERE id = ?').run(event.id);
+        deletedEvents += 1;
+        recordPair(event);
+      }
+    }
+    if (attempt.stage === 'first' || attempt.stage === 'correction') {
+      const result = recordScaffoldedEvidence(db, attempt.id);
+      recorded += result.recorded;
+    } else if (attempt.stage === 'retest_first') {
+      if (attempt.early || Number(attempt.late) === 1) {
+        const old = db.prepare("SELECT learner_id, kp_id FROM mastery_events WHERE attempt_id = ? AND kind = 'independent'").all(attempt.id);
+        for (const event of old) recordPair(event);
+        deletedEvents += deleteIndependent.run(attempt.id).changes;
+      } else {
+        const result = recordIndependentEvidence(db, attempt.id);
+        recorded += result.recorded;
+      }
+    }
+    for (const kpId of kpIds) affected.add(String(attempt.learner_id) + ':' + String(kpId));
+  }
+
+  for (const key of affected) {
+    const parts = key.split(':');
+    recomputeMastery(db, Number(parts[0]), Number(parts[1]));
+  }
+  return { attempts: attempts.length, kps: kpIds.length, recomputed: affected.size, deletedEvents, recorded };
 }

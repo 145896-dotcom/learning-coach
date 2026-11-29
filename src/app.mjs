@@ -9,6 +9,8 @@ import registerAssistant from './routes/assistant.mjs';
 import registerAdmin from './routes/admin.mjs';
 import registerBooks from './routes/books.mjs';
 import { config } from './config.mjs';
+import { setAiUsageHook } from './ai/client.mjs';
+import { recordAiUsage } from './domain/ai-usage.mjs';
 
 const SECURITY_HEADERS = {  'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
@@ -25,10 +27,24 @@ export function createRouter() {
   registerAssistant(router);
   registerAdmin(router);
   registerBooks(router);
+  // 健康检查：CI 起服务后先探活，再跑冒烟
+  router.get('/api/health', async () => ({ ok: true, now: nowIso() }));
   return router;
 }
 
 export function createApp({ db, appConfig = config, router = createRouter(), logger = console } = {}) {
+  // AI 调用账：每次模型调用后写一行 token/延迟/用途（不含正文）
+  setAiUsageHook(({ model, promptTokens, completionTokens, durationMs, context }) => {
+    if (!context?.db) return;
+    recordAiUsage(context.db, {
+      purpose: context.purpose,
+      learnerId: context.learnerId ?? null,
+      model,
+      promptTokens,
+      completionTokens,
+      latencyMs: durationMs,
+    });
+  });
   // 公开演示时的简单令牌桶：按 IP 限速，防止被当成免费代理刷
   const buckets = new Map();
   function allowRequest(ip) {

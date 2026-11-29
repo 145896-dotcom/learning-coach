@@ -2,6 +2,7 @@ import { HttpError, clearCookie, setCookie } from '../http.mjs';
 import { nowIso } from '../db.mjs';
 import { anonymousLearnerCode } from '../auth.mjs';
 import { LEARNER_COOKIE, LEARNER_COOKIE_MAX_AGE, signLearnerCookie } from '../domain/learner-session.mjs';
+import { consentSnapshot, CONSENT_TEXT_VERSION } from '../domain/consent.mjs';
 import { assertLearnerCookieUsable, getLearner, publicLearner } from './shared.mjs';
 import { config } from '../config.mjs';
 
@@ -174,19 +175,28 @@ export default function registerSession(router) {
       courses: result,
       demo: ctx.config.mode === 'demo',
       publicDemo: ctx.config.publicDemo,
+      consentTextVersion: CONSENT_TEXT_VERSION,
       serverTime: nowIso(),
     };
   });
 
   router.post('/api/student/consent', async (ctx) => {
     const learner = getLearner(ctx);
-    const share = Boolean(ctx.body?.share);
-    const model = Boolean(ctx.body?.model);
-    ctx.db.prepare('UPDATE learners SET consent_share = ?, consent_model = ?, consent_at = ? WHERE id = ?')
-      .run(share ? 1 : 0, model ? 1 : 0, nowIso(), learner.id);
+    // 部分字段更新：没传的保持原值，传了的写 consent_events；当前状态仍在 learners 上
+    const share = ctx.body?.share === undefined ? Boolean(learner.consent_share) : Boolean(ctx.body.share);
+    const model = ctx.body?.model === undefined ? Boolean(learner.consent_model) : Boolean(ctx.body.model);
+    const notify = ctx.body?.notify === undefined ? !Boolean(learner.notify_opt_out) : Boolean(ctx.body.notify);
+    const textVersion = String(ctx.body?.textVersion || CONSENT_TEXT_VERSION);
+    ctx.db.prepare('UPDATE learners SET consent_share = ?, consent_model = ?, notify_opt_out = ?, consent_at = ? WHERE id = ?')
+      .run(share ? 1 : 0, model ? 1 : 0, notify ? 0 : 1, nowIso(), learner.id);
+    const record = ctx.db.prepare('INSERT INTO consent_events (learner_id, purpose, granted, text_version, actor, at) VALUES (?, ?, ?, ?, ?, ?)');
+    const at = nowIso();
+    if (Boolean(learner.consent_share) !== share) record.run(learner.id, 'share', share ? 1 : 0, textVersion, 'student', at);
+    if (Boolean(learner.consent_model) !== model) record.run(learner.id, 'model', model ? 1 : 0, textVersion, 'student', at);
+    if ((!learner.notify_opt_out) !== notify) record.run(learner.id, 'notify', notify ? 1 : 0, textVersion, 'student', at);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nowIso(), 'student', learner.anon_code, 'consent', 'learner', JSON.stringify({ share, model }));
+      .run(at, 'student', learner.anon_code, 'consent', 'learner', JSON.stringify({ share, model, notify, textVersion }));
     const fresh = ctx.db.prepare('SELECT * FROM learners WHERE id = ?').get(learner.id);
-    return { learner: publicLearner(fresh, ctx.db) };
+    return { learner: publicLearner(fresh, ctx.db), consent: consentSnapshot(fresh) };
   });
 }

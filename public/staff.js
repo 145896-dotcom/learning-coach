@@ -9,6 +9,7 @@ const state = {
   courseSub: 'packs',
   reviewFilter: 'needs',
   insightsExercise: null,
+  lastValidation: null,
   data: {},
   loginError: '',
   loginUsername: '',
@@ -348,27 +349,44 @@ function renderCoursePanel(courses, detail) {
 
   let tableHtml = '';
   if (sub === 'packs') {
+    const validation = state.lastValidation && detail.packs.some((p) => p.id === state.lastValidation.packId) ? state.lastValidation : null;
     tableHtml = `
       <div class="table-wrap">
         <table>
-          <thead><tr><th>版本</th><th>状态</th><th>签认</th><th>发布时间</th><th>操作</th></tr></thead>
+          <thead><tr><th>版本</th><th>状态</th><th>签认</th><th>质量门</th><th>发布时间</th><th>操作</th></tr></thead>
           <tbody>
-            ${detail.packs.map((p) => `
+            ${detail.packs.map((p) => {
+              const signoff = p.signoff || { signed: 0, total: 0 };
+              const gate = p.validation || {};
+              return `
               <tr>
                 <td><strong class="mono">v${p.version_no}</strong>${p.label ? `<div class="tiny muted">${esc(p.label)}</div>` : ''}</td>
                 <td>${packStatusBadge(p.status)}</td>
-                <td class="small">${p.signed_off_by ? esc(p.signed_off_by) : '<span class="muted">待签认</span>'}</td>
+                <td class="small">${p.signed_off_by ? esc(p.signed_off_by) : '<span class="muted">待签认</span>'}
+                  <div class="tiny mono muted">有效签认 ${signoff.signed}/${signoff.total}</div></td>
+                <td class="small">${gate.ok == null ? '<span class="muted">未检查</span>' : gate.ok ? '<span class="badge badge-ok">通过</span>' : `<span class="badge badge-danger">严重 ${gate.severe}</span>`}
+                  <div class="tiny muted">警告 ${gate.warnings || 0}${gate.checkedAt ? ' · ' + fmtTime(gate.checkedAt) : ''}</div></td>
                 <td class="small mono">${fmtTime(p.published_at)}</td>
                 <td class="nowrap">
-                  ${p.status === 'draft' && !p.signed_off_by ? `<button class="btn btn-sm" data-action="signoff" data-id="${p.id}">签认</button>` : ''}
+                  ${(p.status === 'draft' || p.status === 'paused') && signoff.signed < signoff.total ? `<button class="btn btn-sm" data-action="signoff" data-id="${p.id}">签认全部</button>` : ''}
+                  ${p.status === 'draft' || p.status === 'paused' ? `<button class="btn btn-sm" data-action="validate-pack" data-id="${p.id}">质量门</button>` : ''}
                   ${p.status === 'draft' ? `<button class="btn btn-sm btn-primary" data-action="publish" data-id="${p.id}">发布</button>` : ''}
                   ${p.status === 'published' ? `<button class="btn btn-sm" data-action="pause" data-id="${p.id}">暂停</button>` : ''}
                   ${(p.status === 'archived' || p.status === 'paused') ? `<button class="btn btn-sm" data-action="rollback" data-id="${p.id}">回滚</button>` : ''}
                 </td>
-              </tr>`).join('') || '<tr><td colspan="5" class="empty">还没有题包版本</td></tr>'}
+              </tr>`;
+            }).join('') || '<tr><td colspan="6" class="empty">还没有题包版本</td></tr>'}
           </tbody>
         </table>
-      </div>`;
+      </div>
+      ${validation ? `
+      <div class="panel" style="margin-top:14px">
+        <div class="panel-head"><h3>质量门结果 v${detail.packs.find((p) => p.id === validation.packId)?.version_no ?? ''}</h3>
+          <span class="badge ${validation.result.ok ? 'badge-ok' : 'badge-danger'}">${validation.result.ok ? '可发布' : '阻断发布'}</span></div>
+        ${(validation.result.severe || []).length ? `<div class="notice notice-danger" style="margin-bottom:10px"><strong>严重问题 ${validation.result.severe.length} 个</strong>${validation.result.severe.map((item) => `<div class="small">• ${esc(item.message)}</div>`).join('')}</div>` : ''}
+        ${(validation.result.warnings || []).length ? `<div class="notice notice-warn"><strong>警告 ${validation.result.warnings.length} 个</strong>${validation.result.warnings.slice(0, 12).map((item) => `<div class="small">• ${esc(item.message)}</div>`).join('')}</div>` : ''}
+        ${!(validation.result.severe || []).length && !(validation.result.warnings || []).length ? '<div class="empty">没有发现问题。</div>' : ''}
+      </div>` : ''}`;
   } else if (sub === 'participants') {
     tableHtml = `
       <div class="table-wrap">
@@ -481,12 +499,30 @@ function renderCoursePanel(courses, detail) {
       </div>`;
   } else if (sub === 'knowledge') {
     const data = detail.knowledge || { kps: [], exercises: [], coverage: { tagged: 0, total: 0 } };
+    const cov = data.coverageDetail || { kpCount: data.kps.length, total: data.coverage.total || 0, tagged: data.coverage.tagged || 0, weighted: 0, fallbackRatio: 0, tagRatio: 0, difficultyRatio: 0, packStatus: '' };
+    const pctText = (ratio) => `${Math.round((ratio || 0) * 1000) / 10}%`;
     tableHtml = `
+      <div class="metric-grid" style="margin:14px 0">
+        <div class="metric-card"><div class="label">知识点</div><div class="val">${cov.kpCount || 0}</div></div>
+        <div class="metric-card"><div class="label">标签覆盖</div><div class="val">${cov.tagged}/${cov.total}<small> · ${pctText(cov.tagRatio)}</small></div></div>
+        <div class="metric-card"><div class="label">难度覆盖</div><div class="val">${cov.weighted}/${cov.total}<small> · ${pctText(cov.difficultyRatio)}</small></div></div>
+        <div class="metric-card"><div class="label">综合练习占比</div><div class="val">${pctText(cov.fallbackRatio)}</div></div>
+      </div>
+      <div class="panel" style="margin-bottom:14px">
+        <div class="row">
+          <strong>批量导入 / 导出</strong>
+          <a class="btn btn-sm" href="/api/teacher/knowledge/export?course=${encodeURIComponent(state.course)}" target="_blank" rel="noopener">导出当前标签 CSV</a>
+          <input type="file" id="kcs-file" accept=".csv,text/csv" style="max-width:240px">
+          <label class="row tight tiny"><input type="checkbox" id="kcs-replace"> 覆盖已有标签</label>
+          <button class="btn btn-sm btn-primary" data-action="import-kcs">导入 CSV</button>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">CSV 列：course,exercise_code,kp_code,kp_name,weight(1–5),rubric_key(可选 k/l/m)。只能导入草稿版本；已发布题包请先「新建草稿」。默认只补空缺，勾选覆盖才会重写。</p>
+      </div>
       <div class="panel" style="margin:14px 0">
         <div class="row"><strong>新建知识点</strong>
           <input type="text" id="new-kp-name" placeholder="例如：边界与比较符" style="width:240px;min-width:180px">
           <button class="btn btn-sm btn-primary" data-action="add-kp">添加</button>
-          <span class="tiny muted" style="margin-left:auto">已标注 ${data.coverage.tagged}/${data.coverage.total} 题</span>
+          <span class="tiny muted" style="margin-left:auto">当前题包 v${esc(cov.versionNo || '')} · ${esc(cov.packStatus || '')} · 已标注 ${data.coverage.tagged}/${data.coverage.total} 题</span>
         </div>
         <div style="margin-top:10px">
           ${data.kps.map((kp) => `
@@ -553,6 +589,12 @@ function renderCoursePanel(courses, detail) {
         <button class="seg-btn ${sub === 'knowledge' ? 'active' : ''}" data-action="course-sub" data-sub="knowledge">知识点</button>
       </div>
     </div>
+    ${detail.review ? `<div class="metric-grid" style="margin-bottom:16px">
+      <div class="metric-card"><div class="label">复习到期</div><div class="val">${detail.review.counts.due}<small> 项 / ${detail.review.learnersDue} 人</small></div></div>
+      <div class="metric-card"><div class="label">近期复习</div><div class="val">${detail.review.counts.upcoming}</div></div>
+      <div class="metric-card"><div class="label">暂停 / 等题池</div><div class="val">${detail.review.counts.paused}<small> / ${detail.review.counts.blocked}</small></div></div>
+      <div class="metric-card"><div class="label">提醒通道</div><div class="val" style="font-size:14px"><button class="btn btn-sm" data-action="test-notify">自检</button></div></div>
+    </div>` : ''}
     ${tableHtml}`,
   `<a class="btn btn-sm" href="/api/teacher/export?course=${encodeURIComponent(state.course)}">导出 CSV</a>
    <button class="btn btn-sm btn-primary" data-action="new-version">新建草稿</button>`);
@@ -633,6 +675,8 @@ async function loadPilot() {
   if (!state.course || !courses.some((c) => c.code === state.course)) state.course = courses[0]?.code || 'english';
   const detail = await api(`/api/assistant/participants?course=${encodeURIComponent(state.course)}`);
   const rows = detail.participants;
+  let todo = null;
+  try { todo = await api(`/api/assistant/todo?course=${encodeURIComponent(state.course)}`); } catch { todo = null; }
 
   panel(`
     <div class="toolbar">
@@ -647,6 +691,21 @@ async function loadPilot() {
         ${detail.grouping?.locked ? '<span class="badge badge-ok">已锁定</span>' : ''}
       </div>
     </div>
+
+    ${todo ? `<div class="metric-grid" style="margin-bottom:14px">
+      <div class="metric-card"><div class="label">缺测</div><div class="val">${todo.totals.missing}</div></div>
+      <div class="metric-card"><div class="label">提前待核</div><div class="val">${todo.totals.earlyPending}</div></div>
+      <div class="metric-card"><div class="label">迟测待评</div><div class="val">${todo.totals.latePending}</div></div>
+      <div class="metric-card"><div class="label">复习到期</div><div class="val">${todo.totals.reviewDue}<small> 项</small></div></div>
+    </div>
+    ${todo.items.length ? `<div class="panel" style="margin-bottom:14px">
+      <div class="panel-head"><h3>待办清单</h3><span class="tiny muted">只列前 100 条</span></div>
+      <div class="issue-list">${todo.items.slice(0, 12).map((item) => `<div class="issue-row" style="cursor:default">
+        <span class="badge badge-warn">${esc(item.type === 'missing' ? '缺测' : item.type === 'early_pending' ? '提前待核' : item.type === 'late_pending' ? '迟测待评' : '复习到期')}</span>
+        <span class="issue-title">${esc(item.learnerCode ? `${item.learnerCode} · ${item.reason || ''}` : `复习到期 ${item.count} 项 / ${item.learners} 人`)}</span>
+        <span class="tiny muted mono">${esc(item.course)}</span>
+      </div>`).join('')}</div>
+    </div>` : ''}` : ''}
 
     <div class="panel" style="margin-bottom:14px">
       <div class="row">
@@ -678,7 +737,11 @@ async function loadPilot() {
 }
 
 async function loadSystem() {
-  const [system, audit] = await Promise.all([api('/api/admin/system'), api('/api/admin/audit?limit=30')]);
+  const [system, audit, usage] = await Promise.all([
+    api('/api/admin/system'),
+    api('/api/admin/audit?limit=30'),
+    api('/api/admin/usage?days=7').catch(() => ({ totals: { calls: 0, promptTokens: 0, completionTokens: 0, cost: 0 }, byPurpose: [], byDay: [] })),
+  ]);
   panel(`
     <div class="metric-grid" style="margin-bottom:18px">
       <div class="metric-card"><div class="label">运行模式</div><div class="val" style="font-size:18px">${system.mode === 'demo' ? '演示' : '试点'}</div></div>
@@ -687,6 +750,24 @@ async function loadSystem() {
       <div class="metric-card"><div class="label">待人工 / 抽检已核</div><div class="val">${system.grading.pending}<small> / ${system.grading.reviewed}</small></div></div>
       <div class="metric-card"><div class="label">题目总数</div><div class="val">${system.counts.exercises}</div></div>
       <div class="metric-card"><div class="label">复测门槛</div><div class="val">${system.retestDelayHours}<small>h</small></div></div>
+    </div>
+
+    <div class="metric-grid" style="margin-bottom:18px">
+      <div class="metric-card"><div class="label">AI 调用（7 天）</div><div class="val">${usage.totals.calls}<small> 次 · ${usage.totals.promptTokens + usage.totals.completionTokens} tokens</small></div></div>
+      <div class="metric-card"><div class="label">成本估算</div><div class="val">${Number(usage.totals.cost || 0).toFixed(4)}<small> 元</small></div></div>
+      <div class="metric-card"><div class="label">迟测复测</div><div class="val">${system.observability?.lateRetests ?? 0}</div></div>
+      <div class="metric-card"><div class="label">模型降级次数</div><div class="val">${system.observability?.modelFallbacks ?? 0}</div></div>
+      <div class="metric-card"><div class="label">复习到期</div><div class="val">${system.observability?.reviewDue ?? 0}</div></div>
+      <div class="metric-card"><div class="label">未读提醒</div><div class="val">${system.observability?.notifUnread ?? 0}</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h3>AI 用量（近 7 天，按用途）</h3><span class="tiny muted">单价：输入 ${usage.prices?.inputPerM ?? 0} / 输出 ${usage.prices?.outputPerM ?? 0} 元每百万 token</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>用途</th><th>调用</th><th>输入 token</th><th>输出 token</th><th>成本估算</th></tr></thead>
+        <tbody>${(usage.byPurpose || []).map((row) => `<tr><td class="mono tiny">${esc(row.purpose)}</td><td>${row.calls}</td><td class="mono">${row.promptTokens}</td><td class="mono">${row.completionTokens}</td><td class="mono">${Number(row.cost || 0).toFixed(4)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">还没有模型调用记录</td></tr>'}</tbody>
+      </table></div>
+      <p class="tiny muted" style="margin-top:8px">${esc(usage.note || '只记 token 与用途，不保存 prompt 与作答正文。')}</p>
     </div>
 
     <div class="panel">
@@ -699,6 +780,7 @@ async function loadSystem() {
       </div>
     </div>`,
   `<a class="btn btn-sm" href="/api/admin/export">匿名导出 JSON</a>
+   <button class="btn btn-sm" data-action="export-full">完整导出（含正文，写审计）</button>
    <button class="btn btn-sm btn-primary" data-action="backup">立即备份</button>`);
 }
 
@@ -726,6 +808,33 @@ root.addEventListener('click', async (event) => {
   }
   if (action === 'insights-exercise') { state.insightsExercise = Number(el.dataset.id); await loadCourse(); return; }
   if (action === 'insights-back') { state.insightsExercise = null; await loadCourse(); return; }
+  if (action === 'export-full') {
+    window.open('/api/admin/export?full=1', '_blank', 'noopener');
+    toast('已开始完整导出（会写审计）');
+    return;
+  }
+  if (action === 'test-notify') {
+    try {
+      const d = await api('/api/teacher/notifications/test', { method: 'POST', body: {} });
+      const summary = (d.results || []).map((item) => `${item.channel}: ${item.ok ? '可用' : '失败'}`).join(' · ');
+      toast(summary || '站内提醒可用');
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'import-kcs') {
+    const input = document.getElementById('kcs-file');
+    const file = input?.files?.[0];
+    if (!file) { toast('请先选择要导入的 CSV 文件', 'error'); return; }
+    const replace = Boolean(document.getElementById('kcs-replace')?.checked);
+    try {
+      const csv = await file.text();
+      const d = await api('/api/teacher/knowledge/import', { method: 'POST', body: { course: state.course, csv, replace } });
+      const report = d.report || {};
+      toast(`导入完成：写入 ${report.tagsWritten ?? 0} 条${report.errors?.length ? `，错误 ${report.errors.length}` : ''}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
   if (action === 'add-kp') {
     const name = document.getElementById('new-kp-name')?.value.trim();
     if (!name) { toast('请填写知识点名称', 'error'); return; }
@@ -782,8 +891,23 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'signoff') {
-    try { await api(`/api/teacher/packs/${el.dataset.id}/signoff`, { method: 'POST', body: {} }); toast('已签认'); await loadTab(); }
-    catch (error) { toast(error.message, 'error'); }
+    try {
+      const d = await api(`/api/teacher/packs/${el.dataset.id}/signoff`, { method: 'POST', body: {} });
+      const status = d.signoff || {};
+      toast(`已签认 ${status.signed}/${status.total} 题`);
+      state.lastValidation = null;
+      await loadTab();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'validate-pack') {
+    const packId = Number(el.dataset.id);
+    try {
+      const d = await api(`/api/teacher/packs/${packId}/validate`, { method: 'POST', body: {} });
+      state.lastValidation = { packId, result: d.validation };
+      toast(d.validation.ok ? `质量门通过（警告 ${d.validation.warnings.length}）` : `质量门阻断：严重 ${d.validation.severe.length} 个`);
+      await loadTab();
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'publish' || action === 'pause' || action === 'rollback') {

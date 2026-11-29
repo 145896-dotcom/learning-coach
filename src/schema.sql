@@ -48,7 +48,20 @@ CREATE TABLE IF NOT EXISTS pack_versions (
   published_at     TEXT,
   published_by     TEXT,
   note             TEXT NOT NULL DEFAULT '',
+  content_hash     TEXT,
+  validation_json  TEXT NOT NULL DEFAULT '{}',
   UNIQUE (course_id, version_no)
+);
+
+-- 逐题签认：content_hash 与当前题目内容（含知识点标签）一致才算有效签认。
+CREATE TABLE IF NOT EXISTS signoff_items (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  pack_version_id INTEGER NOT NULL REFERENCES pack_versions(id) ON DELETE CASCADE,
+  exercise_id     INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+  signed_off_by   TEXT NOT NULL,
+  signed_off_at   TEXT NOT NULL,
+  content_hash    TEXT NOT NULL,
+  UNIQUE (pack_version_id, exercise_id)
 );
 
 CREATE TABLE IF NOT EXISTS exercises (
@@ -108,6 +121,18 @@ CREATE TABLE IF NOT EXISTS learners (
   created_at     TEXT NOT NULL,
   last_seen_at   TEXT NOT NULL
 );
+
+-- 同意变更审计：当前状态仍在 learners.consent_*，这张表只记“何时、对哪版文本、同意/撤回”。
+CREATE TABLE IF NOT EXISTS consent_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id   INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  purpose      TEXT NOT NULL CHECK (purpose IN ('share','model','audio','notify')),
+  granted      INTEGER NOT NULL,
+  text_version TEXT NOT NULL DEFAULT '',
+  actor        TEXT NOT NULL DEFAULT 'student',
+  at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_consent_events_learner ON consent_events(learner_id, id);
 
 CREATE TABLE IF NOT EXISTS attempts (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -333,3 +358,83 @@ CREATE TABLE IF NOT EXISTS book_loans (
   renewals    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_book_loans_open ON book_loans(learner_id, returned_at);
+
+-- ============ F2 错题本＋FSRS 复习 ============
+-- 每个 (learner, kp) 一条复习项，按知识点聚合；到期后选一道没做过的同知识点题复习。
+CREATE TABLE IF NOT EXISTS review_items (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id         INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  kp_id              INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+  source_exercise_id INTEGER REFERENCES exercises(id) ON DELETE SET NULL,
+  chosen_exercise_id INTEGER REFERENCES exercises(id) ON DELETE SET NULL,
+  due_at             TEXT NOT NULL,
+  stability          INTEGER NOT NULL DEFAULT 0,
+  difficulty         REAL NOT NULL DEFAULT 0.3,
+  reps               INTEGER NOT NULL DEFAULT 0,
+  lapses             INTEGER NOT NULL DEFAULT 0,
+  state              TEXT NOT NULL DEFAULT 'due',
+  started_at         TEXT,
+  last_review_at     TEXT,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL,
+  UNIQUE (learner_id, kp_id)
+);
+CREATE INDEX IF NOT EXISTS ix_review_items_due ON review_items(due_at, state);
+CREATE INDEX IF NOT EXISTS ix_review_items_learner ON review_items(learner_id);
+
+CREATE TABLE IF NOT EXISTS review_logs (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  review_item_id INTEGER NOT NULL REFERENCES review_items(id) ON DELETE CASCADE,
+  attempt_id     INTEGER REFERENCES attempts(id) ON DELETE CASCADE,
+  rating         INTEGER NOT NULL,
+  interval_days  INTEGER NOT NULL,
+  due_at_after   TEXT NOT NULL,
+  created_at     TEXT NOT NULL
+);
+
+-- ============ F12 站内提醒 ============
+CREATE TABLE IF NOT EXISTS notifications (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id  INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,
+  dedupe_key  TEXT NOT NULL UNIQUE,
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL DEFAULT '',
+  channel     TEXT NOT NULL DEFAULT 'inapp',
+  sent_at     TEXT,
+  read_at     TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_notifications_learner ON notifications(learner_id, read_at);
+
+-- ============ F3 等效复测卷 ============
+CREATE TABLE IF NOT EXISTS retest_forms (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id  TEXT NOT NULL REFERENCES courses(code),
+  code       TEXT NOT NULL,
+  label      TEXT NOT NULL,
+  active     INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  UNIQUE (course_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS retest_form_items (
+  form_id     INTEGER NOT NULL REFERENCES retest_forms(id) ON DELETE CASCADE,
+  exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (form_id, exercise_id)
+);
+
+-- ============ WP5 AI 调用账 ============
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  at                TEXT NOT NULL,
+  purpose           TEXT NOT NULL DEFAULT '',
+  model             TEXT,
+  learner_id        INTEGER,
+  prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  latency_ms        INTEGER NOT NULL DEFAULT 0,
+  cost_estimate     REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_at ON ai_usage(at);

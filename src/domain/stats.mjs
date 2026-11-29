@@ -80,7 +80,8 @@ export function adjudicateParticipant(db, participant, now = new Date(), preload
     return { ...common, state: 'pending', early: true, reason: '提前作答，待助教核实' };
   }
 
-  const late = Boolean(retest.late ?? timing.late);
+  // 旧数据的 late 列默认是 0，不能用 ?? 让 0 盖住按时间算出来的真实迟测
+  const late = Number(retest.late) === 1 || timing.late;
   if (!retest.locked_at) {
     return { ...common, state: 'pending', late, reason: late ? '已提交复测（迟测），待盲评' : '已提交复测，待盲评' };
   }

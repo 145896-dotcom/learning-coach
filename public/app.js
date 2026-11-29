@@ -39,6 +39,12 @@ const state = {
   masteryOverview: null,
   masteryDetail: null,
   masteryCourse: '',
+  privacy: null,
+  consentTextVersion: '',
+  reviewQueue: null,
+  notifications: null,
+  reviewItemId: null,
+  reviewExerciseTitle: null,
   retest: null,
   retestCourse: '',
   summary: null,
@@ -91,6 +97,9 @@ const ICONS = {
   retest: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>',
   favorites: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z" stroke-linejoin="round"/></svg>',
   mastery: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19V5M4 19h16"/><path d="M8 16v-3M12 16V9M16 16v-5" stroke-linecap="round"/></svg>',
+  privacy: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 3v5c0 4.5-3 7.8-7 10-4-2.2-7-5.5-7-10V6z" stroke-linejoin="round"/><path d="M9.5 12l1.8 1.8 3.4-3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  review: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12a8 8 0 1 0 2.34-5.66" stroke-linecap="round"/><path d="M4 4v4h4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l3 2" stroke-linecap="round"/></svg>',
+  bell: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z" stroke-linejoin="round"/><path d="M10 19a2 2 0 0 0 4 0" stroke-linecap="round"/></svg>',
   menu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
 };
 
@@ -192,9 +201,10 @@ async function boot() {
     state.courses = data.courses;
     state.demo = data.demo;
     state.publicDemo = Boolean(data.publicDemo);
+    state.consentTextVersion = data.consentTextVersion || '';
     if (state.learner) {
       state.retestCourse = state.learner.participant?.courseId || state.courses[0]?.code || 'english';
-      await Promise.all([loadFavorites(), loadProgress(), loadMasteryOverview()]);
+      await Promise.all([loadFavorites(), loadProgress(), loadMasteryOverview(), loadReviewQueue(), loadNotifications()]);
     }
     render();
   } catch (error) {
@@ -221,6 +231,21 @@ async function loadFavorites() {
 
 async function loadProgress() {
   try { state.progress = (await api('/api/student/progress')).courses; } catch { state.progress = []; }
+}
+
+async function loadPrivacy() {
+  try { state.privacy = await api('/api/student/consent-state'); }
+  catch { state.privacy = null; }
+}
+
+async function loadReviewQueue() {
+  try { state.reviewQueue = await api('/api/student/review'); }
+  catch { state.reviewQueue = null; }
+}
+
+async function loadNotifications() {
+  try { state.notifications = await api('/api/student/notifications'); }
+  catch { state.notifications = null; }
 }
 
 async function loadMasteryOverview() {
@@ -391,6 +416,12 @@ function renderShell() {
         <button class="nav-item ${state.nav === 'mastery' ? 'active' : ''}" data-action="go-nav" data-nav="mastery">
           ${ICONS.mastery}<span>掌握度</span><span class="nav-count">${totalMasteredCount() || ''}</span>
         </button>
+        <button class="nav-item ${state.nav === 'review' ? 'active' : ''}" data-action="go-nav" data-nav="review">
+          ${ICONS.review}<span>复习</span><span class="nav-count">${state.reviewQueue?.counts?.due || ''}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications">
+          ${ICONS.bell}<span>提醒</span><span class="nav-count">${state.notifications?.unread || ''}</span>
+        </button>
         <button class="nav-item ${state.nav === 'retest' ? 'active' : ''}" data-action="go-nav" data-nav="retest">
           ${ICONS.retest}<span>48h 复测</span>
         </button>
@@ -399,6 +430,9 @@ function renderShell() {
         </button>
         <button class="nav-item ${state.nav === 'library' ? 'active' : ''}" data-action="go-nav" data-nav="library">
           ${ICONS.library}<span>教材库</span><span class="nav-count">${state.library.length || ''}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'privacy' ? 'active' : ''}" data-action="go-nav" data-nav="privacy">
+          ${ICONS.privacy}<span>隐私与同意</span>
         </button>
       </nav>
 
@@ -872,8 +906,11 @@ function renderMainView() {
   if (state.nav === 'library') return renderLibraryView();
   if (state.nav === 'progress') return renderProgressView();
   if (state.nav === 'mastery') return renderMasteryView();
+  if (state.nav === 'review') return renderReviewView();
+  if (state.nav === 'notifications') return renderNotificationsView();
   if (state.nav === 'retest') return renderRetestView();
   if (state.nav === 'favorites') return renderFavoritesView();
+  if (state.nav === 'privacy') return renderPrivacyView();
   if (state.nav === 'library') return renderLibraryView();
   if (state.subview === 'exercise') return renderExercise();
   if (state.subview === 'attempt') return renderAttempt();
@@ -1001,8 +1038,13 @@ function renderExercise() {
   const ex = state.exercise;
   if (!ex) return '<div class="empty">未选中题目</div>';
   const needsConsent = !state.learner.consentShare;
+  const reviewBanner = state.reviewItemId ? `
+    <div class="notice notice-info" style="margin-bottom:12px">
+      <strong>复习模式</strong>：这道题来自错题本${state.reviewExerciseTitle ? `（知识点：${esc(state.reviewExerciseTitle)}）` : ''}；答完会自动安排下一次复习。作答题仍按首答不可覆盖记录。
+    </div>` : '';
   return `
   <div class="panel">
+    ${reviewBanner}
     <div class="row tight" style="margin-bottom:8px">
       <span class="badge badge-info">${esc(kindLabel(ex.kind))}</span>
       <span class="tiny mono muted">${esc(ex.code)} · v${ex.packVersionNo}</span>
@@ -1045,6 +1087,7 @@ function renderExercise() {
         <input type="checkbox" id="consent-model" style="margin-top:4px;flex:none" ${state.modelDraft ? 'checked' : ''}>
         <span>可选：开启 AI 模型灵活追问（不勾选则使用教师审核的固定规则）。</span>
       </label>
+      <div class="tiny muted" style="margin-top:8px">同意文本版本 ${esc(state.consentTextVersion || '')} · 可在「隐私与同意」页撤回</div>
     </div>` : ''}
 
     <div class="row" style="justify-content:space-between">
@@ -1329,6 +1372,7 @@ function renderRetestView() {
           <input type="checkbox" id="retest-consent-model" style="margin-top:4px;flex:none">
           <span>可选：允许这次复测由外部 AI 模型参与判分；不勾选则只做规则判定，其余由老师人工复核。</span>
         </label>
+        <div class="tiny muted" style="margin-top:8px">同意文本版本 ${esc(state.consentTextVersion || '')} · 可在「隐私与同意」页撤回</div>
       </div>` : '';
     const lateNotice = r.inLateWindow
       ? `<div class="notice notice-warn" style="margin-bottom:12px"><strong>已超过应测时刻</strong>：现在提交会标注为“迟测”，判定与评分规则不变；迟测窗口截止 ${fmtTime(r.lateUntil)}。</div>`
@@ -1391,6 +1435,135 @@ function renderFavoritesView() {
         </div>`).join('')}
     </div>` : '<div class="empty">还没有收藏任何自查问题。</div>'}
   </div>`;
+}
+
+/* ---------------- 错题本与复习 ---------------- */
+
+function renderReviewView() {
+  const q = state.reviewQueue;
+  if (!q) return '<div class="page-header"><div><h1>复习</h1><p>正在读取复习队列…</p></div></div>';
+  const card = (item, actions = '') => `
+    <div class="issue-row" style="cursor:default;align-items:center">
+      <div style="min-width:0;flex:1">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <span class="badge badge-info">${esc(item.courseName)}</span>
+          <strong>${esc(item.kpName)}</strong>
+          ${item.state === 'blocked' ? '<span class="badge badge-warn">题池待补</span>' : ''}
+          ${item.state === 'paused' ? '<span class="badge badge-neutral">已暂停</span>' : ''}
+        </div>
+        <div class="tiny muted" style="margin-top:3px">
+          来自错题 ${item.sourceCode ? `<span class="mono">${esc(item.sourceCode)}</span>` : ''}${item.sourceTitle ? ` · ${esc(item.sourceTitle)}` : ''}
+          · 已复习 ${item.reps} 次${item.lapses ? ` · 遗忘 ${item.lapses} 次` : ''}
+        </div>
+      </div>
+      <div class="nowrap">${actions}</div>
+    </div>`;
+  return `
+  <div class="page-header">
+    <div><h1>复习</h1><p>错题按知识点聚合，到期后换一道没做过的同知识点题；答对自动拉长间隔，再错回到 1 天。</p></div>
+    <div class="row">
+      <span class="badge ${q.counts.due ? 'badge-warn' : 'badge-ok'}">今日到期 ${q.counts.due}</span>
+      <span class="badge badge-neutral">近期 ${q.counts.upcoming}</span>
+      <span class="badge badge-neutral">暂停 ${q.counts.paused}</span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>今日复习</h3><span class="tiny muted">答完一题后会自动安排下一次</span></div>
+    ${q.due.length ? q.due.map((item) => card(item, `<button class="btn btn-sm btn-primary" data-action="start-review" data-id="${item.id}">${item.resumable ? '继续复习' : '开始复习'}</button>`)).join('') : '<div class="empty">今天没有到期复习。答错的题会在次日进入这里。</div>'}
+  </div>
+  ${q.upcoming.length ? `<div class="panel">
+    <div class="panel-head"><h3>近期安排</h3></div>
+    ${q.upcoming.slice(0, 8).map((item) => card(item, `<span class="tiny muted">${fmtTime(item.dueAt)}</span>`)).join('')}
+  </div>` : ''}
+  ${q.paused.length ? `<div class="panel">
+    <div class="panel-head"><h3>已暂停</h3><span class="tiny muted">暂停的知识点不会出现在今日复习</span></div>
+    ${q.paused.map((item) => card(item, `<button class="btn btn-sm" data-action="resume-review" data-id="${item.id}">恢复</button>`)).join('')}
+  </div>` : ''}
+  ${q.blocked.length ? `<div class="panel">
+    <div class="panel-head"><h3>等题池补充</h3></div>
+    ${q.blocked.map((item) => card(item, '<span class="tiny muted">同知识点暂时没有没做过的题</span>')).join('')}
+  </div>` : ''}`;
+}
+
+/* ---------------- 站内提醒 ---------------- */
+
+function renderNotificationsView() {
+  const data = state.notifications;
+  if (!data) return '<div class="page-header"><div><h1>提醒</h1><p>正在读取提醒…</p></div></div>';
+  return `
+  <div class="page-header">
+    <div><h1>提醒</h1><p>复测到期、进入迟测窗口、缺测会在这里提醒；可以在「隐私与同意」里关闭。</p></div>
+    <div class="row">
+      <span class="badge ${data.unread ? 'badge-warn' : 'badge-ok'}">未读 ${data.unread}</span>
+      ${data.unread ? '<button class="btn btn-sm" data-action="read-all-notifications">全部已读</button>' : ''}
+    </div>
+  </div>
+  <div class="panel">
+    ${data.items.length ? data.items.map((item) => `
+      <div class="issue-row" style="cursor:default;align-items:flex-start;${item.readAt ? '' : 'background:var(--surface-2)'}">
+        <div style="min-width:0;flex:1">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <strong>${esc(item.title)}</strong>
+            ${item.readAt ? '<span class="badge badge-neutral">已读</span>' : '<span class="badge badge-warn">未读</span>'}
+          </div>
+          <div class="small" style="margin-top:4px">${esc(item.body)}</div>
+          <div class="tiny muted" style="margin-top:4px">${fmtTime(item.createdAt)}${item.sentAt ? ` · 已外发 ${fmtTime(item.sentAt)}` : ''}</div>
+        </div>
+        ${item.readAt ? '' : `<button class="btn btn-sm" data-action="read-notification" data-id="${item.id}">标为已读</button>`}
+      </div>`).join('') : '<div class="empty">还没有提醒。复测到时间后会在这里出现。</div>'}
+  </div>`;
+}
+
+/* ---------------- 隐私与同意 ---------------- */
+
+function renderPrivacyView() {
+  const p = state.privacy;
+  const version = p?.textVersion || state.consentTextVersion || '—';
+  const history = p?.history || [];
+  const text = (key) => esc(p?.texts?.[key] || '');
+  return `
+  <div class="page-header">
+    <div><h1>隐私与同意</h1><p>你随时可以查看、修改、撤回同意，导出或删除自己的数据。同意文本版本：<span class="mono">${esc(version)}</span></p></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>当前同意</h3><span class="badge badge-neutral">${state.learner?.isDemo ? '演示数据' : '试点数据'}</span></div>
+    ${p ? `
+    <label class="row" style="align-items:flex-start;gap:8px;margin-bottom:12px;flex-wrap:nowrap">
+      <input type="checkbox" id="privacy-share" style="margin-top:4px;flex:none" ${p.share ? 'checked' : ''}>
+      <span class="small">${text('share')}</span>
+    </label>
+    <label class="row" style="align-items:flex-start;gap:8px;margin-bottom:12px;flex-wrap:nowrap">
+      <input type="checkbox" id="privacy-model" style="margin-top:4px;flex:none" ${p.model ? 'checked' : ''}>
+      <span class="small">${text('model')}</span>
+    </label>
+    <label class="row" style="align-items:flex-start;gap:8px;margin-bottom:16px;flex-wrap:nowrap">
+      <input type="checkbox" id="privacy-notify" style="margin-top:4px;flex:none" ${p.notify ? 'checked' : ''}>
+      <span class="small">${text('notify')}</span>
+    </label>
+    <div class="row" style="justify-content:space-between">
+      <span class="tiny muted">撤回后立即生效：不再新增试点落库、不再调用外部模型。</span>
+      <button class="btn btn-primary" data-action="save-consent">保存同意设置</button>
+    </div>` : '<div class="empty">正在读取同意状态…</div>'}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>我的数据</h3><span class="tiny muted">只包含你自己的记录</span></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div><div class="small"><strong>导出我的数据</strong></div><div class="tiny muted">匿名编号、作答、订正、判分、掌握度、复习与提醒记录（JSON）。</div></div>
+      <a class="btn" href="/api/student/export" target="_blank" rel="noopener">下载 JSON</a>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <div><div class="small"><strong>删除我的数据</strong></div><div class="tiny muted">永久删除你的匿名编号与全部作答/掌握度/复习记录；受试者席位会匿名化。不可恢复。</div></div>
+      <button class="btn btn-danger" data-action="delete-data">删除我的数据</button>
+    </div>
+  </div>
+  ${history.length ? `
+  <div class="panel">
+    <div class="panel-head"><h3>同意变更记录</h3><span class="tiny muted">最近 ${history.length} 条</span></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>时间</th><th>项目</th><th>动作</th><th>文本版本</th></tr></thead>
+      <tbody>${history.map((h) => `<tr><td class="tiny mono muted">${fmtTime(h.at)}</td><td>${esc(h.purpose)}</td><td>${h.granted ? '<span class="badge badge-ok">同意</span>' : '<span class="badge badge-warn">撤回</span>'}</td><td class="tiny mono">${esc(h.textVersion || '—')}</td></tr>`).join('')}</tbody>
+    </table></div>
+  </div>` : ''}`;
 }
 
 /* ---------------- 交互逻辑 ---------------- */
@@ -1506,8 +1679,88 @@ root.addEventListener('click', async (event) => {
     if (state.nav === 'mastery') { await loadMasteryOverview(); await loadMasteryDetail(); }
     if (state.nav === 'retest') await loadRetest();
     if (state.nav === 'favorites') await loadFavorites();
+    if (state.nav === 'privacy') await loadPrivacy();
+    if (state.nav === 'review') await loadReviewQueue();
+    if (state.nav === 'notifications') await loadNotifications();
       if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
     render();
+    return;
+  }
+  if (action === 'start-review') {
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/review/${el.dataset.id}/start`, { method: 'POST', body: {} });
+      const item = [...(state.reviewQueue?.due || []), ...(state.reviewQueue?.upcoming || [])].find((row) => row.id === Number(el.dataset.id));
+      const courseCode = item?.courseId || state.reviewQueue?.due?.[0]?.courseId || state.course;
+      const list = await api(`/api/student/exercises?course=${encodeURIComponent(courseCode)}`);
+      state.course = courseCode;
+      state.exercises = list.exercises;
+      state.books = list.books || [];
+      state.retest = null;
+      state.reviewItemId = Number(el.dataset.id);
+      state.reviewExerciseTitle = item?.kpName || '';
+      await openExercise(data.exercise.id);
+      toast(`开始复习：${item?.kpName || '这个知识点'}`);
+    });
+    return;
+  }
+  if (action === 'resume-review') {
+    await withBusy(el, async () => {
+      await api(`/api/student/review/${el.dataset.id}/pause`, { method: 'POST', body: { paused: false } });
+      await loadReviewQueue();
+      render();
+      toast('已恢复复习');
+    });
+    return;
+  }
+  if (action === 'read-notification') {
+    await withBusy(el, async () => {
+      await api(`/api/student/notifications/${el.dataset.id}/read`, { method: 'POST', body: {} });
+      await loadNotifications();
+      render();
+    });
+    return;
+  }
+  if (action === 'read-all-notifications') {
+    await withBusy(el, async () => {
+      await api('/api/student/notifications/read-all', { method: 'POST', body: {} });
+      await loadNotifications();
+      render();
+    });
+    return;
+  }
+  if (action === 'save-consent') {
+    const share = Boolean(document.getElementById('privacy-share')?.checked);
+    const model = Boolean(document.getElementById('privacy-model')?.checked);
+    const notify = Boolean(document.getElementById('privacy-notify')?.checked);
+    await withBusy(el, async () => {
+      await api('/api/student/consent', {
+        method: 'POST',
+        body: { share, model, notify, textVersion: state.consentTextVersion || undefined },
+      });
+      state.learner.consentShare = share;
+      state.learner.consentModel = model;
+      await loadPrivacy();
+      toast(share ? '同意设置已保存' : '已撤回“记入试点记录”的同意');
+      render();
+    });
+    return;
+  }
+  if (action === 'delete-data') {
+    const answer = window.prompt('删除不可恢复。请输入 DELETE 确认删除你的全部个人数据：');
+    if (String(answer || '').trim().toUpperCase() !== 'DELETE') { toast('未删除：确认文字不匹配'); return; }
+    await withBusy(el, async () => {
+      const data = await api('/api/student/data', { method: 'DELETE', body: { confirm: 'DELETE' } });
+      state.learner = null;
+      state.privacy = null;
+      state.nav = 'courses';
+      state.subview = 'grid';
+      state.course = null;
+      state.exercises = [];
+      state.retest = null;
+      try { localStorage.clear(); } catch { /* ignore */ }
+      render();
+      toast(data.note || '个人数据已删除');
+    });
     return;
   }
   if (action === 'mastery-start') {
@@ -1553,7 +1806,7 @@ root.addEventListener('click', async (event) => {
     render();
     return;
   }
-  if (action === 'open-exercise') { await withBusy(el, () => openExercise(el.dataset.id)); return; }
+  if (action === 'open-exercise') { state.reviewItemId = null; state.reviewExerciseTitle = null; await withBusy(el, () => openExercise(el.dataset.id)); return; }
   if (action === 'more-exercises') { state.exerciseLimit += PAGE_SIZE; renderExerciseItems(); return; }
   if (action === 'resume-attempt') { if (el.dataset.id) await withBusy(el, () => openAttempt(el.dataset.id)); return; }
 
@@ -1569,7 +1822,7 @@ root.addEventListener('click', async (event) => {
       state.consentDraft = Boolean(share);
       state.modelDraft = Boolean(model);
       if (!share) { toast('请先勾选同意记入学习记录', 'error'); return; }
-      await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model) } });
+      await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model), textVersion: state.consentTextVersion || undefined } });
       state.learner.consentShare = true;
       state.learner.consentModel = Boolean(model);
     }
@@ -1577,9 +1830,21 @@ root.addEventListener('click', async (event) => {
       const elapsedSec = state.exerciseStartedAt ? Math.round((Date.now() - state.exerciseStartedAt) / 1000) : null;
       const data = await api('/api/student/attempts', {
         method: 'POST',
-        body: { exerciseId: state.exercise.id, body, mode: state.learner.consentModel ? 'model' : 'rule', elapsedSec },
+        body: {
+          exerciseId: state.exercise.id,
+          body,
+          mode: state.learner.consentModel ? 'model' : 'rule',
+          elapsedSec,
+          ...(state.reviewItemId ? { reviewItemId: state.reviewItemId } : {}),
+        },
       });
       if (data.alreadySubmitted) toast('展示已保存的首次记录');
+      if (data.review?.updated) {
+        toast(`复习完成：${data.review.intervalDays} 天后再复习`);
+        state.reviewItemId = null;
+        state.reviewExerciseTitle = null;
+        loadReviewQueue().catch(() => {});
+      }
       state.attempt = { ...data.attempt, body: data.attempt.body ?? body };
       state.assessment = data.assessment;
       state.turns = data.turns || (data.turn ? [data.turn] : []);

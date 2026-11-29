@@ -1,6 +1,33 @@
 // 可替换的模型接口。密钥只从服务端环境变量读取，绝不进入响应或日志。
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from '../config.mjs';
+
+const aiContext = new AsyncLocalStorage();
+let usageHook = null;
+
+/** 记录一次调用后回调的全局钩子（由 app 启动时注入写 ai_usage 的实现）。 */
+export function setAiUsageHook(hook) {
+  usageHook = typeof hook === 'function' ? hook : null;
+}
+
+/** 在某个用途/学习者上下文中调用模型，usage 钩子能拿到 purpose 与 learnerId。 */
+export function withAiContext(context, fn) {
+  return aiContext.run(context || {}, fn);
+}
+
+function emitUsage({ model, usage, durationMs }) {
+  if (!usageHook) return;
+  try {
+    usageHook({
+      model,
+      durationMs,
+      promptTokens: Number(usage?.prompt_tokens ?? usage?.input_tokens ?? 0) || 0,
+      completionTokens: Number(usage?.completion_tokens ?? usage?.output_tokens ?? 0) || 0,
+      context: aiContext.getStore() || {},
+    });
+  } catch { /* 用量记账失败不影响主流程 */ }
+}
 
 export class ModelUnavailable extends Error {
   constructor(code, message, detail = {}) {
@@ -87,7 +114,8 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
     if (typeof content !== 'string' || !content.trim()) {
       throw new ModelUnavailable('empty_response', '模型没有返回内容');
     }
-    return { content, model, durationMs: Date.now() - started };
+    emitUsage({ model, usage: data?.usage, durationMs: Date.now() - started });
+    return { content, model, durationMs: Date.now() - started, usage: data?.usage || null };
   } catch (error) {
     if (error instanceof ModelUnavailable) throw error;
     if (error && error.name === 'AbortError') {

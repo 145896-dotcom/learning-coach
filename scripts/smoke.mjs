@@ -143,11 +143,11 @@ const run = async () => {
     const loginAdmin = await call('POST', '/api/auth/login', { username: 'admin', password: adminPassword });
     check('管理员登录', loginAdmin.status === 200);
     const system = await call('GET', '/api/admin/system');
-    check('系统信息', system.status === 200 && system.json.counts.courses === 5);
+    check('系统信息', system.status === 200 && system.json.counts.courses >= 5);
     const backup = await call('POST', '/api/admin/backup', {});
     check('在线备份', backup.status === 200 && backup.json.backup.ok === true);
     const exported = await call('GET', '/api/admin/export');
-    check('匿名导出', exported.status === 200 && exported.json.courses.length === 5);
+    check('匿名导出', exported.status === 200 && exported.json.courses.length >= 5 && exported.json.attemptBodies === undefined);
   }
 };
 

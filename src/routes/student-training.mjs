@@ -3,7 +3,9 @@ import { nowIso } from '../db.mjs';
 import { assess, chooseOption, isPass } from '../domain/checker.mjs';
 import { recordFirstAttemptMetrics, bumpAttemptMetric, upsertAttemptMetrics } from '../domain/metrics.mjs';
 import { recordScaffoldedEvidence } from '../domain/mastery.mjs';
+import { ensureReviewItems, completeReviewFromAttempt } from '../domain/review.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
+import { withAiContext } from '../ai/client.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { appendTurn, getLearner, listTurns, parseExercise, activePack, revealFor } from './shared.mjs';
 import { booksForCourse } from '../seed/books.mjs';
@@ -160,6 +162,16 @@ export default function registerTraining(router) {
     if (exercise.role !== 'training') throw new HttpError(403, 'retest_locked', '复测题请从复测入口进入');
     body = normalizeChoiceBody(exercise, body);
 
+    // F2 复习：必须与“开始复习”时选中的题一致，且复习项属于本人
+    const reviewItemId = Number(ctx.body?.reviewItemId) || null;
+    if (reviewItemId) {
+      const item = ctx.db.prepare('SELECT * FROM review_items WHERE id = ? AND learner_id = ?').get(reviewItemId, learner.id);
+      if (!item) throw new HttpError(404, 'review_not_found', '没有这条复习');
+      if (item.state !== 'in_progress' || item.chosen_exercise_id !== exerciseId) {
+        throw new HttpError(409, 'review_mismatch', '这次复习与当前题目不匹配，请从「复习」页重新开始');
+      }
+    }
+
     const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'")
       .get(learner.id, exerciseId);
     const formatExisting = (existing) => ({
@@ -176,8 +188,8 @@ export default function registerTraining(router) {
     let attemptId;
     try {
       const info = ctx.db.prepare(`INSERT INTO attempts
-        (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
-        VALUES (?, ?, ?, ?, ?, 'first', ?, ?, 0, ?)`)
+        (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, review_item_id, created_at)
+        VALUES (?, ?, ?, ?, ?, 'first', ?, ?, 0, ?, ?)`)
         .run(
           learner.id,
           participant?.id ?? null,
@@ -186,6 +198,7 @@ export default function registerTraining(router) {
           exerciseId,
           body,
           ctx.body?.mode === 'model' && learner.consent_model ? 'model' : 'rule',
+          reviewItemId,
           createdAt,
         );
       attemptId = Number(info.lastInsertRowid);
@@ -200,11 +213,18 @@ export default function registerTraining(router) {
     const assessment = assess(exercise, body);
     recordFirstAttemptMetrics(ctx.db, attemptId, assessment, ctx.body?.elapsedSec);
     recordScaffoldedEvidence(ctx.db, attemptId, assessment.verdict === 'accept' ? 1 : 0);
+    let reviewResult = null;
+    if (reviewItemId) {
+      // 复习作答：只更新复习间隔，不再生成新的错题项
+      reviewResult = completeReviewFromAttempt(ctx.db, { attemptId, verdict: assessment.verdict });
+    } else if (assessment.verdict === 'deny') {
+      ensureReviewItems(ctx.db, { learnerId: learner.id, exerciseId, reason: 'first_deny' });
+    }
     // 公开演示时限额度：仅在真正需要调用模型时扣减额度；额度用完退回到规则追问
     const wantsModel = ctx.body?.mode === 'model' && Boolean(learner.consent_model);
     const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
     const useModel = wantsModel && budget.ok;
-    const turn = await coachReply({
+    const turn = await withAiContext({ db: ctx.db, purpose: 'coach_reply', learnerId: learner.id }, () => coachReply({
       exercise,
       assessment,
       attempt: { body },
@@ -212,7 +232,7 @@ export default function registerTraining(router) {
       mode: useModel ? 'model' : 'rule',
       round: 0,
       logger: coachLogger(ctx),
-    });
+    }));
     const saved = appendTurn(ctx.db, attemptId, {
       kind: 'feedback',
       observation: turn.observation,
@@ -222,12 +242,13 @@ export default function registerTraining(router) {
     });
 
     return {
-      attempt: { id: attemptId, body, stage: 'first', createdAt, alreadySubmitted: false },
+      attempt: { id: attemptId, body, stage: 'first', createdAt, alreadySubmitted: false, review: Boolean(reviewItemId) },
       assessment: {
         verdict: assessment.verdict,
         findings: (assessment.findings || []).map((f) => f.message),
         detail: assessment.detail,
       },
+      review: reviewResult,
       turn: saved,
     };
   });
@@ -296,7 +317,7 @@ export default function registerTraining(router) {
     const wantsModel = attempt.mode === 'model' && Boolean(ctx.learner.consent_model);
     const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
     const mode = wantsModel && budget.ok ? 'model' : 'rule';
-    const turn = await coachReply({
+    const turn = await withAiContext({ db: ctx.db, purpose: 'coach_reply', learnerId: attempt.learner_id }, () => coachReply({
       exercise,
       assessment,
       attempt: { body: text },
@@ -304,7 +325,7 @@ export default function registerTraining(router) {
       mode,
       round: rounds,
       logger: coachLogger(ctx),
-    });
+    }));
     const saved = appendTurn(ctx.db, attempt.id, {
       kind: isPass(assessment) ? 'feedback' : 'question',
       observation: turn.observation,
@@ -338,6 +359,13 @@ export default function registerTraining(router) {
       durationSec: ctx.body?.elapsedSec,
     });
     recordScaffoldedEvidence(ctx.db, correctionId, assessment.verdict === 'accept' ? 1 : 0);
+    // 依赖提示才订正的题也进错题本；复习作答的订正不再重复建项
+    if (!attempt.review_item_id && assessment.verdict === 'accept') {
+      const firstMetrics = ctx.db.prepare('SELECT verdict, hint_count FROM attempt_metrics WHERE attempt_id = ?').get(attempt.id);
+      if (firstMetrics?.verdict === 'deny' || Number(firstMetrics?.hint_count) > 0) {
+        ensureReviewItems(ctx.db, { learnerId: attempt.learner_id, exerciseId: attempt.exercise_id, reason: 'correction' });
+      }
+    }
     return {
       correction: { id: correctionId, body, createdAt: nowIso() },
       original: { id: attempt.id, body: attempt.body, createdAt: attempt.created_at },
