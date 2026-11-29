@@ -76,7 +76,7 @@ export const CHANNELS = [
     id: 'sciencepress',
     name: '科学文库（科学出版社）',
     kind: 'publisher',
-    url: 'http://reading.sciencepress.cn/',
+    url: 'https://book.sciencereading.cn/',
     publishers: ['科学出版社'],
     note: '科学出版社在线全文发布平台，多数高校图书馆订购后可在线阅读。',
   },
@@ -89,6 +89,15 @@ export const CHANNELS = [
     note: '人大社教材资源与"人大芸窗"数字平台入口。',
   },
 
+  // ---- 公共图书馆 ----
+  {
+    id: 'nlc',
+    name: '中国国家图书馆',
+    kind: 'public',
+    url: 'https://www.nlc.cn/',
+    publishers: [],
+    note: '免费注册即可检索书目；馆内终端可阅读大量电子书与数据库，部分资源支持远程访问。',
+  },
   // ---- 开放获取资源（不限 IP）----
   {
     id: 'otl',
@@ -152,6 +161,7 @@ export function accessForBook(book) {
   const campus = CHANNELS.filter((c) => c.kind === 'campus' && (c.publishers.length === 0 || match(c)));
   const pub = CHANNELS.filter((c) => c.kind === 'publisher' && match(c));
   const open = CHANNELS.filter((c) => c.kind === 'open');
+  const publicLibs = CHANNELS.filter((c) => c.kind === 'public');
 
   const query = book.isbn || `${book.title} ${book.authors || ''}`.trim();
   const search = [
@@ -172,6 +182,7 @@ export function accessForBook(book) {
     publisher: pub,
     agency: CARSI,
     open,
+    public: publicLibs,
     search,
   };
 }
@@ -184,6 +195,7 @@ export function flattenAccess(access) {
   push(access.agency, 'carsi');
   for (const channel of access.publisher) push(channel);
   for (const channel of access.open) push(channel);
+  for (const channel of (access.public || [])) push(channel);
   for (const item of access.search) push(item, 'library');
   return out;
 }

@@ -542,6 +542,7 @@ const ACCESS_GROUPS = [
   { key: 'campus', title: '校园网 / CARSI', hint: '需在校园网 IP 内，或用学校 VPN / CARSI 账号认证' },
   { key: 'publisher', title: '出版社官方', hint: '出版社自建平台，部分可在线阅读或需购买' },
   { key: 'open', title: '开放获取（免费）', hint: '不限 IP，可直接阅读或下载，多为英文' },
+  { key: 'public', title: '公共图书馆', hint: '免费注册可用，馆内终端能访问更多库' },
   { key: 'search', title: '馆藏与版本检索', hint: '查全国馆藏、版本与定价' },
 ];
 
