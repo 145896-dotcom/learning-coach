@@ -36,6 +36,8 @@ jobs:
         run: npm test
       - name: 前端状态静态检查
         run: node scripts/check-state.mjs
+      - name: 初始化演示数据库
+        run: npm run seed
       - name: 起服务并跑冒烟
         run: |
           node src/server.mjs > data-ci-server.log 2>&1 &
