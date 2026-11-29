@@ -379,6 +379,61 @@ test('教材库可以检索与筛选', async () => {
   assert.equal(none.json.total, 0);
 });
 
+test('电子图书馆：书架 / 笔记 / 借阅', async () => {
+  const client = makeClient();
+  await client('POST', '/api/student/session', {});
+
+  const list = await client('GET', '/api/books');
+  const bookId = list.json.books[0].id;
+
+  const empty = await client('GET', '/api/books/shelf');
+  assert.equal(empty.json.items.length, 0);
+
+  const shelf = await client('PUT', `/api/books/${bookId}/shelf`, { status: 'reading' });
+  assert.equal(shelf.json.shelf.status, 'reading');
+
+  const detail = await client('GET', `/api/books/${bookId}`);
+  assert.equal(detail.json.shelf.status, 'reading');
+  assert.ok(detail.json.links.length >= 2, '应给出至少两个合法阅读入口（出版社 + 馆藏检索）');
+  assert.ok(detail.json.links.some((l) => l.kind === 'library'));
+
+  const note = await client('POST', `/api/books/${bookId}/notes`, { body: '这一章要复习。', chapter: '第1章' });
+  assert.equal(note.status, 200);
+  assert.equal(note.json.notes.length, 1);
+  assert.equal(note.json.notes[0].chapter, '第1章');
+
+  const emptyNote = await client('POST', `/api/books/${bookId}/notes`, { body: '   ' });
+  assert.equal(emptyNote.status, 400);
+
+  const borrow = await client('POST', `/api/books/${bookId}/borrow`, {});
+  assert.equal(borrow.status, 200);
+  assert.equal(borrow.json.loan.daysLeft, 14);
+
+  const again = await client('POST', `/api/books/${bookId}/borrow`, {});
+  assert.equal(again.status, 409, '同一本书不能重复借');
+
+  const board = await client('GET', '/api/books/shelf');
+  assert.equal(board.json.counts.reading, 1);
+  assert.equal(board.json.loans.length, 1);
+
+  const returned = await client('POST', `/api/books/${bookId}/return`, {});
+  assert.equal(returned.status, 200);
+
+  const done = await client('PUT', `/api/books/${bookId}/shelf`, { status: 'done' });
+  assert.equal(done.json.shelf.progress, 100, '标记读完应把进度置为 100');
+
+  // 别人的笔记删不掉
+  const other = makeClient();
+  await other('POST', '/api/student/session', {});
+  const foreign = await other('DELETE', `/api/books/notes/${note.json.notes[0].id}`);
+  assert.equal(foreign.status, 403);
+
+  const cut = await client('DELETE', `/api/books/notes/${note.json.notes[0].id}`);
+  assert.equal(cut.status, 200);
+
+  const clear = await client('DELETE', `/api/books/${bookId}/shelf`);
+  assert.equal(clear.status, 200);
+});
 test('教材库只有管理员能改', async () => {
   const anon = await makeClient()('POST', '/api/books', { title: '偷偷加的书' });
   assert.ok([401, 403].includes(anon.status), '未登录应被拒');

@@ -23,6 +23,10 @@ const state = {
   libraryCategory: '',
   libraryCourse: '',
   libraryKind: '',
+  libraryTab: 'search',
+  shelf: null,
+  bookDetail: null,
+  bookDetailLoading: false,
   exercise: null,
   attempt: null,
   turns: [],
@@ -243,6 +247,7 @@ function render() {
   } else {
     root.innerHTML = renderShell();
     if (state.nav === 'courses' && state.subview === 'list') renderExerciseItems();
+      if (state.bookDetail) root.insertAdjacentHTML('beforeend', renderBookModal());
   }
 
   if (activeId) {
@@ -376,17 +381,34 @@ function renderShell() {
 
 /* ---------------- 教材库 ---------------- */
 
+/* ---------------- 电子图书馆 ---------------- */
+
+const SHELF_LABELS = { want: '想读', reading: '在读', done: '读完' };
+const SHELF_ORDER = ['reading', 'want', 'done'];
+
 function renderLibraryView() {
   const facets = state.libraryFacets || { categories: [], kinds: [], courses: [] };
+  const tab = state.libraryTab || 'search';
+  const shelfCount = (state.shelf?.items || []).length;
+
   return `
   <section class="view library-view">
     <header class="view-head">
       <div>
-        <h1 class="view-title">教材库</h1>
-        <p class="view-sub">覆盖 ${state.courses.length} 门课的 ${state.library.length} 本教材与参考书。可按书名、作者、ISBN、出版社或章节检索。</p>
+        <h1 class="view-title">电子图书馆</h1>
+        <p class="view-sub">
+          ${state.courses.length} 门课程的 ${state.library.length} 本教材与参考书。可检索书目、加入书架、记录阅读笔记、办理借阅。
+        </p>
+      </div>
+      <div class="lib-tabs" role="tablist">
+        <button class="lib-tab ${tab === 'search' ? 'active' : ''}" data-action="lib-tab" data-tab="search" role="tab" aria-selected="${tab === 'search'}">馆藏检索</button>
+        <button class="lib-tab ${tab === 'shelf' ? 'active' : ''}" data-action="lib-tab" data-tab="shelf" role="tab" aria-selected="${tab === 'shelf'}">我的书架${shelfCount ? ` · ${shelfCount}` : ''}</button>
       </div>
     </header>
 
+    ${renderLibraryAlerts()}
+
+    ${tab === 'search' ? `
     <div class="lib-bar">
       <label class="lib-search">
         <svg class="lib-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
@@ -407,9 +429,24 @@ function renderLibraryView() {
         </select>
       </div>
     </div>
-
     <div id="library-results">${renderLibraryResults()}</div>
+    ` : `<div id="library-shelf">${renderShelfBoard()}</div>`}
   </section>`;
+}
+
+function renderLibraryAlerts() {
+  const loans = state.shelf?.loans || [];
+  const overdue = loans.filter((l) => l.overdue);
+  if (!overdue.length) return '';
+  return `
+  <div class="lib-alert">
+    <strong>有 ${overdue.length} 本借阅已逾期</strong>
+    <span>${overdue.map((l) => esc(l.title)).join('、')}。演示环境不产生实际后果，但真实图书馆会冻结借阅权限。</span>
+  </div>`;
+}
+
+function shelfEntryFor(bookId) {
+  return (state.shelf?.items || []).find((item) => item.book.id === bookId) || null;
 }
 
 function renderLibraryResults() {
@@ -428,8 +465,10 @@ function renderLibraryResults() {
 
 function renderBookCard(book) {
   const palette = book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
+  const entry = shelfEntryFor(book.id);
+  const loan = entry?.loan || null;
   return `
-  <article class="book-card" data-palette="${palette}">
+  <article class="book-card" data-palette="${palette}" data-action="open-book" data-id="${book.id}" tabindex="0" role="button" aria-label="查看《${esc(book.title)}》详情">
     <div class="book-cover" aria-hidden="true"><span>${esc(book.title.slice(0, 2))}</span></div>
     <div class="book-body">
       <div class="book-top">
@@ -439,17 +478,269 @@ function renderBookCard(book) {
       <div class="book-sub">${esc([book.edition, book.publisher, book.year].filter(Boolean).join(' · '))}</div>
       <div class="book-authors">${esc(book.authors)}</div>
       ${book.isbn ? `<div class="book-isbn mono">ISBN ${esc(book.isbn)}</div>` : ''}
-      ${book.courseNames && book.courseNames.length ? `<div class="book-tags">${book.courseNames.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}
-      <details class="book-more">
-        <summary>章节与简介</summary>
-        ${book.chapters ? `<p class="small"><strong>对应章节：</strong>${esc(book.chapters)}</p>` : ''}
-        ${book.summary ? `<p class="small muted">${esc(book.summary)}</p>` : ''}
-        ${book.link ? `<p class="small"><a href="${esc(book.link)}" target="_blank" rel="noreferrer noopener">出版社页面 ↗</a></p>` : '<p class="small muted">暂无官方链接</p>'}
-      </details>
+      <div class="book-tags">
+        ${entry ? `<span class="chip chip-shelf">${SHELF_LABELS[entry.status]}${entry.status !== 'done' ? ` ${entry.progress}%` : ''}</span>` : ''}
+        ${loan ? `<span class="chip ${loan.overdue ? 'chip-danger' : 'chip-warn'}">借阅中${loan.overdue ? '·逾期' : ` · 剩 ${loan.daysLeft} 天`}</span>` : ''}
+        ${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
+      </div>
     </div>
   </article>`;
 }
 
+function renderShelfBoard() {
+  const shelf = state.shelf;
+  if (!shelf) return '<div class="empty">正在加载书架…</div>';
+  const items = shelf.items || [];
+  if (!items.length) {
+    return `<div class="empty">
+      书架还是空的。去「馆藏检索」里点开一本书，选「想读 / 在读 / 读完」加进来。
+      <div style="margin-top:12px"><button class="btn btn-sm" data-action="lib-tab" data-tab="search">去检索</button></div>
+    </div>`;
+  }
+
+  const groups = SHELF_ORDER
+    .map((status) => ({ status, rows: items.filter((item) => item.status === status) }))
+    .filter((group) => group.rows.length);
+
+  return groups.map((group) => `
+    <div class="shelf-group">
+      <div class="shelf-group-head">
+        <h2 class="shelf-title">${SHELF_LABELS[group.status]}</h2>
+        <span class="tiny muted">${group.rows.length} 本</span>
+      </div>
+      <div class="book-grid">
+        ${group.rows.map((item) => renderShelfCard(item)).join('')}
+      </div>
+    </div>`).join('');
+}
+
+function renderShelfCard(item) {
+  const book = item.book;
+  const palette = book.category.includes('408') ? 'pro' : book.category.includes('通识') ? 'gen' : 'base';
+  return `
+  <article class="book-card" data-palette="${palette}" data-action="open-book" data-id="${book.id}" tabindex="0" role="button">
+    <div class="book-cover" aria-hidden="true"><span>${esc(book.title.slice(0, 2))}</span></div>
+    <div class="book-body">
+      <div class="book-top">
+        <h3 class="book-title">${esc(book.title)}</h3>
+        <span class="badge badge-neutral">${SHELF_LABELS[item.status]}</span>
+      </div>
+      <div class="book-sub">${esc([book.edition, book.publisher].filter(Boolean).join(' · '))}</div>
+      <div class="shelf-progress" aria-label="阅读进度 ${item.progress}%">
+        <div class="shelf-progress-bar" style="width:${item.progress}%"></div>
+      </div>
+      <div class="book-tags">
+        <span class="chip">${item.progress}%</span>
+        ${item.noteCount ? `<span class="chip">笔记 ${item.noteCount}</span>` : ''}
+        ${item.loan ? `<span class="chip ${item.loan.overdue ? 'chip-danger' : 'chip-warn'}">借阅中${item.loan.overdue ? '·逾期' : ` · 剩 ${item.loan.daysLeft} 天`}</span>` : ''}
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderBookModal() {
+  const detail = state.bookDetail;
+  if (!detail) return '';
+  if (state.bookDetailLoading) {
+    return `<div class="modal-backdrop" data-action="close-book"><div class="modal book-modal"><div class="empty">正在打开…</div></div></div>`;
+  }
+  const { book, links = [], shelf, loan, notes = [] } = detail;
+  const status = shelf?.status || '';
+  return `
+  <div class="modal-backdrop" data-action="close-book">
+    <div class="modal book-modal" role="dialog" aria-modal="true" aria-label="《${esc(book.title)}》">
+      <div class="modal-head">
+        <div>
+          <h2 class="book-modal-title">${esc(book.title)}</h2>
+          <div class="book-sub">${esc([book.edition, book.publisher, book.year].filter(Boolean).join(' · '))}</div>
+          <div class="book-authors">${esc(book.authors)}</div>
+        </div>
+        <button class="btn btn-sm btn-ghost" data-action="close-book" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="book-modal-meta">
+        ${book.isbn ? `<span class="mono tiny">ISBN ${esc(book.isbn)}</span>` : '<span class="tiny muted">ISBN 未收录</span>'}
+        <span class="chip">${esc(book.category)}</span>
+        <span class="badge ${book.kind === '参考书' ? 'badge-warn' : 'badge-ok'}">${esc(book.kind)}</span>
+        ${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
+      </div>
+
+      <div class="book-modal-section">
+        <div class="section-label">我的书架</div>
+        <div class="shelf-actions">
+          ${SHELF_ORDER.map((key) => `
+            <button class="btn btn-sm ${status === key ? 'btn-primary' : ''}" data-action="shelf-set" data-status="${key}">
+              ${SHELF_LABELS[key]}
+            </button>`).join('')}
+          ${status ? '<button class="btn btn-sm btn-ghost" data-action="shelf-remove">移出书架</button>' : ''}
+        </div>
+        ${shelf ? `
+        <div class="shelf-progress" style="margin-top:10px"><div class="shelf-progress-bar" style="width:${shelf.progress}%"></div></div>
+        <div class="tiny muted" style="margin-top:4px">已读 ${shelf.progress}%</div>` : ''}
+      </div>
+
+      <div class="book-modal-section">
+        <div class="section-label">借阅</div>
+        ${loan ? `
+          <div class="loan-box ${loan.overdue ? 'loan-overdue' : ''}">
+            <div><strong>借阅中</strong> · 应还 ${fmtDate(loan.dueAt)}${loan.overdue ? ' · <span class="danger-text">已逾期</span>' : ` · 还剩 ${loan.daysLeft} 天`}</div>
+            <button class="btn btn-sm" data-action="return-book">归还</button>
+          </div>` : `
+          <div class="loan-box">
+            <div>当前不在借阅中。演示借期 ${14} 天，一本书同一时间只能借一次。</div>
+            <button class="btn btn-sm btn-primary" data-action="borrow-book">借这本书</button>
+          </div>`}
+      </div>
+
+      ${book.chapters ? `
+      <div class="book-modal-section">
+        <div class="section-label">对应章节</div>
+        <p class="small">${esc(book.chapters)}</p>
+      </div>` : ''}
+
+      ${book.summary ? `
+      <div class="book-modal-section">
+        <div class="section-label">简介</div>
+        <p class="small muted">${esc(book.summary)}</p>
+      </div>` : ''}
+
+      <div class="book-modal-section">
+        <div class="section-label">阅读入口</div>
+        <p class="tiny muted" style="margin-bottom:8px">本馆只收书目与章节信息，不提供教材正文。下列入口用于查看版本、试读或查馆藏。</p>
+        <div class="book-links">
+          ${links.map((link) => `<a class="btn btn-sm" href="${esc(link.href)}" target="_blank" rel="noreferrer noopener">${esc(link.label)} ↗</a>`).join('')}
+        </div>
+      </div>
+
+      <div class="book-modal-section">
+        <div class="section-label">阅读笔记 ${notes.length ? `· ${notes.length} 条` : ''}</div>
+        <textarea id="book-note-input" rows="3" placeholder="记下这一章的重点、疑问，或者你打算怎么用这本书…" aria-label="新增阅读笔记"></textarea>
+        <div class="note-actions">
+          <input id="book-note-chapter" type="text" placeholder="章节（可选，如：第3章）" aria-label="章节" maxlength="80">
+          <button class="btn btn-sm btn-primary" data-action="add-note">添加笔记</button>
+        </div>
+        <div class="note-list">
+          ${notes.length ? notes.map((note) => `
+            <div class="note-item">
+              <div class="note-head">
+                ${note.chapter ? `<span class="chip">${esc(note.chapter)}</span>` : ''}
+                <span class="tiny muted">${fmtTime(note.createdAt)}</span>
+                <button class="btn btn-xs btn-ghost note-del" data-action="delete-note" data-id="${note.id}" aria-label="删除笔记">删除</button>
+              </div>
+              <div class="note-body">${esc(note.body)}</div>
+            </div>`).join('') : '<div class="tiny muted">还没有笔记。</div>'}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------------- 电子图书馆：动作 ---------------- */
+
+async function loadShelf() {
+  try {
+    state.shelf = await api('/api/books/shelf');
+  } catch {
+    state.shelf = { items: [], counts: { want: 0, reading: 0, done: 0 }, notes: 0, loans: [] };
+  }
+}
+
+async function openBook(id) {
+  state.bookDetail = { book: { title: '', id }, loading: true };
+  state.bookDetailLoading = true;
+  render();
+  try {
+    const data = await api(`/api/books/${id}`);
+    state.bookDetail = data;
+  } catch (error) {
+    toast(error.message || '打不开这本书', 'error');
+    state.bookDetail = null;
+  } finally {
+    state.bookDetailLoading = false;
+    render();
+  }
+}
+
+function closeBook() {
+  state.bookDetail = null;
+  state.bookDetailLoading = false;
+  render();
+}
+
+async function refreshBookDetail() {
+  if (!state.bookDetail?.book?.id) return;
+  const data = await api(`/api/books/${state.bookDetail.book.id}`);
+  state.bookDetail = data;
+}
+
+async function setShelfStatus(status) {
+  const id = state.bookDetail?.book?.id;
+  if (!id) return;
+  await api(`/api/books/${id}/shelf`, { method: 'PUT', body: { status, progress: status === 'done' ? 100 : (state.bookDetail?.shelf?.progress ?? 10) } });
+  await Promise.all([refreshBookDetail(), loadShelf()]);
+  render();
+}
+
+async function removeFromShelf() {
+  const id = state.bookDetail?.book?.id;
+  if (!id) return;
+  await api(`/api/books/${id}/shelf`, { method: 'DELETE' });
+  await Promise.all([refreshBookDetail(), loadShelf()]);
+  render();
+}
+
+async function borrowBook() {
+  const id = state.bookDetail?.book?.id;
+  if (!id) return;
+  try {
+    await api(`/api/books/${id}/borrow`, { method: 'POST', body: {} });
+    await Promise.all([refreshBookDetail(), loadShelf()]);
+    toast('借阅成功，14 天内归还');
+    render();
+  } catch (error) {
+    toast(error.message || '借不了这本书', 'error');
+  }
+}
+
+async function returnBook() {
+  const id = state.bookDetail?.book?.id;
+  if (!id) return;
+  try {
+    await api(`/api/books/${id}/return`, { method: 'POST', body: {} });
+    await Promise.all([refreshBookDetail(), loadShelf()]);
+    toast('已归还');
+    render();
+  } catch (error) {
+    toast(error.message || '归还失败', 'error');
+  }
+}
+
+async function addBookNote() {
+  const id = state.bookDetail?.book?.id;
+  if (!id) return;
+  const input = document.getElementById('book-note-input');
+  const chapter = document.getElementById('book-note-chapter');
+  const body = input?.value.trim() || '';
+  if (!body) { toast('先写点什么再保存', 'error'); return; }
+  try {
+    await api(`/api/books/${id}/notes`, { method: 'POST', body: { body, chapter: chapter?.value.trim() || '' } });
+    await Promise.all([refreshBookDetail(), loadShelf()]);
+    toast('笔记已保存');
+    render();
+  } catch (error) {
+    toast(error.message || '保存失败', 'error');
+  }
+}
+
+async function deleteBookNote(noteId) {
+  try {
+    await api(`/api/books/notes/${noteId}`, { method: 'DELETE' });
+    await Promise.all([refreshBookDetail(), loadShelf()]);
+    render();
+  } catch (error) {
+    toast(error.message || '删除失败', 'error');
+  }
+}
 function refreshLibraryResults() {
   const box = document.getElementById('library-results');
   if (box) box.innerHTML = renderLibraryResults();
@@ -967,6 +1258,30 @@ root.addEventListener('click', async (event) => {
   if (action === 'toggle-rail') { state.railOpen = !state.railOpen; render(); return; }
   if (action === 'close-rail') { state.railOpen = false; render(); return; }
 
+    if (action === 'open-book') {
+      await openBook(Number(el.dataset.id));
+      return;
+    }
+
+    if (action === 'close-book') {
+      if (event.target === el || el.classList.contains('modal')) closeBook();
+      return;
+    }
+
+    if (action === 'lib-tab') {
+      state.libraryTab = el.dataset.tab === 'shelf' ? 'shelf' : 'search';
+      if (state.libraryTab === 'shelf' && !state.shelf) await loadShelf();
+      render();
+      return;
+    }
+
+    if (action === 'shelf-set') { await setShelfStatus(el.dataset.status); return; }
+    if (action === 'shelf-remove') { await removeFromShelf(); return; }
+    if (action === 'borrow-book') { await borrowBook(); return; }
+    if (action === 'return-book') { await returnBook(); return; }
+    if (action === 'add-note') { await addBookNote(); return; }
+    if (action === 'delete-note') { await deleteBookNote(Number(el.dataset.id)); return; }
+
   if (action === 'go-nav') {
     state.nav = el.dataset.nav;
     state.railOpen = false;
@@ -974,7 +1289,7 @@ root.addEventListener('click', async (event) => {
     if (state.nav === 'progress') await loadProgress();
     if (state.nav === 'retest') await loadRetest();
     if (state.nav === 'favorites') await loadFavorites();
-      if (state.nav === 'library' && !state.libraryLoaded) await loadLibrary();
+      if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
     render();
     return;
   }
@@ -1143,6 +1458,10 @@ root.addEventListener('click', async (event) => {
       render();
     });
   }
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.bookDetail) { event.preventDefault(); closeBook(); }
 });
 
 root.addEventListener('input', (event) => {

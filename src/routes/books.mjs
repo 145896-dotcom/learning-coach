@@ -1,9 +1,15 @@
+// 电子图书馆：书架、阅读笔记、借阅。
+// 只围绕书目元数据运作，不存书的正文；阅读入口指向出版社或公共馆藏。
+
 import { HttpError } from '../http.mjs';
-import { requireUser } from '../auth.mjs';
 import { nowIso } from '../db.mjs';
+import { requireUser } from '../auth.mjs';
+import { getLearner } from './shared.mjs';
 
 const CATEGORIES = ['公共基础课', '专业课 · 408', '通识与思政'];
 const KINDS = ['教材', '参考书'];
+const SHELF_STATUS = ['want', 'reading', 'done'];
+const LOAN_DAYS = 14;
 
 function rowToBook(row, courseNames = {}) {
   return {
@@ -33,17 +39,11 @@ function courseNameMap(db) {
   return map;
 }
 
-/** 简单的相关度：题名命中 > 作者 > 出版社 > ISBN > 章节/简介 */
 function scoreHit(book, q) {
   const needle = q.toLowerCase();
   const fields = [
-    [book.title, 100],
-    [book.subtitle, 60],
-    [book.authors, 50],
-    [book.publisher, 30],
-    [book.isbn, 40],
-    [book.chapters, 20],
-    [book.summary, 10],
+    [book.title, 100], [book.subtitle, 60], [book.authors, 50], [book.publisher, 30],
+    [book.isbn, 40], [book.chapters, 20], [book.summary, 10],
   ];
   let score = 0;
   for (const [value, weight] of fields) {
@@ -52,7 +52,97 @@ function scoreHit(book, q) {
   return score;
 }
 
+/** 合法阅读入口：出版社页面 + 国家图书馆书目检索 + 豆瓣（只做检索，不提供正文） */
+function readingLinks(book) {
+  const query = book.isbn || `${book.title} ${book.authors}`.trim();
+  const links = [];
+  if (book.link) links.push({ label: '出版社页面', href: book.link, kind: 'publisher' });
+  links.push({
+    label: '国家图书馆书目检索',
+    href: `http://opac.nlc.cn/F?func=find-b&find_code=WRD&request=${encodeURIComponent(query)}`,
+    kind: 'library',
+  });
+  links.push({
+    label: '豆瓣读书（版本与书评）',
+    href: `https://search.douban.com/book/subject_search?search_text=${encodeURIComponent(query)}`,
+    kind: 'community',
+  });
+  return links;
+}
+
+function shelfFor(db, learnerId, bookId) {
+  if (!learnerId) return null;
+  const row = db.prepare('SELECT * FROM book_shelf WHERE learner_id = ? AND book_id = ?').get(learnerId, bookId);
+  if (!row) return null;
+  return { status: row.status, progress: row.progress, updatedAt: row.updated_at };
+}
+
+function openLoan(db, learnerId, bookId) {
+  if (!learnerId) return null;
+  const row = db.prepare('SELECT * FROM book_loans WHERE learner_id = ? AND book_id = ? AND returned_at IS NULL ORDER BY id DESC LIMIT 1')
+    .get(learnerId, bookId);
+  if (!row) return null;
+  const due = new Date(row.due_at).getTime();
+  return {
+    id: row.id,
+    borrowedAt: row.borrowed_at,
+    dueAt: row.due_at,
+    renewals: row.renewals,
+    overdue: Date.now() > due,
+    daysLeft: Math.max(0, Math.ceil((due - Date.now()) / 86400000)),
+  };
+}
+
+function notesFor(db, learnerId, bookId) {
+  if (!learnerId) return [];
+  return db.prepare('SELECT * FROM book_notes WHERE learner_id = ? AND book_id = ? ORDER BY id DESC')
+    .all(learnerId, bookId)
+    .map((row) => ({ id: row.id, chapter: row.chapter, body: row.body, createdAt: row.created_at }));
+}
+
 export default function register(router) {
+  // ---- 书架（必须排在 /:id 之前，否则 "shelf" 会被当成 id）----
+  router.get('/api/books/shelf', async (ctx) => {
+    const learner = getLearner(ctx, { required: false });
+    if (!learner) return { items: [], counts: { want: 0, reading: 0, done: 0 }, notes: 0, loans: 0 };
+    const rows = ctx.db.prepare(`
+      SELECT s.*, b.title, b.authors, b.edition, b.publisher, b.year, b.isbn, b.category, b.kind,
+             b.courses, b.chapters, b.summary, b.link, b.sort_order, b.updated_at
+      FROM book_shelf s JOIN books b ON b.id = s.book_id
+      WHERE s.learner_id = ? ORDER BY s.updated_at DESC
+    `).all(learner.id);
+    const names = courseNameMap(ctx.db);
+    const notesByBook = new Map();
+    for (const row of ctx.db.prepare('SELECT book_id, COUNT(*) AS n FROM book_notes WHERE learner_id = ? GROUP BY book_id').all(learner.id)) {
+      notesByBook.set(row.book_id, row.n);
+    }
+    const counts = { want: 0, reading: 0, done: 0 };
+    const items = rows.map((row) => {
+      counts[row.status] = (counts[row.status] || 0) + 1;
+      return {
+        book: rowToBook(row, names),
+        status: row.status,
+        progress: row.progress,
+        updatedAt: row.updated_at,
+        noteCount: notesByBook.get(row.book_id) || 0,
+        loan: openLoan(ctx.db, learner.id, row.book_id),
+      };
+    });
+    const loans = ctx.db.prepare(`
+      SELECT l.*, b.title FROM book_loans l JOIN books b ON b.id = l.book_id
+      WHERE l.learner_id = ? AND l.returned_at IS NULL ORDER BY l.due_at
+    `).all(learner.id).map((row) => ({
+      id: row.id,
+      bookId: row.book_id,
+      title: row.title,
+      dueAt: row.due_at,
+      renewals: row.renewals,
+      overdue: Date.now() > new Date(row.due_at).getTime(),
+    }));
+    const notes = ctx.db.prepare('SELECT COUNT(*) AS n FROM book_notes WHERE learner_id = ?').get(learner.id).n;
+    return { items, counts, notes, loans };
+  });
+
   // ---- 公开检索 ----
   router.get('/api/books', async (ctx) => {
     const q = String(ctx.query.get('q') || '').trim();
@@ -62,18 +152,9 @@ export default function register(router) {
 
     const where = [];
     const params = [];
-    if (course) {
-      where.push("(',' || courses || ',') LIKE ?");
-      params.push(`%,${course},%`);
-    }
-    if (category) {
-      where.push('category = ?');
-      params.push(category);
-    }
-    if (kind) {
-      where.push('kind = ?');
-      params.push(kind);
-    }
+    if (course) { where.push("(',' || courses || ',') LIKE ?"); params.push(`%,${course},%`); }
+    if (category) { where.push('category = ?'); params.push(category); }
+    if (kind) { where.push('kind = ?'); params.push(kind); }
     const sql = `SELECT * FROM books ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY sort_order, id`;
     let rows = ctx.db.prepare(sql).all(...params);
     const names = courseNameMap(ctx.db);
@@ -101,7 +182,93 @@ export default function register(router) {
   router.get('/api/books/:id', async (ctx) => {
     const row = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(Number(ctx.params.id));
     if (!row) throw new HttpError(404, 'book_not_found', '没有这本书');
-    return { book: rowToBook(row, courseNameMap(ctx.db)) };
+    const learner = getLearner(ctx, { required: false });
+    const book = rowToBook(row, courseNameMap(ctx.db));
+    return {
+      book,
+      links: readingLinks(book),
+      shelf: shelfFor(ctx.db, learner?.id, book.id),
+      loan: openLoan(ctx.db, learner?.id, book.id),
+      notes: notesFor(ctx.db, learner?.id, book.id),
+    };
+  });
+
+  // ---- 书架维护 ----
+  router.put('/api/books/:id/shelf', async (ctx) => {
+    const learner = getLearner(ctx);
+    const bookId = Number(ctx.params.id);
+    if (!ctx.db.prepare('SELECT id FROM books WHERE id = ?').get(bookId)) {
+      throw new HttpError(404, 'book_not_found', '没有这本书');
+    }
+    const status = SHELF_STATUS.includes(ctx.body?.status) ? ctx.body.status : 'want';
+    const progress = Math.max(0, Math.min(100, Number(ctx.body?.progress ?? (status === 'done' ? 100 : 0))));
+    const now = nowIso();
+    ctx.db.prepare(`
+      INSERT INTO book_shelf (learner_id, book_id, status, progress, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(learner_id, book_id) DO UPDATE SET status = excluded.status, progress = excluded.progress, updated_at = excluded.updated_at
+    `).run(learner.id, bookId, status, progress, now);
+    return { shelf: shelfFor(ctx.db, learner.id, bookId) };
+  });
+
+  router.delete('/api/books/:id/shelf', async (ctx) => {
+    const learner = getLearner(ctx);
+    ctx.db.prepare('DELETE FROM book_shelf WHERE learner_id = ? AND book_id = ?').run(learner.id, Number(ctx.params.id));
+    return { ok: true };
+  });
+
+  // ---- 笔记 ----
+  router.post('/api/books/:id/notes', async (ctx) => {
+    const learner = getLearner(ctx);
+    const bookId = Number(ctx.params.id);
+    if (!ctx.db.prepare('SELECT id FROM books WHERE id = ?').get(bookId)) {
+      throw new HttpError(404, 'book_not_found', '没有这本书');
+    }
+    const body = String(ctx.body?.body || '').trim();
+    if (!body) throw new HttpError(400, 'note_empty', '笔记内容不能为空');
+    if (body.length > 2000) throw new HttpError(400, 'note_too_long', '笔记请控制在 2000 字以内');
+    const chapter = String(ctx.body?.chapter || '').trim().slice(0, 80);
+    const now = nowIso();
+    const info = ctx.db.prepare('INSERT INTO book_notes (learner_id, book_id, chapter, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(learner.id, bookId, chapter, body, now, now);
+    return {
+      note: { id: Number(info.lastInsertRowid), chapter, body, createdAt: now },
+      notes: notesFor(ctx.db, learner.id, bookId),
+    };
+  });
+
+  router.delete('/api/books/notes/:noteId', async (ctx) => {
+    const learner = getLearner(ctx);
+    const noteId = Number(ctx.params.noteId);
+    const row = ctx.db.prepare('SELECT * FROM book_notes WHERE id = ?').get(noteId);
+    if (!row) throw new HttpError(404, 'note_not_found', '没有这条笔记');
+    if (row.learner_id !== learner.id) throw new HttpError(403, 'forbidden', '不能删除他人的笔记');
+    ctx.db.prepare('DELETE FROM book_notes WHERE id = ?').run(noteId);
+    return { ok: true };
+  });
+
+  // ---- 借阅 ----
+  router.post('/api/books/:id/borrow', async (ctx) => {
+    const learner = getLearner(ctx);
+    const bookId = Number(ctx.params.id);
+    const book = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(bookId);
+    if (!book) throw new HttpError(404, 'book_not_found', '没有这本书');
+    if (openLoan(ctx.db, learner.id, bookId)) throw new HttpError(409, 'already_borrowed', '这本书你还没归还');
+    const now = new Date();
+    const due = new Date(now.getTime() + LOAN_DAYS * 86400000);
+    ctx.db.prepare('INSERT INTO book_loans (learner_id, book_id, borrowed_at, due_at, returned_at, renewals) VALUES (?, ?, ?, ?, NULL, 0)')
+      .run(learner.id, bookId, now.toISOString(), due.toISOString());
+    return { loan: openLoan(ctx.db, learner.id, bookId) };
+  });
+
+  router.post('/api/books/:id/return', async (ctx) => {
+    const learner = getLearner(ctx);
+    const bookId = Number(ctx.params.id);
+    const loan = ctx.db.prepare('SELECT * FROM book_loans WHERE learner_id = ? AND book_id = ? AND returned_at IS NULL ORDER BY id DESC LIMIT 1')
+      .get(learner.id, bookId);
+    if (!loan) throw new HttpError(404, 'no_open_loan', '这本书没有未归还的借阅');
+    ctx.db.prepare('UPDATE book_loans SET returned_at = ? WHERE id = ?').run(nowIso(), loan.id);
+    return { ok: true };
   });
 
   // ---- 维护（管理员）----
@@ -115,27 +282,17 @@ export default function register(router) {
       INSERT INTO books (title, subtitle, authors, edition, publisher, year, isbn, category, kind, courses, chapters, summary, link, sort_order, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      title,
-      String(body.subtitle || '').trim(),
-      String(body.authors || '').trim(),
-      String(body.edition || '').trim(),
-      String(body.publisher || '').trim(),
-      String(body.year || '').trim(),
-      String(body.isbn || '').trim(),
+      title, String(body.subtitle || '').trim(), String(body.authors || '').trim(), String(body.edition || '').trim(),
+      String(body.publisher || '').trim(), String(body.year || '').trim(), String(body.isbn || '').trim(),
       CATEGORIES.includes(body.category) ? body.category : CATEGORIES[0],
       KINDS.includes(body.kind) ? body.kind : KINDS[0],
       Array.isArray(body.courses) ? body.courses.join(',') : String(body.courses || '').trim(),
-      String(body.chapters || '').trim(),
-      String(body.summary || '').trim(),
-      String(body.link || '').trim(),
-      Number(body.sortOrder || 0),
-      now,
-      now,
+      String(body.chapters || '').trim(), String(body.summary || '').trim(), String(body.link || '').trim(),
+      Number(body.sortOrder || 0), now, now,
     );
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(now, user.role, user.username, 'book_create', String(info.lastInsertRowid), JSON.stringify({ title }));
-    const row = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(Number(info.lastInsertRowid));
-    return { book: rowToBook(row, courseNameMap(ctx.db)) };
+    return { book: rowToBook(ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(Number(info.lastInsertRowid)), courseNameMap(ctx.db)) };
   });
 
   router.put('/api/books/:id', async (ctx) => {
@@ -154,25 +311,22 @@ export default function register(router) {
       isbn: body.isbn !== undefined ? String(body.isbn).trim() : existing.isbn,
       category: body.category !== undefined ? String(body.category) : existing.category,
       kind: body.kind !== undefined ? String(body.kind) : existing.kind,
-      courses: body.courses !== undefined
-        ? (Array.isArray(body.courses) ? body.courses.join(',') : String(body.courses).trim())
-        : existing.courses,
+      courses: body.courses !== undefined ? (Array.isArray(body.courses) ? body.courses.join(',') : String(body.courses).trim()) : existing.courses,
       chapters: body.chapters !== undefined ? String(body.chapters).trim() : existing.chapters,
       summary: body.summary !== undefined ? String(body.summary).trim() : existing.summary,
       link: body.link !== undefined ? String(body.link).trim() : existing.link,
       sortOrder: body.sortOrder !== undefined ? Number(body.sortOrder) : existing.sort_order,
     };
     if (!merged.title) throw new HttpError(400, 'title_required', '书名不能为空');
-    const now = nowIso();
     ctx.db.prepare(`
       UPDATE books SET title=?, subtitle=?, authors=?, edition=?, publisher=?, year=?, isbn=?,
         category=?, kind=?, courses=?, chapters=?, summary=?, link=?, sort_order=?, updated_at=? WHERE id=?
     `).run(
       merged.title, merged.subtitle, merged.authors, merged.edition, merged.publisher, merged.year, merged.isbn,
-      merged.category, merged.kind, merged.courses, merged.chapters, merged.summary, merged.link, merged.sortOrder, now, id,
+      merged.category, merged.kind, merged.courses, merged.chapters, merged.summary, merged.link, merged.sortOrder, nowIso(), id,
     );
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(now, user.role, user.username, 'book_update', String(id), JSON.stringify({ title: merged.title }));
+      .run(nowIso(), user.role, user.username, 'book_update', String(id), JSON.stringify({ title: merged.title }));
     return { book: rowToBook(ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(id), courseNameMap(ctx.db)) };
   });
 
@@ -181,6 +335,9 @@ export default function register(router) {
     const id = Number(ctx.params.id);
     const existing = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(id);
     if (!existing) throw new HttpError(404, 'book_not_found', '没有这本书');
+    ctx.db.prepare('DELETE FROM book_notes WHERE book_id = ?').run(id);
+    ctx.db.prepare('DELETE FROM book_shelf WHERE book_id = ?').run(id);
+    ctx.db.prepare('DELETE FROM book_loans WHERE book_id = ?').run(id);
     ctx.db.prepare('DELETE FROM books WHERE id = ?').run(id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'book_delete', String(id), JSON.stringify({ title: existing.title }));

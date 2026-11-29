@@ -235,3 +235,37 @@ CREATE TABLE IF NOT EXISTS books (
 );
 CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
 CREATE INDEX IF NOT EXISTS idx_books_category ON books(category);
+-- 电子图书馆：书架、笔记、借阅。
+-- 只围绕书目元数据，不存书的正文。
+CREATE TABLE IF NOT EXISTS book_shelf (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id INTEGER NOT NULL REFERENCES learners(id),
+  book_id    INTEGER NOT NULL REFERENCES books(id),
+  status     TEXT NOT NULL DEFAULT 'want',      -- want | reading | done
+  progress   INTEGER NOT NULL DEFAULT 0,        -- 0-100
+  updated_at TEXT NOT NULL,
+  UNIQUE (learner_id, book_id)
+);
+CREATE INDEX IF NOT EXISTS idx_book_shelf_learner ON book_shelf(learner_id);
+
+CREATE TABLE IF NOT EXISTS book_notes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id INTEGER NOT NULL REFERENCES learners(id),
+  book_id    INTEGER NOT NULL REFERENCES books(id),
+  chapter    TEXT NOT NULL DEFAULT '',
+  body       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_book_notes_book ON book_notes(book_id, learner_id);
+
+CREATE TABLE IF NOT EXISTS book_loans (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id  INTEGER NOT NULL REFERENCES learners(id),
+  book_id     INTEGER NOT NULL REFERENCES books(id),
+  borrowed_at TEXT NOT NULL,
+  due_at      TEXT NOT NULL,
+  returned_at TEXT,
+  renewals    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_book_loans_open ON book_loans(learner_id, returned_at);
