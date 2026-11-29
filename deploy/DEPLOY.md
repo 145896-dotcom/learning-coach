@@ -31,9 +31,11 @@ npm start
 公开前务必先做：
 
 ```bash
-npm run rotate-secrets          # 换掉演示口令（本文档和聊天记录里都出现过）
+npm run rotate-secrets          # 换掉演示口令（本文档和聊天记录里都出现过），并轮换学生编号 cookie 的签名密钥
 # 在 .env 里加 PUBLIC_DEMO=1 后重启
 ```
+
+> 生产多副本部署时，把 `LEARNER_COOKIE_SECRET` 显式写进各副本的 `.env`（同一值）；否则每个副本会各自从数据库生成，通常也没问题，但如果副本之间不共享数据库就会互相失效。
 
 ## 二、正式一点：VPS + Docker + 域名
 

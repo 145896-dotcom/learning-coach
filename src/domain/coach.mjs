@@ -129,6 +129,16 @@ export function ruleFirstTurn(exercise, assessment) {
 
 export function ruleFollowUp({ exercise, assessment, round }) {
   const kind = exercise.checker?.kind || assessment.kind;
+  // 选择题的追问是在问“为什么选它”，学生回的是理由，不是新选项；不要拿选项判定去评价这段文字
+  if (kind === 'choice' && assessment?.reflection) {
+    return {
+      observation: '你写下了选它的理由，这一步先不用改选项。',
+      question: round >= 2
+        ? '把这条理由压缩成一句话：判断这个选项时，你实际核对的是题干里的哪个词？'
+        : '对照你写的理由：题干里哪一处词直接决定了这个选项？',
+      needsHuman: false,
+    };
+  }
   if (isPass(assessment)) {
     if (kind === 'english') {
       return {

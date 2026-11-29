@@ -43,7 +43,29 @@ function buildPayload({ exercise, rubric, body, explanation }) {
   return lines.join('\n');
 }
 
-function validate(payload, rubric) {
+const EVIDENCE_QUOTES = /["'“”‘’「」『』`]/g;
+const EVIDENCE_TRAILING_PUNCT = /[。．.，,、；;：:！!？?…—]+$/;
+
+function normalizeEvidenceText(text) {
+  return String(text || '')
+    .replace(/\s+/g, '')
+    .replace(EVIDENCE_QUOTES, '')
+    .replace(EVIDENCE_TRAILING_PUNCT, '')
+    .toLowerCase();
+}
+
+/**
+ * 依据必须是学生原文里的子串（允许引号、空白差异）。
+ * 模型编造一句“看起来很像”的依据时，这里会拒绝，而不是把假依据写进判分记录。
+ */
+export function evidenceInSource(evidence, body, explanation = '') {
+  const needle = normalizeEvidenceText(evidence);
+  if (!needle) return false;
+  const haystacks = [normalizeEvidenceText(body), normalizeEvidenceText(explanation)];
+  return haystacks.some((hay) => hay.length > 0 && hay.includes(needle));
+}
+
+function validate(payload, rubric, { body, explanation } = {}) {
   if (!payload || typeof payload !== 'object') throw new ModelUnavailable('bad_structure', '评分返回不是 JSON 对象');
   const keys = (rubric.items || []).map((item) => item.key);
   const result = {};
@@ -56,6 +78,9 @@ function validate(payload, rubric) {
   }
   const evidence = typeof payload.evidence === 'string' ? payload.evidence.trim() : '';
   if (!evidence) throw new ModelUnavailable('bad_structure', '评分缺少依据引用', { got: JSON.stringify(payload).slice(0, 300) });
+  if (!evidenceInSource(evidence, body, explanation)) {
+    throw new ModelUnavailable('evidence_not_in_source', '评分引用的依据不在学生作答原文里', { evidence: evidence.slice(0, 200) });
+  }
   const reasons = {};
   for (const key of keys) {
     const reason = payload[`reason_${key}`];
@@ -88,7 +113,7 @@ export async function gradeWithAi({ exercise, rubric, body, explanation, fetchIm
         timeoutMs: config.ai.timeoutMs,
         fetchImpl,
       });
-      const validated = validate(payload, rubric);
+      const validated = validate(payload, rubric, { body, explanation });
       const items = (rubric.items || []).map((item) => item.key);
       const pass = items.every((key) => validated.scores[key] === 1);
       return {
@@ -99,7 +124,10 @@ export async function gradeWithAi({ exercise, rubric, body, explanation, fetchIm
       };
     } catch (error) {
       lastError = error;
-      if (!(error instanceof ModelUnavailable) || error.code !== 'bad_structure') throw error;
+      // 结构不合法或依据引用不到原文：可能是模型偶发抖动，重试一次；仍不行就转人工
+      const retryable = error instanceof ModelUnavailable
+        && (error.code === 'bad_structure' || error.code === 'evidence_not_in_source');
+      if (!retryable) throw error;
     }
   }
   throw lastError;

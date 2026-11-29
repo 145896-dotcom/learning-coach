@@ -1,7 +1,8 @@
 import { HttpError, clearCookie, setCookie } from '../http.mjs';
 import { nowIso } from '../db.mjs';
 import { anonymousLearnerCode } from '../auth.mjs';
-import { getLearner, publicLearner } from './shared.mjs';
+import { LEARNER_COOKIE, LEARNER_COOKIE_MAX_AGE, signLearnerCookie } from '../domain/learner-session.mjs';
+import { assertLearnerCookieUsable, getLearner, publicLearner } from './shared.mjs';
 import { config } from '../config.mjs';
 
 // 激活码错误次数限制：防止拿编号去猜激活码
@@ -107,14 +108,17 @@ export default function registerSession(router) {
       learner = createLearner(ctx.db, anonymousLearnerCode(), null);
     }
     touchLearner(ctx.db, learner);
-    setCookie(ctx.res, 'lc_learner', learner.anon_code, { maxAge: 30 * 24 * 3600, secure: ctx.config.mode === 'pilot' && ctx.isHttps });
+    setCookie(ctx.res, LEARNER_COOKIE, signLearnerCookie(ctx.db, learner.anon_code), {
+      maxAge: LEARNER_COOKIE_MAX_AGE,
+      secure: ctx.config.mode === 'pilot' && ctx.isHttps,
+    });
     return { learner: publicLearner(learner, ctx.db), created: !wanted };
   });
 
   router.post('/api/student/session/clear', async (ctx) => {
     // 只清除本机的编号指针与草稿；服务端的匿名记录仍然保留，避免误删试点数据
     const learner = ctx.learner;
-    clearCookie(ctx.res, 'lc_learner');
+    clearCookie(ctx.res, LEARNER_COOKIE);
     if (learner) {
       ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
         .run(nowIso(), 'student', learner.anon_code, 'clear_local_drafts', 'learner', '{}');
@@ -123,6 +127,8 @@ export default function registerSession(router) {
   });
 
   router.get('/api/student/bootstrap', async (ctx) => {
+    // 旧 cookie（未签名或签名已失效）要明确告诉前端“重新输入编号”，而不是静默当成新访客
+    assertLearnerCookieUsable(ctx);
     const learner = getLearner(ctx, { required: false });
     if (learner) touchLearner(ctx.db, learner);
     const courses = ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();

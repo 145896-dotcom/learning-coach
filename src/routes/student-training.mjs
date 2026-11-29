@@ -1,6 +1,6 @@
 import { HttpError } from '../http.mjs';
 import { nowIso } from '../db.mjs';
-import { assess, isPass } from '../domain/checker.mjs';
+import { assess, chooseOption, isPass } from '../domain/checker.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { appendTurn, getLearner, listTurns, parseExercise, activePack, revealFor } from './shared.mjs';
@@ -43,6 +43,21 @@ function participantFor(db, learner, courseCode) {
   const row = db.prepare('SELECT * FROM participants WHERE id = ?').get(learner.participant_id);
   if (!row || row.course_id !== courseCode) return null;
   return row;
+}
+
+const CHOICE_INPUT_HINT = '这道题是单选题：请从 A/B/C/D 里选一个再提交，不要附加其他文字。';
+
+/**
+ * 选择题只接受恰好一个选项 id（大小写不敏感）；自由文本一律 400。
+ * 否则“A，因为……”这类内容会被当成选项 id 存下来，回看和判分都会出问题。
+ */
+function normalizeChoiceBody(exercise, body) {
+  if (exercise.kind !== 'choice') return body;
+  const options = exercise.checker?.options;
+  if (!Array.isArray(options) || options.length === 0) return body;
+  const picked = chooseOption(exercise, body);
+  if (!picked) throw new HttpError(400, 'invalid_choice', CHOICE_INPUT_HINT);
+  return picked;
 }
 
 function coachLogger(ctx) {
@@ -133,7 +148,7 @@ export default function registerTraining(router) {
       throw new HttpError(409, 'consent_required', '需要先同意“把这次匿名作答计入试点记录”，才能保存首次作答');
     }
     const exerciseId = Number(ctx.body?.exerciseId);
-    const body = String(ctx.body?.body ?? '').trim();
+    let body = String(ctx.body?.body ?? '').trim();
     if (!exerciseId) throw new HttpError(400, 'invalid_exercise', '缺少练习题');
     if (!body) throw new HttpError(400, 'empty_body', '请先写下你的尝试');
     if (body.length > 4000) throw new HttpError(400, 'too_long', '一次作答不要超过 4000 字');
@@ -141,6 +156,7 @@ export default function registerTraining(router) {
     const exercise = exerciseWithPack(ctx.db, exerciseId);
     if (exercise.packStatus !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
     if (exercise.role !== 'training') throw new HttpError(403, 'retest_locked', '复测题请从复测入口进入');
+    body = normalizeChoiceBody(exercise, body);
 
     const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'")
       .get(learner.id, exerciseId);
@@ -266,7 +282,12 @@ export default function registerTraining(router) {
     const history = listTurns(ctx.db, attempt.id);
     const rounds = history.filter((t) => t.kind === 'feedback').length;
 
-    const assessment = assess(exercise, text);
+    // 选择题的追问问的是“你为什么选它”，学生回的是理由而不是新的选项：
+    // 不能拿选项判定去读这段文字（否则会被判成“没选选项”）。
+    const reflection = exercise.kind === 'choice' && !chooseOption(exercise, text);
+    const assessment = reflection
+      ? { verdict: 'ask', kind: 'choice', findings: [], detail: {}, reflection: true }
+      : assess(exercise, text);
     const wantsModel = attempt.mode === 'model' && Boolean(ctx.learner.consent_model);
     const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
     const mode = wantsModel && budget.ok ? 'model' : 'rule';
@@ -295,9 +316,10 @@ export default function registerTraining(router) {
 
   router.post('/api/student/attempts/:id/correction', async (ctx) => {
     const { attempt, exercise } = ownTrainingAttempt(ctx, ctx.params.id);
-    const body = String(ctx.body?.body ?? '').trim();
+    let body = String(ctx.body?.body ?? '').trim();
     if (!body) throw new HttpError(400, 'empty_body', '请先写下订正后的内容');
     if (body.length > 4000) throw new HttpError(400, 'too_long', '一次订正不要超过 4000 字');
+    body = normalizeChoiceBody(exercise, body);
     const info = ctx.db.prepare(`INSERT INTO attempts
       (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
       VALUES (?, ?, ?, ?, ?, 'correction', ?, 'rule', 0, ?)`)

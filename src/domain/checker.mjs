@@ -240,6 +240,22 @@ function englishAssess(body, checker) {
 }
 
 /**
+ * 把学生提交的内容解析成“选项 id”。
+ * 只接受恰好一个选项 id（大小写不敏感）；自由文本、多个字母或空内容都返回 null，
+ * 由调用方按 400 拒绝——选择题不该把“A，因为……”这类文本存成作答。
+ */
+export function chooseOption(exercise, body) {
+  const checker = exercise?.checker || exercise?.checker_json || {};
+  const options = Array.isArray(checker.options) ? checker.options : [];
+  if (options.length === 0) return null;
+  const raw = String(body ?? '').trim();
+  if (!raw) return null;
+  const upper = raw.toUpperCase();
+  const found = options.find((option) => String(option.id) === raw || String(option.id).toUpperCase() === upper);
+  return found ? String(found.id) : null;
+}
+
+/**
  * @param {object} exercise 数据库中的题目行（checker_json 已解析）
  * @param {string} body 学生输入
  */

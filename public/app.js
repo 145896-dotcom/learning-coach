@@ -114,7 +114,16 @@ async function api(path, { method = 'GET', body } = {}) {
   });
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }
-  if (!res.ok) throw new ApiError(data?.error?.message || `请求失败（${res.status}）`, data?.error?.code, res.status);
+  if (!res.ok) {
+    const error = new ApiError(data?.error?.message || `请求失败（${res.status}）`, data?.error?.code, res.status);
+    // 本机编号 cookie 失效（未签名、被篡改或签名密钥已轮换）：回到入口页让用户重新输入编号
+    if (error.code === 'learner_cookie_invalid') {
+      state.learner = null;
+      state.entryError = error.message;
+      render();
+    }
+    throw error;
+  }
   return data;
 }
 
@@ -184,6 +193,19 @@ async function boot() {
     }
     render();
   } catch (error) {
+    if (error?.code === 'learner_cookie_invalid') {
+      // 失效 cookie 已被服务端清掉，再取一次课程目录，展示入口页与重新输入提示
+      state.learner = null;
+      state.entryError = error.message;
+      try {
+        const data = await api('/api/student/bootstrap');
+        state.courses = data.courses;
+        state.demo = data.demo;
+        state.publicDemo = Boolean(data.publicDemo);
+      } catch { state.courses = []; }
+      render();
+      return;
+    }
     root.innerHTML = `<div class="auth-stage"><div class="auth-panel"><p class="notice notice-danger">${esc(error.message)}</p></div></div>`;
   }
 }
@@ -1070,6 +1092,21 @@ function renderAttempt() {
 
   <div class="panel">
     <div class="panel-head">
+      <h3>回答追问</h3>
+      <span class="tiny muted">只针对最后一个追问 · 一次只答一个</span>
+    </div>
+    ${latestQuestion ? `
+    <div class="notice notice-info" style="margin-bottom:12px">正在回答：${richText(latestQuestion)}</div>
+    <div class="field">
+      <textarea id="reply-text" rows="3" aria-label="回复追问" placeholder="写下你现在的想法或改写后的句子，可以连续往返；订正稿请在下面提交。"></textarea>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary" data-action="send-message">提交想法</button>
+    </div>` : '<div class="empty">还没有可回答的追问，先提交首次尝试。</div>'}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
       <h3>提交订正</h3>
       <button class="btn btn-sm btn-ghost" data-action="make-summary">生成求助摘要</button>
     </div>
@@ -1165,13 +1202,48 @@ function renderRetestView() {
         <strong>${esc(r.reason)}</strong> · 开放时间：${fmtTime(r.dueAt)}
       </div>`;
   } else {
+    const ex = r.exercise || {};
+    const isChoice = Array.isArray(ex.options) && ex.options.length > 0;
+    const g = r.grading || {};
+    const needsConsent = !state.learner?.consentShare;
+    const gradingNotice = needsConsent ? '' : (g.usesModel
+      ? '<div class="notice notice-info" style="margin-bottom:12px">你已同意把作答交给外部模型：本次复测会由 AI 按评分标准判分，规则能判的项仍由规则先判。</div>'
+      : (g.consentModel
+        ? '<div class="notice notice-warn" style="margin-bottom:12px">你已同意使用外部模型，但服务端当前未配置模型：本次复测只自动判客观项，其余由老师人工复核。</div>'
+        : '<div class="notice notice-warn" style="margin-bottom:12px">你未同意把复测作答交给外部模型：本次只自动判客观项，其余由老师人工复核，不会产生外部请求。</div>'));
+    // 只凭激活码进入、还没做过首次作答的受试者，也要能在这里补上同意
+    const consentBlock = needsConsent ? `
+      <div class="notice notice-info" style="margin-bottom:12px">
+        <label class="row" style="align-items:flex-start;gap:8px;flex-wrap:nowrap">
+          <input type="checkbox" id="retest-consent-share" style="margin-top:4px;flex:none">
+          <span>同意把这次匿名复测作答计入试点记录（不可覆盖）。</span>
+        </label>
+        <label class="row" style="align-items:flex-start;gap:8px;margin-top:8px;flex-wrap:nowrap">
+          <input type="checkbox" id="retest-consent-model" style="margin-top:4px;flex:none">
+          <span>可选：允许这次复测由外部 AI 模型参与判分；不勾选则只做规则判定，其余由老师人工复核。</span>
+        </label>
+      </div>` : '';
     cardBody = `
       <div class="badge badge-ok" style="margin-bottom:12px">已开放 · 无提示新题</div>
-      <div class="material-box">${richText(r.exercise?.material || '')}</div>
-      <p style="margin:14px 0">${richText(r.exercise?.question || '')}</p>
+      ${consentBlock}
+      ${gradingNotice}
+      <div class="material-box">${richText(ex.material || '')}</div>
+      <p style="margin:14px 0">${richText(ex.question || '')}</p>
+      ${isChoice ? `
       <div class="field">
-        <textarea id="retest-body" aria-label="复测作答" rows="4" placeholder="独立写下你的复测作答…"></textarea>
-      </div>
+        <span>选择一个选项 <span class="hint">不提供任何提示</span></span>
+        <div class="stack" id="retest-options">
+          ${ex.options.map((o) => `
+            <label class="choice-row">
+              <input type="radio" name="retest-choice" value="${esc(o.id)}">
+              <span class="choice-key">${esc(o.id)}</span>
+              <span>${richText(o.text)}</span>
+            </label>`).join('')}
+        </div>
+      </div>` : `
+      <div class="field">
+        <textarea id="retest-body" aria-label="复测作答" rows="4" placeholder="${ex.kind === 'numeric' ? '独立写出最终数值与单位…' : ex.kind === 'program' ? '写出你认为正确的判断条件…' : '独立写下你的复测作答…'}"></textarea>
+      </div>`}
       ${state.retestCourse === 'programming' ? `
       <div class="field">
         <span>临界值解释 <span class="hint">用一句话说明边界为什么这样写</span></span>
@@ -1405,6 +1477,24 @@ root.addEventListener('click', async (event) => {
     });
     return;
   }
+  if (action === 'send-message') {
+    const text = document.getElementById('reply-text')?.value.trim() || '';
+    if (!text) { toast('请先写下你的想法', 'error'); return; }
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/attempts/${state.attempt.id}/message`, { method: 'POST', body: { text } });
+      if (data.turn) state.turns = [...state.turns, data.turn];
+      if (data.assessment) {
+        state.assessment = {
+          ...(state.assessment || {}),
+          verdict: data.assessment.verdict,
+          findings: data.assessment.findings || [],
+        };
+      }
+      if (data.suggestSummary) toast('已经连续几轮了，可以点“生成求助摘要”整理给助教');
+      render();
+    });
+    return;
+  }
   if (action === 'submit-correction') {
     const isChoice = Array.isArray(state.exercise?.options) && state.exercise.options.length > 0;
     const body = isChoice
@@ -1479,10 +1569,21 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'submit-retest') {
-    const body = document.getElementById('retest-body')?.value || '';
+    const isChoice = Array.isArray(state.retest?.exercise?.options) && state.retest.exercise.options.length > 0;
+    const body = isChoice
+      ? (document.querySelector('input[name="retest-choice"]:checked')?.value || '')
+      : (document.getElementById('retest-body')?.value || '');
     const explanation = document.getElementById('retest-explanation')?.value || '';
-    if (!body.trim()) { toast('请先写下复测作答', 'error'); return; }
+    if (!body.trim()) { toast(isChoice ? '请先选一项' : '请先写下复测作答', 'error'); return; }
     await withBusy(el, async () => {
+      if (!state.learner.consentShare) {
+        const share = document.getElementById('retest-consent-share')?.checked;
+        const model = document.getElementById('retest-consent-model')?.checked;
+        if (!share) { toast('请先勾选同意把复测作答计入试点记录', 'error'); return; }
+        await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model) } });
+        state.learner.consentShare = true;
+        state.learner.consentModel = Boolean(model);
+      }
       const data = await api('/api/student/retest', { method: 'POST', body: { course: state.retestCourse, body, explanation } });
       toast(data.message);
       await loadRetest(state.retestCourse);

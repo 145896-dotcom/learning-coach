@@ -63,9 +63,17 @@ export function requireCourseAccess(user, courseCode) {
   throw new HttpError(403, 'forbidden', '没有该操作权限');
 }
 
+/** 本机 cookie 验签失败时，统一给一个能指导用户下一步的错误。 */
+export function assertLearnerCookieUsable(ctx) {
+  if (ctx.learnerCookieInvalid) {
+    throw new HttpError(401, 'learner_cookie_invalid', '本机保存的编号已失效（可能是系统轮换了签名密钥），请重新输入你的匿名编号；留空会生成新的编号。');
+  }
+}
+
 export function getLearner(ctx, { required = true } = {}) {
   if (ctx.learner) return ctx.learner;
   if (!required) return null;
+  assertLearnerCookieUsable(ctx);
   throw new HttpError(401, 'no_learner', '请先输入或生成一个匿名编号');
 }
 

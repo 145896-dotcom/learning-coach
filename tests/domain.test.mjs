@@ -351,3 +351,109 @@ test('AI 限额：单 IP 按滑动 1 小时窗口生效，全站按日封顶', a
     config.aiPerIpCalls = prevPerIp;
   }
 });
+
+test('学习者 cookie：签名可验证，篡改、旧格式与轮换后的旧 cookie 一律失效', async () => {
+  const { openDatabase } = await import('../src/db.mjs');
+  const { signLearnerCookie, verifyLearnerCookie, rotateLearnerCookieSecret } = await import('../src/domain/learner-session.mjs');
+  const prevEnv = process.env.LEARNER_COOKIE_SECRET;
+  delete process.env.LEARNER_COOKIE_SECRET;
+  const db = openDatabase({ file: ':memory:' });
+  try {
+    const signed = signLearnerCookie(db, 'S-ABC234');
+    assert.match(signed, /^S-ABC234\.[A-Za-z0-9_-]{43}$/);
+    assert.equal(verifyLearnerCookie(db, signed), 'S-ABC234');
+    assert.equal(verifyLearnerCookie(db, 'S-ABC234'), null, '旧格式（纯编号）必须失效');
+    assert.equal(verifyLearnerCookie(db, `S-ABC235.${signed.split('.')[1]}`), null, '改编号复用签名必须失效');
+    assert.equal(verifyLearnerCookie(db, `${'S-ABC234'}.${'A'.repeat(43)}`), null, '签名错误必须失效');
+    assert.equal(verifyLearnerCookie(db, ''), null);
+
+    // 同一个数据库里的密钥稳定（重启后旧 cookie 仍然有效）
+    assert.equal(signLearnerCookie(db, 'S-ABC234'), signed);
+
+    const rotated = rotateLearnerCookieSecret(db);
+    assert.equal(rotated.rotated, true);
+    assert.equal(verifyLearnerCookie(db, signed), null, '轮换密钥后旧 cookie 必须失效');
+    const fresh = signLearnerCookie(db, 'S-ABC234');
+    assert.notEqual(fresh, signed);
+    assert.equal(verifyLearnerCookie(db, fresh), 'S-ABC234');
+  } finally {
+    db.close();
+    if (prevEnv === undefined) delete process.env.LEARNER_COOKIE_SECRET;
+    else process.env.LEARNER_COOKIE_SECRET = prevEnv;
+  }
+});
+
+test('AI 评分依据必须是学生原文子串，编造依据会被拒绝并重试', async () => {
+  const { config } = await import('../src/config.mjs');
+  const { gradeWithAi, evidenceInSource } = await import('../src/ai/grader.mjs');
+  assert.equal(evidenceInSource('“Fifteen of the 25”', 'Fifteen of the 25 students were surveyed.'), true, '引号与空白差异应容忍');
+  assert.equal(evidenceInSource('Twenty students said so', 'Fifteen of the 25 students were surveyed.'), false);
+
+  const prev = { ...config.ai };
+  config.ai.baseUrl = 'http://fake-grader.local';
+  config.ai.apiKey = 'test-key';
+  config.ai.model = 'fake-model';
+  const exercise = { material: '材料', question: '题目', requirement: '', checker: { kind: 'open' }, rubric: { items: [{ key: 'k', label: '判断合理' }] } };
+  const bodyText = '学生原文：我觉得这个做法可行。';
+  const respond = (evidence) => async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({ k: 1, reason_k: '理由', evidence, confidence: 0.9 }) } }],
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+  try {
+    let calls = 0;
+    const fakeFetch = (evidence) => async () => { calls += 1; return respond(evidence)(); };
+    await assert.rejects(
+      () => gradeWithAi({ exercise, rubric: exercise.rubric, body: bodyText, fetchImpl: fakeFetch('这句话在作答里不存在') }),
+      (error) => error.code === 'evidence_not_in_source',
+    );
+    assert.equal(calls, 2, '依据无法核对时应重试一次再转人工');
+
+    calls = 0;
+    const ok = await gradeWithAi({ exercise, rubric: exercise.rubric, body: bodyText, fetchImpl: fakeFetch('我觉得这个做法可行') });
+    assert.equal(calls, 1);
+    assert.equal(ok.evidence, '我觉得这个做法可行');
+    assert.equal(ok.verdict, 'pass');
+  } finally {
+    Object.assign(config.ai, prev);
+  }
+});
+
+test('复测自动判分：未同意模型时不发外部请求，同意后才调用模型', async () => {
+  const { config } = await import('../src/config.mjs');
+  const { openDatabase } = await import('../src/db.mjs');
+  const { autoGrade } = await import('../src/domain/scoring.mjs');
+  const prev = { ...config.ai };
+  config.ai.baseUrl = 'http://fake-grade.local';
+  config.ai.apiKey = 'test-key';
+  config.ai.model = 'fake-model';
+  const db = openDatabase({ file: ':memory:' });
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.prepare("INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (1, 'B-CONSENT', 'pending', '', 'unavailable', '2026-01-01T00:00:00.000Z')").run();
+  const exercise = {
+    checker: { kind: 'open' },
+    rubric: { items: [{ key: 'k', label: '结论' }, { key: 'l', label: '依据' }, { key: 'm', label: '范围' }] },
+  };
+  const attempt = { id: 1, body: '动量守恒，所以碰撞前后的总动量不变。', explanation: '' };
+  const canned = { k: 1, l: 1, m: 1, reason_k: '结论对', reason_l: '引用了动量守恒', reason_m: '范围合适', evidence: '动量守恒', confidence: 0.9 };
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(canned) } }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const blocked = await autoGrade(db, { attempt, exercise, courseCode: 'physics', allowModel: false, fetchImpl });
+    assert.equal(calls, 0, '未同意时不得产生任何外部模型请求');
+    assert.equal(blocked.verdict, 'pending');
+    assert.equal(blocked.source, 'unavailable');
+    assert.match(blocked.note, /未同意/);
+
+    const allowed = await autoGrade(db, { attempt, exercise, courseCode: 'physics', allowModel: true, fetchImpl });
+    assert.equal(calls, 1);
+    assert.equal(allowed.verdict, 'pass');
+    assert.equal(allowed.source, 'ai');
+  } finally {
+    db.close();
+    Object.assign(config.ai, prev);
+  }
+});

@@ -4,6 +4,7 @@ import { nowIso, transaction } from '../db.mjs';
 import { blindCode } from '../auth.mjs';
 import { classifyRetest, retestGate } from '../domain/retest.mjs';
 import { autoGrade } from '../domain/scoring.mjs';
+import { chooseOption } from '../domain/checker.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { getLearner, parseExercise, activePack } from './shared.mjs';
@@ -51,8 +52,26 @@ export default function registerRetest(router) {
       reason: existing ? '你已经提交过复测，首次复测结果已锁定' : gate.reason,
       remainingMs: gate.remainingMs,
       delayHours: config.retestDelayHours,
+      // 复测是否会把作答发给外部模型：由学生自己的同意开关决定，页面上要写清楚
+      grading: {
+        consentModel: Boolean(learner.consent_model),
+        modelConfigured: graderStatus().configured,
+        usesModel: Boolean(learner.consent_model) && graderStatus().configured,
+      },
       exercise: gate.open && !existing && exercise
-        ? { id: exercise.id, code: exercise.code, title: exercise.title, material: exercise.material, question: exercise.question, requirement: exercise.requirement }
+        ? {
+          id: exercise.id,
+          code: exercise.code,
+          title: exercise.title,
+          kind: exercise.kind,
+          material: exercise.material,
+          question: exercise.question,
+          requirement: exercise.requirement,
+          // 单选题必须下发选项（不含答案），否则学生只能盲写字母
+          options: exercise.kind === 'choice'
+            ? (exercise.checker?.options || []).map((option) => ({ id: option.id, text: option.text }))
+            : null,
+        }
         : null,
       existing: existing ? { id: existing.id, createdAt: existing.created_at, body: existing.body } : null,
     };
@@ -87,10 +106,19 @@ export default function registerRetest(router) {
     }
     if (!exerciseRow) throw new HttpError(409, 'no_retest_exercise', '该科还没有配置复测题');
 
+    // 单选题复测只接受一个选项 id；不回选项的自由文本会被当成盲写字母
+    const retestExercise = parseExercise(exerciseRow);
+    let answerBody = body;
+    if (retestExercise.kind === 'choice') {
+      const picked = chooseOption(retestExercise, body);
+      if (!picked) throw new HttpError(400, 'invalid_choice', '这道复测题是单选题：请选择一个选项再提交，不要附加其他文字。');
+      answerBody = picked;
+    }
+
     const recordRepeat = (original) => {
       ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
                       VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?)`)
-        .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, body, classification.early ? 1 : 0, nowIso());
+        .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody, classification.early ? 1 : 0, nowIso());
       return {
         locked: true,
         repeated: true,
@@ -108,7 +136,7 @@ export default function registerRetest(router) {
       attemptId = transaction(ctx.db, (db) => {
         const info = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, explanation, mode, early, created_at)
           VALUES (?, ?, ?, ?, ?, 'retest_first', ?, ?, 'rule', ?, ?)`)
-          .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, body,
+          .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
             String(ctx.body?.explanation || '').slice(0, 1500), classification.early ? 1 : 0, submittedAt);
         const id = Number(info.lastInsertRowid);
         const code = blindCode(`${courseCode}-${id}`);
@@ -125,22 +153,45 @@ export default function registerRetest(router) {
       throw error;
     }
 
-    // 自动判分：能确定性判的用规则，需要读文字的交给 AI；判不了就留给人工
-    let autoGraded = null;
-    try {
-      if (graderStatus().configured) {
-        const gradeBudget = reserveAiCall(ctx.ipHash);
-        if (!gradeBudget.ok) throw new Error('模型额度已用完，本次由人工判分');
-      }
-      const graded = await autoGrade(ctx.db, {
-        attempt: { id: attemptId, body, explanation: String(ctx.body?.explanation || '') },
-        exercise: parseExercise(exerciseRow),
-        courseCode,
-      });
-      autoGraded = { source: graded.source, done: graded.verdict !== 'pending' };
-    } catch (error) {
-      autoGraded = { source: 'unavailable', done: false, message: error.message };
+    // 自动判分：规则能判的先判；只有学生明确同意、且服务端配好模型时，才把作答送给外部模型。
+    const graderReady = graderStatus().configured;
+    const consentModel = Boolean(learner.consent_model);
+    let allowModel = consentModel && graderReady;
+    let modelNote = null;
+    if (!consentModel) {
+      modelNote = '你未同意把作答交给外部模型：本次复测只自动判客观项，其余转人工复核。';
+    } else if (!graderReady) {
+      modelNote = '服务端未配置模型：本次复测只自动判客观项，其余转人工复核。';
+    } else if (!reserveAiCall(ctx.ipHash).ok) {
+      allowModel = false;
+      modelNote = '模型调用额度已用完：本次复测转人工复核。';
     }
+    let autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote };
+    try {
+      const graded = await autoGrade(ctx.db, {
+        attempt: { id: attemptId, body: answerBody, explanation: String(ctx.body?.explanation || '') },
+        exercise: retestExercise,
+        courseCode,
+        allowModel,
+      });
+      autoGraded = {
+        source: graded.source,
+        done: graded.verdict !== 'pending',
+        modelUsed: Boolean(allowModel && (graded.source === 'ai' || graded.source === 'mixed')),
+        note: modelNote,
+      };
+    } catch (error) {
+      autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote, message: error.message };
+    }
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'system', 'scoring', 'retest_autograde', String(attemptId), JSON.stringify({
+        consentModel,
+        graderReady,
+        allowModel,
+        source: autoGraded.source,
+        done: autoGraded.done,
+        modelUsed: autoGraded.modelUsed,
+      }));
 
     return {
       locked: true,

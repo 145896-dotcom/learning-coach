@@ -1,0 +1,22 @@
+﻿ID,功能,类别,解决的问题,最小实现,工作量,环境层级,本机方案,服务器方案,回退方案,主要风险,验收指标,优先级,建议阶段
+P0-1,学习者会话签名,地基修复,未签名 cookie 可按编号冒用他人记录与复测,HMAC 签名 cookie 或 learner_sessions 表；每次请求校验,S,E0,Node crypto HMAC，零依赖,同构,无签名时要求重新输入激活码,旧 cookie 失效、密钥轮换,伪造 cookie 返回 401/403；正常流程无感,P0,Phase 0
+P0-2,追问闭环与选择题复测选项,地基修复,追问无输入框；7 科选择题复测不下发选项,前端加回复框调用既有 /message；复测返回 options；choice 输入修复,S,E0,原生前端,同构,只显示提示/文本作答,连续追问刷屏、答案泄露,连续 2 轮往返；选择题可提交；不泄答案,P0,Phase 0
+P0-3,模型同意闸门与引文校验,地基修复,复测只校验 consent_share 就送外部模型；AI evidence 可能编造,autoGrade 增加 consentModel；未同意只规则判分/转人工；evidence 子串校验,S,E0,Node 规则 + 现有 AI client,同构,未同意时全转人工,误伤转述、模型不可用,未同意无外部请求；evidence 必须原文子串,P0,Phase 0
+P1-1,签认内容哈希与发布质量门,地基修复,签认只是布尔；编辑草稿不失效；坏题可上线,逐题签认+整包哈希；编辑清签认；发布前静态 QC（选项/答案/解析/去重）,M,E0,Node + SQLite,同构,演示模式警告放行,历史回填、误报白名单,编辑后签认失效；质量门阻断缺选项/重复,P1,Phase 2
+P1-2,训练卡点报表、补判队列与迟到窗口,地基修复,训练无判定指标；pending 无重试；晚交与按时混在一起,attempt_metrics 聚合；grading_queue 重跑；due+24h 单列迟测,M,E0,SQLite 聚合查询,同构,只显示计数/人工评分,小样本识别、口径变化,报表可下钻；重跑幂等；迟到不改判只标注,P1,Phase 1
+F1,知识点图谱与双轨掌握度,学习闭环,97.4% 选择题、无掌握度、无推荐,知识点树+题标签；独立/支架两条证据轨；Elo/BKT；推荐下一题,M,E0,Node+SQLite；LLM 打标复用 DeepSeek,同构,只显示做题数/证据不足,知识点粒度、小样本,独立证据才升掌握；教师可改标签；p95<200ms,现在做,Phase 1
+F2,错题本与 FSRS 间隔复习,学习闭环,订正后不再复习，长期保持无抓手,错题/支架题入队；FSRS 到期日；每日 5–10 题；复习仍先自己判断,M,E0,Node 纯函数,同构,手动错题列表,题量不足、重复题,到期日可复现；失败缩短间隔；不泄题,现在做,Phase 1
+F3,等效复测题库与随机组卷,学习闭环,每科 1 题、易外传、0/1 噪声大,每科 2–3 套卷；anon_code 哈希分配；知识点/难度约束；提交锁定,L,E0,Node+内容建设,同构；等值性分析可 Python,单题卷,等值性、题源不足,每人一套；覆盖达标；不泄答案,现在做,Phase 2
+F4,学习周报与课堂大屏,学习闭环,教师看不到训练过程；家长/学生无周反馈,周报（独立/支架/提示/复习）；匿名聚合大屏；打印/PDF,M,E0,浏览器打印；Chrome/LibreOffice PDF,headless Chromium,页面直接看,小样本误读、PII,数字与库一致；大屏无 PII；断网显示快照,现在做,Phase 3
+F5,教师内容工作台,内容教研,内容只能 seed/CLI；无预览/逐题签认/版本 diff,题目 CRUD、学生视角预览、导入、质量门、逐题签认、发布,L,E0/E1,原生前端+JSON/CSV；DOCX/XLSX 用 Python,同构,CLI 导入,教师学习成本、权限,10 分钟改题+预览；签认后编辑失效；质量门生效,现在做,Phase 2
+F6,开放教材证据链 RAG,内容教研,教材库只有元数据；答疑无依据,只索引 CC/OER；FTS5+Intl.Segmenter；引用页码；无依据拒答；订正后开放,M-L,E0/E2,FTS5+Intl.Segmenter+暴力余弦,FTS5/可选 pgvector,只给书目,版权、OCR、幻觉,50 题引用命中≥90%；无依据拒答≥95%；不提前给答案,战略,Phase 4
+F7,AI 教研员与质量流水线 2.0,内容教研,题包与提示靠人工；质量无法持续改进,错因聚类、提示改写建议、IRT 难度校准、人工审核队列,M-L,E1/E2,DeepSeek+Python numpy/scipy,同构+GPU 可选,人工抽检,AI 建议质量、标注成本,建议可采纳率；抽检一致率；版本可追溯,战略,Phase 4
+F8,MathLive 与手写/拍照 OCR,多模态,数学/物理只能敲纯文本；手机体验差,vendored MathLive；图片上传；pix2tex/SimpleTex；手改后提交,L,E0/E2,MathLive+pix2tex CPU,PaddleOCR/GPU,手输 LaTeX,手写准确率、隐私,20 张图可识别或手改；不阻断手输；上传有鉴权,战略,Phase 4
+F9,语音问答/口述费曼/TTS,多模态,开放题只能打字；无法考“讲清楚”,60 秒录音→ASR→rubric（准确/完整/清晰）→可编辑转写；TTS 可选,L,E2,faster-whisper CPU；SAPI/Piper,GPU ASR+TTS,打字,隐私、口音、延迟,20 条语音可转写；可编辑；默认不存音频,战略,Phase 4
+F10,图片/图表题支持,多模态,408 题图缺失；现有题型纯文本,题图上传/引用；鉴权存储；前端渲染；内容审核,M,E1,data/uploads+鉴权,对象存储+CDN,外链图片（不推荐）,版权、存储、泄题,图片题可作答；上传鉴权；无公开目录,后续,Q2
+F11,安全代码沙箱,平台,程序设计课只判条件表达式，不跑代码,Linux+Docker+Judge0/Piston；禁网/只读/限额；主应用不执行代码,L,E3,不可行；Pyodide 仅 Python,Linux+Docker+Judge0,静态判分+LLM 解释,逃逸、运维成本,逃逸测试全阻断；超时/限额生效；p95<5s,条件,Q2
+F12,PWA/离线与提醒,平台,48h 无提醒、缺测靠人扫表、校园网不稳,站内通知+企微/SMTP+schtasks/systemd；PWA 缓存 shell；不做 Web Push 主路径,M,E2,企微 webhook+SMTP+schtasks,systemd timer+企微/SMTP,页面待办,送达、隐私、FCM 不可用,提醒只发一次；去重；可关闭,现在做,Phase 3
+F13,SSO/CARSI 与编号绑定,平台,匿名编号即凭证；正式试点需学校身份,OIDC/SAML；账号绑定 anon_code；角色映射；保留激活码回退,L,E3/E4,Keycloak(Java 17) 联调,学校 IdP/CARSI,激活码,学校配合、隐私,IdP 登录/登出；角色映射；回退可用,条件,Q2
+F14,Postgres/多实例/可观测性/成本,平台,单进程 SQLite 上限；无 token 账,Postgres+连接池+多实例；结构化日志/指标；ai_usage/cache,L,E3,单机 SQLite 足够,Postgres 16+多实例+Prometheus,单机+日志,迁移风险、运维,压测达标；token 账可查；备份恢复<30min,条件,Q2
+F15,CI/E2E/无障碍/i18n,工程,无 E2E、无 axe、无键盘走查,GitHub Actions；Playwright 用本机 Chrome；axe-core；键盘走查,M,E1,本机 Chrome+Node,CI runner,手动 smoke,维护成本、测试稳定性,CI 绿；E2E 主流程；axe 无 critical,后续,Q2
+F16,日语注音/英语语法/Crossref,语言工具,日语与写作缺语言层支持,kuromoji/fugashi 注音；LanguageTool/LLM 语法；Crossref 引文核对,M,E0/E1,kuromoji 前端；Java 17 LanguageTool,同构,不做,词典许可、API 限流,注音正确率；语法检查可用；引文可核对,后续,Q2

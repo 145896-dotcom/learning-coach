@@ -1,6 +1,7 @@
-import { HttpError, Router, clientIpHash, parseCookies, readJson, resolveStatic, sendJson, serveStatic } from './http.mjs';
+import { HttpError, Router, clearCookie, clientIpHash, parseCookies, readJson, resolveStatic, sendJson, serveStatic } from './http.mjs';
 import { userFromToken } from './auth.mjs';
 import { nowIso } from './db.mjs';
+import { LEARNER_COOKIE, verifyLearnerCookie } from './domain/learner-session.mjs';
 import registerAuth from './routes/auth.mjs';
 import registerStudent from './routes/student.mjs';
 import registerTeacher from './routes/teacher.mjs';
@@ -48,9 +49,15 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
     const cookies = parseCookies(req);
     const token = cookies.lc_session || null;
     const user = userFromToken(db, token);
-    const learner = cookies.lc_learner
-      ? db.prepare('SELECT * FROM learners WHERE anon_code = ?').get(cookies.lc_learner) || null
+    // 学生编号只认服务端签过名的 cookie：请求方自己改编号会验签失败，按“未登录”处理。
+    // 验签通过但库里查不到（编号被删）也算失效，避免拿旧 cookie 一直重试。
+    const rawLearnerCookie = cookies[LEARNER_COOKIE] || '';
+    const learnerCode = rawLearnerCookie ? verifyLearnerCookie(db, rawLearnerCookie) : null;
+    const learner = learnerCode
+      ? db.prepare('SELECT * FROM learners WHERE anon_code = ?').get(learnerCode) || null
       : null;
+    const learnerCookieInvalid = Boolean(rawLearnerCookie) && !learner;
+    if (learnerCookieInvalid) clearCookie(res, LEARNER_COOKIE);
     const method = req.method.toUpperCase();
     let body = {};
     if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
@@ -73,6 +80,7 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
       config: appConfig,
       user,
       learner,
+      learnerCookieInvalid,
       sessionToken: token,
       ipHash,
       isHttps: Boolean(req.socket && req.socket.encrypted)

@@ -19,9 +19,12 @@ function keysOf(rubric) {
 
 /**
  * 给一次复测作答自动判分并写回 scores。
+ * @param {object} options
+ * @param {boolean} [options.allowModel=false] 学生是否同意把作答交给外部模型；未同意时只做规则判定
+ * @param {Function} [options.fetchImpl] 仅测试注入：替换模型请求的 fetch
  * @returns {Promise<{source:string, verdict:string, scores:object, note:string}>}
  */
-export async function autoGrade(db, { attempt, exercise, courseCode }) {
+export async function autoGrade(db, { attempt, exercise, courseCode, allowModel = false, fetchImpl }) {
   const rubric = exercise.rubric || {};
   const keys = keysOf(rubric);
   const kind = exercise.checker?.kind || 'english';
@@ -29,13 +32,18 @@ export async function autoGrade(db, { attempt, exercise, courseCode }) {
     db.prepare('SELECT blind_code FROM scores WHERE attempt_id = ?').get(attempt.id)?.blind_code || String(attempt.id),
   );
 
+  // 同意闸门：没有学生明确同意，一律不得把作答内容发给外部模型
+  const graderReady = graderStatus().configured;
+  const modelAllowed = Boolean(allowModel) && graderReady;
+  const skipReason = !allowModel ? '学生未同意把作答交给外部模型' : '未配置模型';
+
   const scores = {};
   const notes = [];
   let source = 'ai';
 
   async function judgeWithAi(subset, body, explanation) {
-    if (!graderStatus().configured) return null;
-    const graded = await gradeWithAi({ exercise, rubric: subset, body, explanation });
+    if (!modelAllowed) return null;
+    const graded = await gradeWithAi({ exercise, rubric: subset, body, explanation, fetchImpl });
     for (const item of subset.items) {
       scores[item.key] = graded.scores[item.key];
       notes.push(`${item.key}：${graded.reasons[item.key] || (graded.scores[item.key] ? '满足' : '不满足')}`);
@@ -55,10 +63,10 @@ export async function autoGrade(db, { attempt, exercise, courseCode }) {
     const rest = keys.filter((key) => key !== 'k');
     if (rest.length > 0) {
       const subset = { items: rubric.items.filter((i) => rest.includes(i.key)), note: rubric.note };
-      if (!graderStatus().configured) {
+      if (!modelAllowed) {
         for (const key of rest) scores[key] = null;
         source = 'unavailable';
-        notes.push('未配置模型，这部分留待人工');
+        notes.push(`${skipReason}，这部分留待人工`);
       } else {
         try {
           const explanation = String(attempt.explanation || '').trim();
@@ -75,10 +83,10 @@ export async function autoGrade(db, { attempt, exercise, courseCode }) {
     }
   } else {
     // 写作/开放题：全部交给 AI 按标准判
-    if (!graderStatus().configured) {
+    if (!modelAllowed) {
       for (const key of keys) scores[key] = null;
       source = 'unavailable';
-      notes.push('未配置模型，无法自动判分');
+      notes.push(`${skipReason}，无法自动判分，留待人工复核`);
     } else {
       try {
         await judgeWithAi({ items: rubric.items || [], note: rubric.note }, attempt.body, String(attempt.explanation || ''));

@@ -41,7 +41,7 @@ after(() => {
 
 function makeClient() {
   const jar = new Map();
-  return async function call(method, path, body) {
+  async function call(method, path, body) {
     const headers = {};
     if (jar.size) headers.cookie = [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -59,7 +59,21 @@ function makeClient() {
     let json = null;
     try { json = JSON.parse(text); } catch { /* csv */ }
     return { status: res.status, json, text };
-  };
+  }
+  call.jar = jar;
+  return call;
+}
+
+/** 绕过 cookie jar、直接带指定 Cookie 头请求（用于验证伪造/过期 cookie 被拒）。 */
+async function callWithCookie(method, path, cookie) {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: cookie ? { cookie } : {},
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* ignore */ }
+  return { status: res.status, json, text };
 }
 
 const student = makeClient();
@@ -314,7 +328,8 @@ test('AI 自动判分：模型返回结构化评分，抽检可复核', async ()
 
     const studentEn = makeClient();
     await studentEn('POST', '/api/student/session', { code: 'E-T12', claim: target.claimCode });
-    await studentEn('POST', '/api/student/consent', { share: true, model: false });
+    // 模型判分必须建立在学生明确同意“交给外部模型”之上
+    await studentEn('POST', '/api/student/consent', { share: true, model: true });
     const submitted = await studentEn('POST', '/api/student/retest', {
       course: 'english',
       body: 'Fifteen of the 25 students we surveyed wanted the library to open earlier at the weekend, so I suggest opening at 8:00 on Saturdays.',
@@ -770,4 +785,200 @@ test('并发首次提交保持幂等，不抛出 500 唯一索引错误', async 
   assert.equal(r1.status, 200);
   assert.equal(r2.status, 200);
   assert.equal(r1.json.attempt.id, r2.json.attempt.id);
+});
+
+test('安全：学生编号 cookie 必须带 HMAC 签名，伪造或旧格式一律 401', async () => {
+  const c = makeClient();
+  const session = await c('POST', '/api/student/session', {});
+  assert.equal(session.status, 200);
+  const code = session.json.learner.code;
+  const cookieValue = c.jar.get('lc_learner');
+  assert.ok(cookieValue, '登录后应写回 lc_learner cookie');
+
+  const [codePart, signature] = cookieValue.split('.');
+  assert.equal(codePart, code, 'cookie 前半段是匿名编号');
+  assert.match(signature, /^[A-Za-z0-9_-]{43}$/, '后半段应是 HMAC-SHA256 签名');
+  assert.equal((await c('GET', '/api/student/progress')).status, 200, '正常流程不应受影响');
+
+  // 直接带原始 cookie 头也应通过（不依赖浏览器的 cookie jar）
+  const okHeader = await callWithCookie('GET', '/api/student/progress', `lc_learner=${encodeURIComponent(cookieValue)}`);
+  assert.equal(okHeader.status, 200);
+
+  const another = makeClient();
+  const anotherSession = await another('POST', '/api/student/session', {});
+  const anotherCode = anotherSession.json.learner.code;
+
+  // 改编号但沿用原签名
+  const forged = await callWithCookie('GET', '/api/student/progress', `lc_learner=${encodeURIComponent(`${anotherCode}.${signature}`)}`);
+  assert.equal(forged.status, 401);
+  assert.equal(forged.json.error.code, 'learner_cookie_invalid');
+
+  // 签名被改动
+  const badSig = await callWithCookie('GET', '/api/student/progress', `lc_learner=${encodeURIComponent(`${code}.${'A'.repeat(43)}`)}`);
+  assert.equal(badSig.status, 401);
+
+  // 旧格式（纯编号、无签名）视为失效
+  const legacy = await callWithCookie('GET', '/api/student/progress', `lc_learner=${encodeURIComponent(anotherCode)}`);
+  assert.equal(legacy.status, 401);
+  assert.equal(legacy.json.error.code, 'learner_cookie_invalid');
+
+  // 伪造 cookie 打开页面也要 401，并且服务端会清掉旧 cookie，提示重新输入编号
+  const res = await fetch(`${base}/api/student/bootstrap`, { headers: { cookie: `lc_learner=${encodeURIComponent(`${anotherCode}.${signature}`)}` } });
+  assert.equal(res.status, 401);
+  assert.match(res.headers.getSetCookie().join(';'), /lc_learner=;/);
+  const body = await res.json();
+  assert.equal(body.error.code, 'learner_cookie_invalid');
+});
+
+test('安全：选择题只接受一个选项 id，自由文本 400；复测单选题下发选项且可提交', async () => {
+  // 训练页：选择题不接受自由文本
+  const c = makeClient();
+  await c('POST', '/api/student/session', {});
+  await c('POST', '/api/student/consent', { share: true, model: false });
+  const list = await c('GET', '/api/student/exercises?course=english');
+  const choice = list.json.exercises.find((e) => e.kind === 'choice');
+  assert.ok(choice, '英语应有选择题');
+
+  const freeText = await c('POST', '/api/student/attempts', { exerciseId: choice.id, body: 'A，因为材料里说 everyone 不对' });
+  assert.equal(freeText.status, 400);
+  assert.equal(freeText.json.error.code, 'invalid_choice');
+
+  const detail = await c('GET', `/api/student/exercise/${choice.id}`);
+  const optionId = detail.json.exercise.options[0].id;
+  const picked = await c('POST', '/api/student/attempts', { exerciseId: choice.id, body: String(optionId).toUpperCase() });
+  assert.equal(picked.status, 200);
+  const stored = db.prepare('SELECT body FROM attempts WHERE id = ?').get(picked.json.attempt.id);
+  assert.equal(stored.body, optionId, '选项应规范化成数据库里的选项 id（大小写按选项定义）');
+
+  // 选择题的追问问的是“为什么选它”，学生回理由不能被判成“没选选项”
+  const reflection = await c('POST', `/api/student/attempts/${picked.json.attempt.id}/message`, { text: '我选它是因为 everyone 把调查范围说大了。' });
+  assert.equal(reflection.status, 200);
+  assert.ok(reflection.json.turn.question.length > 0);
+  assert.doesNotMatch(reflection.json.turn.observation, /先在选项里选一个/);
+
+  // 复测页：在英语已发布题包里造一道单选复测，并给一名受试者开通（演示数据里没有单选复测）
+  const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = 'english' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+  const retestInfo = db.prepare(`INSERT INTO exercises
+    (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, checker_json, sort_order)
+    VALUES (?, 'EN-RX-CH', 'retest', 'choice', '单选复测', '材料', '选一个', '', ?, ?, 999)`)
+    .run(pack.id, JSON.stringify({ items: [{ key: 'k', label: '选项正确' }] }), JSON.stringify({
+      kind: 'choice',
+      options: [{ id: 'A', text: '甲' }, { id: 'B', text: '乙' }, { id: 'C', text: '丙' }, { id: 'D', text: '丁' }],
+      answer: 'C',
+      explain: '解析只在订正后给，复测永远不给',
+    }));
+  const participantInfo = db.prepare(`INSERT INTO participants (course_id, anon_code, claim_code, stratum, allocation, created_at)
+    VALUES ('english', 'EN-X-CH', 'CHX123', 'A', 'assigned', ?)`)
+    .run(new Date().toISOString());
+  const participantId = Number(participantInfo.lastInsertRowid);
+  db.prepare(`INSERT INTO pilot_sessions (participant_id, retest_exercise_id, training_end_at, updated_at)
+    VALUES (?, ?, ?, ?)`).run(participantId, Number(retestInfo.lastInsertRowid), new Date(Date.now() - 50 * 3600 * 1000).toISOString(), new Date().toISOString());
+
+  const rg = makeClient();
+  const entered = await rg('POST', '/api/student/session', { code: 'EN-X-CH', claim: 'CHX123' });
+  assert.equal(entered.status, 200);
+  await rg('POST', '/api/student/consent', { share: true, model: false });
+
+  const opened = await rg('GET', '/api/student/retest?course=english');
+  assert.equal(opened.json.available, true);
+  assert.equal(opened.json.open, true);
+  assert.equal(opened.json.exercise.kind, 'choice');
+  assert.ok(Array.isArray(opened.json.exercise.options) && opened.json.exercise.options.length >= 2, '选择题复测必须下发选项');
+  assert.ok(opened.json.exercise.options.every((o) => o.id && o.text));
+  const serialized = JSON.stringify(opened.json.exercise);
+  assert.doesNotMatch(serialized, /"answer"/, '复测不得下发答案');
+  assert.doesNotMatch(serialized, /"explain"/, '复测不得下发解析');
+  assert.equal(opened.json.grading.usesModel, false);
+
+  const submitted = await rg('POST', '/api/student/retest', { course: 'english', body: 'a' });
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.json.early, false);
+  const retestRow = db.prepare('SELECT body FROM attempts WHERE id = ?').get(submitted.json.attempt.id);
+  assert.equal(retestRow.body, 'A', '复测选项应规范化成选项 id');
+  const freeRetest = await rg('POST', '/api/student/retest', { course: 'english', body: '我觉得选 A，因为……' });
+  assert.equal(freeRetest.status, 400);
+  assert.equal(freeRetest.json.error.code, 'invalid_choice');
+});
+
+test('P0-3：未同意外部模型时复测不产生任何模型请求，转人工复核', async () => {
+  const { config } = await import('../src/config.mjs');
+  const realFetch = globalThis.fetch;
+  let aiCalls = 0;
+  config.ai.baseUrl = 'http://fake-consent.local';
+  config.ai.apiKey = 'test-key';
+  config.ai.model = 'fake-model';
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith('http://fake-consent.local')) {
+      aiCalls += 1;
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ k: 1, l: 1, m: 1, reason_k: 'ok', reason_l: 'ok', reason_m: 'ok', evidence: 'Fifteen of the 25 students we surveyed', confidence: 0.9 }) } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(url, options);
+  };
+  try {
+    const participants = await assistant('GET', '/api/assistant/participants?course=english');
+    const target = participants.json.participants.find((p) => p.code === 'E-C12');
+    assert.ok(target, '应有 E-C12 受试者');
+    await assistant('PATCH', `/api/assistant/session/${target.participantId}`, {
+      trainingEndAt: new Date(Date.now() - 50 * 3600 * 1000).toISOString(),
+    });
+
+    const c = makeClient();
+    await c('POST', '/api/student/session', { code: 'E-C12', claim: target.claimCode });
+    await c('POST', '/api/student/consent', { share: true, model: false });
+
+    const opened = await c('GET', '/api/student/retest?course=english');
+    assert.equal(opened.json.grading.consentModel, false);
+    assert.equal(opened.json.grading.usesModel, false);
+
+    const submitted = await c('POST', '/api/student/retest', {
+      course: 'english',
+      body: 'Fifteen of the 25 students we surveyed wanted the library to open earlier at the weekend, so I suggest opening at 8:00 on Saturdays.',
+    });
+    assert.equal(submitted.status, 200);
+    assert.equal(submitted.json.autoGraded.done, false, '未同意模型时不能自动完成判分');
+    assert.equal(submitted.json.autoGraded.modelUsed, false);
+    assert.equal(aiCalls, 0, '未同意模型时不得产生任何外部模型请求');
+
+    const row = db.prepare('SELECT source, verdict, evidence FROM scores WHERE attempt_id = ?').get(submitted.json.attempt.id);
+    assert.equal(row.source, 'unavailable');
+    assert.equal(row.verdict, 'pending');
+    assert.match(row.evidence, /未同意/);
+
+    // 老师复核页能看到 pending 的原因
+    const review = await teacherEn('GET', '/api/teacher/review?course=english');
+    const item = review.json.items.find((i) => i.attemptId === submitted.json.attempt.id);
+    assert.ok(item, '待人工复核列表应包含这条复测');
+    assert.equal(item.verdict, 'pending');
+    assert.match(item.evidence, /未同意/);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.ai.baseUrl = '';
+    config.ai.apiKey = '';
+    config.ai.model = '';
+  }
+});
+
+test('追问回复：学生可连续两轮回复，追问按顺序留痕', async () => {
+  const c = makeClient();
+  await c('POST', '/api/student/session', {});
+  await c('POST', '/api/student/consent', { share: true, model: false });
+  const list = await c('GET', '/api/student/exercises?course=english');
+  const ex = list.json.exercises.find((e) => e.code === 'EN-T1');
+  assert.ok(ex, '应有 EN-T1');
+  const first = await c('POST', '/api/student/attempts', { exerciseId: ex.id, body: 'Everyone needs the library open all night.' });
+  assert.equal(first.status, 200);
+  const attemptId = first.json.attempt.id;
+
+  const reply1 = await c('POST', `/api/student/attempts/${attemptId}/message`, { text: '我写 everyone 时想指所有学生。' });
+  assert.equal(reply1.status, 200);
+  assert.ok(reply1.json.turn.question.length > 0, '回复后应给出下一个追问');
+  const reply2 = await c('POST', `/api/student/attempts/${attemptId}/message`, { text: '改成 the 20 students we surveyed 更准确。' });
+  assert.equal(reply2.status, 200);
+  assert.ok(reply2.json.turn.question.length > 0);
+
+  const detail = await c('GET', `/api/student/attempts/${attemptId}`);
+  assert.equal(detail.json.turns.length, 3, '首次追问 + 两轮回复应各留一条记录');
+  assert.deepEqual(detail.json.turns.map((t) => t.turnNo), [1, 2, 3]);
 });

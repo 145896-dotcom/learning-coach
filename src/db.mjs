@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { config, ROOT } from './config.mjs';
+import { ensureLearnerCookieSecret } from './domain/learner-session.mjs';
 
 let handle = null;
 
@@ -26,6 +27,8 @@ export function migrate(db) {
   db.exec(schema);
   ensureColumns(db);
   backfillClaimCodes(db);
+  // 学生端编号 cookie 的签名密钥：不存在时自动生成，保证升级后旧库也能直接启动
+  ensureLearnerCookieSecret(db);
 }
 
 // 老库里没有激活码的受试者，启动时补上（幂等）
