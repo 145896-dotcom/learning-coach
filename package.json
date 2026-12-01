@@ -28,6 +28,7 @@
     "seed-retest-forms": "node src/scripts/seed-retest-forms.mjs",
     "ebook-checklist": "node src/scripts/ebook-checklist.mjs",
     "ebook-import": "node src/scripts/ebook-import.mjs",
+    "expand-bank": "node src/scripts/expand-bank.mjs",
     "serve:public": "node src/server.mjs",
     "reset": "node src/scripts/reset.mjs",
     "backup": "node src/scripts/backup.mjs",

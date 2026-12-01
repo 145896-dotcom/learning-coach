@@ -75,9 +75,12 @@ export function renderExerciseList(course) {
 
   ${kps.length ? `
   <div class="panel" style="margin-bottom:14px;padding:14px 16px">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px">
-      <strong class="small">AI 老师 3 分钟考点微讲义</strong>
-      <span class="tiny muted">不会做先看讲义，再进题库练习</span>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+      <div>
+        <strong class="small">AI 老师 3 分钟考点微讲义</strong>
+        <span class="tiny muted" style="margin-left:8px">点任意考点看精讲，或让 AI 老师现场出验算新题</span>
+      </div>
+      <button class="btn btn-xs btn-primary" data-action="course-gen-variant" data-course="${esc(course.code)}" data-kp="${kps[0].id}">✨ 让 AI 老师现出 1 道新题</button>
     </div>
     <div class="guide-chips">
       ${kps.slice(0, 10).map((kp) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${kp.id}">📖 ${esc(kp.name)}</button>`).join('')}
@@ -402,6 +405,10 @@ export function renderGuideModal() {
           ${g.books.map((b) => `<button class="chip chip-btn" data-action="open-book" data-id="${b.id}">《${esc(b.title)}》↗</button>`).join('')}
         </div>
       </div>` : ''}
+
+      <div class="book-modal-section" style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn btn-sm btn-primary" data-action="course-gen-variant" data-course="${esc(g.courseId)}" data-kp="${g.kpId}">✨ 就这个考点让 AI 老师现出 1 道新题</button>
+      </div>
     </div>
   </div>`;
 }

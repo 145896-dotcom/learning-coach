@@ -395,9 +395,26 @@ setRenderHook(render);
 async function withBusy(btn, fn) {
   if (state.pending) return;
   state.pending = true;
-  if (btn) btn.disabled = true;
+  const origText = btn ? btn.textContent : '';
+  const started = Date.now();
+  let tick = null;
+  if (btn) {
+    btn.disabled = true;
+    tick = setInterval(() => {
+      if (!btn.isConnected) return;
+      const sec = ((Date.now() - started) / 1000).toFixed(1);
+      if (Date.now() - started >= 800) btn.textContent = `${origText} (${sec}s…)`;
+    }, 400);
+  }
   try { await fn(); } catch (error) { toast(error.message || '操作失败', 'error'); }
-  finally { state.pending = false; if (btn && btn.isConnected) btn.disabled = false; }
+  finally {
+    if (tick) clearInterval(tick);
+    state.pending = false;
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
 }
 
 async function enter(code, claim = '', pin = '') {
@@ -503,6 +520,21 @@ root.addEventListener('click', async (event) => {
       toast(`AI 老师已验算生成新题 ${data.exercise.code}，可直接开始复习`);
       await loadReviewQueue();
       render();
+    });
+    return;
+  }
+  if (action === 'course-gen-variant') {
+    const courseCode = el.dataset.course || state.course;
+    const kpId = Number(el.dataset.kp);
+    await withBusy(el, async () => {
+      const data = await api('/api/student/ai-teacher/generate-variant', {
+        method: 'POST',
+        body: { course: courseCode, kpId },
+      });
+      closeGuide();
+      toast(`AI 老师已验算生成新题 ${data.exercise.code}，正在打开…`);
+      await openCourse(courseCode);
+      await openExercise(data.exercise.id);
     });
     return;
   }
