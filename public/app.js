@@ -1,6 +1,6 @@
 import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
 import { renderTodayView } from './views/today.js';
-import { renderCourseGrid, renderExerciseList, renderExerciseItems, renderExercise, renderAttempt, renderGuideModal } from './views/courses.js';
+import { renderCourseGrid, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal } from './views/courses.js';
 import {
   renderLibraryView, renderBookModal, loadLibrary, loadShelf, loadAllBookNotes,
   openBook, closeBook, setShelfStatus, setShelfProgress, removeFromShelf,
@@ -451,6 +451,8 @@ async function openCourse(code) {
   state.retest = retest;
   state.courseDiagnostic = diag;
   state.exerciseFilter = '';
+  state.exerciseKpFilter = 0;
+  state.exerciseStatusFilter = 'all';
   state.exerciseLimit = PAGE_SIZE;
   render();
 }
@@ -630,6 +632,25 @@ root.addEventListener('click', async (event) => {
       toast('已关闭保护口令');
       render();
     });
+    return;
+  }
+  if (action === 'copy-recovery-card') {
+    const code = state.learner?.code || '';
+    if (!code) { toast('当前还没有通行码', 'error'); return; }
+    const card = [
+      '=== 大学新生 AI 陪练 · 通行码恢复卡 ===',
+      `匿名通行码：${code}`,
+      `保护口令状态：${state.learner?.hasPin ? '已开启（登录时需核对口令）' : '未开启（建议在隐私页设置）'}`,
+      `访问地址：${window.location.origin}/`,
+      `导出时间：${new Date().toLocaleString('zh-CN')}`,
+      '提示：请妥善保存在备忘录或密码管理器中，切勿公开分享。',
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(card);
+      toast('通行码恢复卡已复制到剪贴板');
+    } catch {
+      toast(`通行码：${code}`, 'info');
+    }
     return;
   }
   if (action === 'ask-new') { state.activeCustomId = null; render(); return; }
@@ -895,6 +916,18 @@ root.addEventListener('click', async (event) => {
   }
   if (action === 'new-code') { state.entryCode = ''; await withBusy(el, () => enter('')); return; }
   if (action === 'filter-cat') { state.courseCategory = el.dataset.cat || 'all'; render(); return; }
+  if (action === 'filter-ex-kp') { state.exerciseKpFilter = Number(el.dataset.kp) || 0; state.exerciseLimit = PAGE_SIZE; render(); return; }
+  if (action === 'filter-ex-status') { state.exerciseStatusFilter = el.dataset.status || 'all'; state.exerciseLimit = PAGE_SIZE; render(); return; }
+  if (action === 'random-exercise') {
+    const pool = filteredExercises().filter((e) => !e.attempted);
+    const list = pool.length ? pool : filteredExercises();
+    if (!list.length) { toast('当前筛选下没有可抽选的题目', 'error'); return; }
+    const pick = list[Math.floor(Math.random() * list.length)];
+    state.reviewItemId = null;
+    state.reviewExerciseTitle = null;
+    await withBusy(el, () => openExercise(pick.id));
+    return;
+  }
   if (action === 'pick-course') { await withBusy(el, () => openCourse(el.dataset.code)); return; }
   if (action === 'back-home') { state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; render(); return; }
   if (action === 'back-course') {
@@ -1063,12 +1096,32 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'submit-retest') {
-    const isChoice = Array.isArray(state.retest?.exercise?.options) && state.retest.exercise.options.length > 0;
-    const body = isChoice
-      ? (document.querySelector('input[name="retest-choice"]:checked')?.value || '')
-      : (document.getElementById('retest-body')?.value || '');
-    const explanation = document.getElementById('retest-explanation')?.value || '';
-    if (!body.trim()) { toast(isChoice ? '请先选一项' : '请先写下复测作答', 'error'); return; }
+    const cards = [...document.querySelectorAll('.retest-item-card')];
+    const isMulti = cards.length > 1;
+    let payload = null;
+    if (isMulti) {
+      const answers = [];
+      for (let i = 0; i < cards.length; i += 1) {
+        const card = cards[i];
+        const exId = Number(card.dataset.retestExId);
+        const isChoice = card.dataset.retestChoice === '1';
+        const body = isChoice
+          ? (card.querySelector(`input[name="retest-choice-${exId}"]:checked`)?.value || '')
+          : (document.getElementById(`retest-body-${exId}`)?.value || '');
+        const explanation = document.getElementById(`retest-exp-${exId}`)?.value || '';
+        if (!body.trim()) { toast(`请先完成第 ${i + 1} 题`, 'error'); return; }
+        answers.push({ exerciseId: exId, body, explanation });
+      }
+      payload = { course: state.retestCourse, answers };
+    } else {
+      const isChoice = Array.isArray(state.retest?.exercise?.options) && state.retest.exercise.options.length > 0;
+      const body = isChoice
+        ? (document.querySelector('input[name="retest-choice"]:checked')?.value || '')
+        : (document.getElementById('retest-body')?.value || '');
+      const explanation = document.getElementById('retest-explanation')?.value || '';
+      if (!body.trim()) { toast(isChoice ? '请先选一项' : '请先写下复测作答', 'error'); return; }
+      payload = { course: state.retestCourse, body, explanation };
+    }
     await withBusy(el, async () => {
       if (!state.learner.consentShare) {
         const share = document.getElementById('retest-consent-share')?.checked;
@@ -1078,7 +1131,7 @@ root.addEventListener('click', async (event) => {
         state.learner.consentShare = true;
         state.learner.consentModel = Boolean(model);
       }
-      const data = await api('/api/student/retest', { method: 'POST', body: { course: state.retestCourse, body, explanation } });
+      const data = await api('/api/student/retest', { method: 'POST', body: payload });
       toast(data.message);
       await loadRetest(state.retestCourse);
       await loadProgress();

@@ -28,8 +28,8 @@ export function renderRetestView() {
         ${r.lateUntil ? `<br><span class="tiny muted">迟测窗口截止：${fmtTime(r.lateUntil)}</span>` : ''}
       </div>`;
   } else {
-    const ex = r.exercise || {};
-    const isChoice = Array.isArray(ex.options) && ex.options.length > 0;
+    const items = Array.isArray(r.exercises) && r.exercises.length > 0 ? r.exercises : (r.exercise ? [r.exercise] : []);
+    const isMulti = items.length > 1;
     const g = r.grading || {};
     const needsConsent = !state.learner?.consentShare;
     const gradingNotice = needsConsent ? '' : (g.usesModel
@@ -52,34 +52,48 @@ export function renderRetestView() {
     const lateNotice = r.inLateWindow
       ? `<div class="notice notice-warn" style="margin-bottom:12px"><strong>已超过应测时刻</strong>：现在提交会标注为“迟测”，判定与评分规则不变；迟测窗口截止 ${fmtTime(r.lateUntil)}。</div>`
       : '';
+    const renderOneRetestItem = (ex, idx) => {
+      const isChoice = Array.isArray(ex.options) && ex.options.length > 0;
+      const radioName = isMulti ? `retest-choice-${ex.id}` : 'retest-choice';
+      const bodyId = isMulti ? `retest-body-${ex.id}` : 'retest-body';
+      const expId = isMulti ? `retest-exp-${ex.id}` : 'retest-explanation';
+      return `
+      <div class="retest-item-card" data-retest-ex-id="${ex.id}" data-retest-choice="${isChoice ? '1' : '0'}" style="${idx > 0 ? 'margin-top:20px;padding-top:18px;border-top:1px solid var(--border)' : ''}">
+        ${isMulti ? `<div class="tiny mono muted" style="margin-bottom:8px">第 ${idx + 1} / ${items.length} 题 · ${esc(ex.code)}</div>` : ''}
+        <div class="material-box">${richText(ex.material || '')}</div>
+        <p style="margin:14px 0">${richText(ex.question || '')}</p>
+        ${isChoice ? `
+        <div class="field">
+          <span>选择一个选项 <span class="hint">不提供任何提示</span></span>
+          <div class="stack">
+            ${ex.options.map((o) => `
+              <label class="choice-row">
+                <input type="radio" name="${radioName}" value="${esc(o.id)}">
+                <span class="choice-key">${esc(o.id)}</span>
+                <span>${richText(o.text)}</span>
+              </label>`).join('')}
+          </div>
+        </div>` : `
+        <div class="field">
+          <textarea id="${bodyId}" aria-label="复测作答" rows="4" placeholder="${ex.kind === 'numeric' ? '独立写出最终数值与单位…' : ex.kind === 'program' ? '写出你认为正确的判断条件…' : '独立写下你的复测作答…'}"></textarea>
+        </div>`}
+        ${state.retestCourse === 'programming' && ex.kind === 'program' ? `
+        <div class="field">
+          <span>临界值解释 <span class="hint">用一句话说明边界为什么这样写</span></span>
+          <textarea id="${expId}" aria-label="临界值解释" rows="2" placeholder="例如：不超过 3 包含 3 本身，所以用 <= 3。"></textarea>
+        </div>` : ''}
+      </div>`;
+    };
     cardBody = `
-      <div class="badge badge-ok" style="margin-bottom:12px">已开放 · 无提示新题</div>
+      <div class="row" style="margin-bottom:12px">
+        <span class="badge badge-ok">已开放 · 无提示新题</span>
+        ${r.form ? `<span class="badge badge-info">等效卷 ${esc(r.form.code)} · 共 ${items.length} 题</span>` : ''}
+      </div>
       ${lateNotice}
       ${consentBlock}
       ${gradingNotice}
-      <div class="material-box">${richText(ex.material || '')}</div>
-      <p style="margin:14px 0">${richText(ex.question || '')}</p>
-      ${isChoice ? `
-      <div class="field">
-        <span>选择一个选项 <span class="hint">不提供任何提示</span></span>
-        <div class="stack" id="retest-options">
-          ${ex.options.map((o) => `
-            <label class="choice-row">
-              <input type="radio" name="retest-choice" value="${esc(o.id)}">
-              <span class="choice-key">${esc(o.id)}</span>
-              <span>${richText(o.text)}</span>
-            </label>`).join('')}
-        </div>
-      </div>` : `
-      <div class="field">
-        <textarea id="retest-body" aria-label="复测作答" rows="4" placeholder="${ex.kind === 'numeric' ? '独立写出最终数值与单位…' : ex.kind === 'program' ? '写出你认为正确的判断条件…' : '独立写下你的复测作答…'}"></textarea>
-      </div>`}
-      ${state.retestCourse === 'programming' ? `
-      <div class="field">
-        <span>临界值解释 <span class="hint">用一句话说明边界为什么这样写</span></span>
-        <textarea id="retest-explanation" aria-label="临界值解释" rows="2" placeholder="例如：不超过 3 包含 3 本身，所以用 <= 3。"></textarea>
-      </div>` : ''}
-      <button class="btn btn-primary" data-action="submit-retest">提交复测</button>`;
+      ${items.map(renderOneRetestItem).join('')}
+      <button class="btn btn-primary" data-action="submit-retest">${isMulti ? `提交整套复测卷（${items.length} 题）` : '提交复测'}</button>`;
   }
 
   return `
@@ -241,6 +255,14 @@ export function renderPrivacyView() {
       <input id="pin-input" type="password" class="grow" placeholder="${state.learner?.hasPin ? '输入新口令以修改（留空并点清除可关闭）' : '输入 4–20 位保护口令'}" autocomplete="new-password">
       <button class="btn btn-primary" data-action="save-pin">${state.learner?.hasPin ? '更新口令' : '开启保护'}</button>
       ${state.learner?.hasPin ? '<button class="btn btn-sm btn-ghost" data-action="clear-pin">关闭保护</button>' : ''}
+    </div>
+    <div class="divider"></div>
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <div class="small"><strong>通行码恢复卡</strong></div>
+        <div class="tiny muted">换电脑或清浏览器缓存后，凭通行码（及保护口令）即可恢复全部学习记录与个人 AI 配置。</div>
+      </div>
+      <button class="btn btn-sm" data-action="copy-recovery-card">复制通行码恢复卡</button>
     </div>
   </div>
   ${history.length ? `

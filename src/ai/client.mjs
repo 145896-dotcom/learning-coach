@@ -214,5 +214,5 @@ export async function requestCoach({ system, user, timeoutMs, fetchImpl }) {
   const result = await requestCompletion({ system, user, timeoutMs, fetchImpl, maxTokens: 600 });
   const parsed = extractJson(result.content);
   const structure = validateStructure(parsed);
-  return { ...structure, model: result.model, durationMs: result.durationMs };
+  return { ...structure, reasoning: result.reasoning || null, model: result.model, durationMs: result.durationMs };
 }

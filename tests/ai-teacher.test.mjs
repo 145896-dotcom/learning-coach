@@ -324,3 +324,67 @@ test('推理模型自动省略 temperature 并放宽 max_tokens；自主里程�
   const rows = db.prepare('SELECT * FROM notifications WHERE learner_id = ?').all(learner.id);
   assert.ok(rows.some((r) => r.kind === 'retest_due' && r.title.includes('48 小时')));
 });
+
+test('v4 回归：推理过程透传至 coach_turns；隐私导出含自带题/里程碑/脱敏 AI 配置且不泄密', async () => {
+  const { requestCoach, withAiContext } = await import('../src/ai/client.mjs');
+  const { saveLearnerAiConfig } = await import('../src/domain/learner-ai-config.mjs');
+  const { appendTurn, listTurns } = await import('../src/routes/shared.mjs');
+  const { exportLearnerData } = await import('../src/domain/privacy.mjs');
+
+  const learner = makeLearner('AI-V4-01');
+  const secretKey = 'sk-v4-super-secret-token-7788';
+  saveLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-reasoner', apiKey: secretKey });
+
+  // 1. 验证 requestCoach 透传 reasoning，且 appendTurn/listTurns 持久化并回显
+  const coached = await withAiContext({ db, learnerId: learner.id, purpose: 'coach_reason' }, () => (
+    requestCoach({
+      system: 'sys',
+      user: 'user',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            choices: [{
+              message: {
+                content: '{"observation":"先看条件边界","question":"这里能取等号吗？"}',
+                reasoning_content: '第一步分析边界条件，第二步构造反问',
+              },
+            }],
+            usage: { prompt_tokens: 10, completion_tokens: 20 },
+          };
+        },
+      }),
+    })
+  ));
+  assert.equal(coached.reasoning, '第一步分析边界条件，第二步构造反问');
+
+  const now = new Date().toISOString();
+  const ex = db.prepare("SELECT id, pack_version_id FROM exercises WHERE role = 'training' LIMIT 1").get();
+  const attInfo = db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, mode, created_at)
+    VALUES (?, 'english', ?, ?, 'first', 'my try', 'model', ?)`).run(learner.id, ex.pack_version_id, ex.id, now);
+  const attId = Number(attInfo.lastInsertRowid);
+  appendTurn(db, attId, {
+    kind: 'feedback',
+    observation: coached.observation,
+    question: coached.question,
+    reasoning: coached.reasoning,
+    source: 'model',
+  });
+  const turns = listTurns(db, attId);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].reasoning, '第一步分析边界条件，第二步构造反问');
+
+  // 2. 验证 exportLearnerData 包含 customQuestions / courseMilestones / 脱敏 aiConfig 且绝不含明文 Key
+  db.prepare(`INSERT INTO custom_questions (learner_id, course_id, prompt, first_try, turns_json, created_at, updated_at)
+    VALUES (?, 'calculus', '求极限 lim x->0 sin(x)/x', '我觉得是 0', '[]', ?, ?)`).run(learner.id, now, now);
+  db.prepare(`INSERT INTO course_milestones (learner_id, course_id, completed_count, completed_at, retest_due_at, updated_at)
+    VALUES (?, 'calculus', 2, ?, ?, ?)`).run(learner.id, now, now, now);
+
+  const exported = exportLearnerData(db, learner.id);
+  assert.equal(exported.customQuestions.length, 1);
+  assert.equal(exported.courseMilestones.length, 1);
+  assert.equal(exported.aiConfig.provider, 'deepseek');
+  assert.equal(exported.aiConfig.hasKey, true);
+  assert.ok(!JSON.stringify(exported).includes(secretKey), '导出 JSON 绝不能泄露明文 API Key');
+});

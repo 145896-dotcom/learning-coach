@@ -2,6 +2,7 @@
 
 import { nowIso } from '../db.mjs';
 import { config } from '../config.mjs';
+import { getPublicLearnerAiConfig } from './learner-ai-config.mjs';
 
 function learnerByCodeOrId(db, { learnerId }) {
   return db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId) || null;
@@ -41,6 +42,32 @@ export function exportLearnerData(db, learnerId) {
   const notifications = hasTable(db, 'notifications')
     ? db.prepare('SELECT * FROM notifications WHERE learner_id = ? ORDER BY id').all(learnerId)
     : [];
+  const customQuestions = hasTable(db, 'custom_questions')
+    ? db.prepare('SELECT id, course_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at FROM custom_questions WHERE learner_id = ? ORDER BY id').all(learnerId)
+      .map((row) => ({
+        id: row.id,
+        courseId: row.course_id,
+        prompt: row.prompt,
+        firstTry: row.first_try,
+        turns: (() => { try { return JSON.parse(row.turns_json || '[]'); } catch { return []; } })(),
+        correction: row.correction || '',
+        resolved: Boolean(row.resolved),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }))
+    : [];
+  const courseMilestones = hasTable(db, 'course_milestones')
+    ? db.prepare('SELECT course_id, completed_count, completed_at, retest_attempt_id, updated_at FROM course_milestones WHERE learner_id = ? ORDER BY course_id').all(learnerId)
+      .map((row) => ({
+        courseId: row.course_id,
+        completedCount: row.completed_count,
+        completedAt: row.completed_at,
+        retestAttemptId: row.retest_attempt_id,
+        updatedAt: row.updated_at,
+      }))
+    : [];
+  // 仅导出脱敏后的 AI API 配置摘要，绝不包含明文或密文密钥
+  const aiConfig = hasTable(db, 'learner_ai_configs') ? getPublicLearnerAiConfig(db, learnerId) : null;
   return {
     exportedAt: nowIso(),
     learner: {
@@ -70,6 +97,9 @@ export function exportLearnerData(db, learnerId) {
     review,
     reviewLogs,
     notifications,
+    customQuestions,
+    courseMilestones,
+    aiConfig,
   };
 }
 

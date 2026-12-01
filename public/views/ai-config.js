@@ -45,6 +45,12 @@ export function renderAiConfigView() {
     </div>
   </div>
 
+  ${saved && saved.hasKey && !state.learner?.hasPin ? `
+  <div class="notice notice-warn row" style="justify-content:space-between;margin-bottom:16px;align-items:center;gap:12px">
+    <span>🔒 <strong>安全提醒</strong>：你已保存个人 AI API Key，但尚未给通行码设置保护口令。建议设置 4–20 位口令，防止他人在公用电脑输入你的通行码盗刷额度。</span>
+    <button class="btn btn-sm" data-action="go-nav" data-nav="privacy">去设置保护口令 →</button>
+  </div>` : ''}
+
   <div class="panel" style="margin-bottom:16px">
     <div class="panel-head">
       <h3>1. 选择 AI 供应商（共收录 ${providers.length} 家主流平台）</h3>

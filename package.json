@@ -29,6 +29,7 @@
     "ebook-checklist": "node src/scripts/ebook-checklist.mjs",
     "ebook-import": "node src/scripts/ebook-import.mjs",
     "expand-bank": "node src/scripts/expand-bank.mjs",
+    "enrich-kps": "node src/scripts/enrich-kps-and-forms.mjs",
     "serve:public": "node src/server.mjs",
     "reset": "node src/scripts/reset.mjs",
     "backup": "node src/scripts/backup.mjs",

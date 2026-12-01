@@ -188,6 +188,16 @@ export default function registerSession(router) {
       for (const r of countRows) trainingCounts.set(r.pack_version_id, r.n);
     }
 
+    const attemptedByCourse = new Map();
+    if (learner) {
+      const doneRows = ctx.db.prepare(`
+        SELECT course_id, COUNT(DISTINCT exercise_id) AS n
+        FROM attempts WHERE learner_id = ? AND stage = 'first'
+        GROUP BY course_id
+      `).all(learner.id);
+      for (const r of doneRows) attemptedByCourse.set(r.course_id, r.n);
+    }
+
     const result = courses.map((course) => {
       const pack = packByCourse.get(course.code) || null;
       return {
@@ -197,6 +207,7 @@ export default function registerSession(router) {
         summary: course.summary,
         pack: pack ? { versionId: pack.id, versionNo: pack.version_no, status: pack.status, label: pack.label, requiresSignoff: Boolean(pack.requires_signoff) } : null,
         trainingCount: pack ? (trainingCounts.get(pack.id) || 0) : 0,
+        attemptedCount: attemptedByCourse.get(course.code) || 0,
       };
     });
     return {

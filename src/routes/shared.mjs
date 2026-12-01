@@ -77,13 +77,16 @@ export function getLearner(ctx, { required = true } = {}) {
   throw new HttpError(401, 'no_learner', '请先输入或生成一个匿名编号');
 }
 
-export function appendTurn(db, attemptId, { kind, level = null, observation = '', question = '', source = 'rule', note = null }) {
+export function appendTurn(db, attemptId, { kind, level = null, observation = '', question = '', source = 'rule', note = null, reasoning = '' }) {
   const content = [observation, question].filter(Boolean).join('\n\n');
   const last = db.prepare('SELECT COALESCE(MAX(turn_no), 0) AS n FROM coach_turns WHERE attempt_id = ?').get(attemptId);
   const turnNo = Number(last.n) + 1;
+  const meta = { observation, question, note };
+  if (reasoning) meta.reasoning = String(reasoning).slice(0, 4000);
+  const createdAt = nowIso();
   const info = db.prepare(`INSERT INTO coach_turns (attempt_id, turn_no, kind, level, content, source, meta_json, created_at)
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(attemptId, turnNo, kind, level, content, source, JSON.stringify({ observation, question, note }), nowIso());
+    .run(attemptId, turnNo, kind, level, content, source, JSON.stringify(meta), createdAt);
   return {
     id: Number(info.lastInsertRowid),
     turnNo,
@@ -92,9 +95,10 @@ export function appendTurn(db, attemptId, { kind, level = null, observation = ''
     content,
     observation,
     question,
+    reasoning: meta.reasoning || '',
     source,
     note,
-    createdAt: nowIso(),
+    createdAt,
   };
 }
 
@@ -112,6 +116,7 @@ export function listTurns(db, attemptId) {
         source: row.source,
         observation: meta.observation || '',
         question: meta.question || '',
+        reasoning: meta.reasoning || '',
         note: meta.note || null,
         createdAt: row.created_at,
       };

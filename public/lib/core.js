@@ -72,6 +72,8 @@ export const state = {
   courseFilter: '',
   courseCategory: 'all',
   exerciseFilter: '',
+  exerciseKpFilter: 0,
+  exerciseStatusFilter: 'all',
   exerciseLimit: PAGE_SIZE,
   railOpen: false,
 };

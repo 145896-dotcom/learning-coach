@@ -105,12 +105,25 @@ export default function registerTraining(router) {
         edition: b.edition,
       }))
       : booksForCourse(courseCode);
+    const kpsByExercise = new Map();
+    for (const kr of ctx.db.prepare(`
+      SELECT ek.exercise_id, ek.kp_id FROM exercise_kc ek
+      JOIN exercises e ON e.id = ek.exercise_id
+      WHERE e.pack_version_id = ? AND e.role = 'training'
+    `).all(pack.id)) {
+      if (!kpsByExercise.has(kr.exercise_id)) kpsByExercise.set(kr.exercise_id, []);
+      kpsByExercise.get(kr.exercise_id).push(kr.kp_id);
+    }
     return {
       pack: { versionId: pack.id, versionNo: pack.version_no, label: pack.label, requiresSignoff: Boolean(pack.requires_signoff) },
       books,
       exercises: rows.map((row) => {
         const attemptId = attemptByExercise.get(row.id) ?? null;
-        return { id: row.id, code: row.code, kind: row.kind, title: row.title, attempted: attemptId !== null, attemptId };
+        return {
+          id: row.id, code: row.code, kind: row.kind, title: row.title,
+          attempted: attemptId !== null, attemptId,
+          kpIds: kpsByExercise.get(row.id) || [],
+        };
       }),
     };
   });
@@ -256,6 +269,7 @@ export default function registerTraining(router) {
       kind: 'feedback',
       observation: turn.observation,
       question: turn.question,
+      reasoning: turn.reasoning || '',
       source: turn.source,
       note: turn.note || null,
     });
@@ -350,6 +364,7 @@ export default function registerTraining(router) {
       kind: isPass(assessment) ? 'feedback' : 'question',
       observation: turn.observation,
       question: turn.question,
+      reasoning: turn.reasoning || '',
       source: turn.source,
       note: turn.needsHuman ? '连续两轮仍未定位，可以生成求助摘要' : turn.note || null,
     });

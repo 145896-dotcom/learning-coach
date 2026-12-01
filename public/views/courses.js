@@ -39,16 +39,19 @@ export function renderCourseGrid() {
     ${visible.map((c) => {
       const hasPack = c.pack && c.pack.status === 'published' && c.trainingCount > 0;
       const cat = categoryOf(c.code);
+      const done = c.attemptedCount || 0;
+      const pct = hasPack ? Math.min(100, Math.round((done / c.trainingCount) * 100)) : 0;
       return `
       <button class="bento-card" data-action="pick-course" data-code="${esc(c.code)}" ${hasPack ? '' : 'disabled'}>
         <div class="bento-top">
           <span class="bento-cat" data-cat="${cat.key}">${cat.label}</span>
-          ${c.pack?.requiresSignoff ? '<span class="badge badge-warn">示例</span>' : ''}
+          ${done > 0 ? `<span class="badge badge-ok">已练 ${done}</span>` : ''}
         </div>
         <h3>${esc(c.name)}</h3>
         <p>${esc(c.summary)}</p>
+        ${done > 0 ? `<div class="shelf-progress" style="margin:6px 0"><div class="shelf-progress-bar" style="width:${Math.max(4, pct)}%"></div></div>` : ''}
         <div class="bento-foot">
-          <span class="mono">${hasPack ? `${c.trainingCount} 道题 · v${c.pack.versionNo}` : '暂未开放'}</span>
+          <span class="mono">${hasPack ? `${c.trainingCount} 道题` : '暂未开放'}</span>
           <span class="go">${hasPack ? '进入 →' : '敬请期待'}</span>
         </div>
       </button>`;
@@ -66,26 +69,40 @@ export function renderExerciseList(course) {
       <h1>${esc(course.name)}</h1>
       <p>共 ${state.exercises.length} 道训练题${ms ? ` · 48h 留存测验进度 ${Math.min(ms.completedCount, ms.threshold)}/${ms.threshold}${ms.completedAt ? '（已自动排期）' : ''}` : ''}</p>
     </div>
-    ${state.exercises.length > PAGE_SIZE ? `
-    <div class="search-box">
-      <input type="text" id="exercise-filter" aria-label="筛选题目" placeholder="按题号或关键词筛选…" value="${esc(state.exerciseFilter)}">
-      <span class="search-kbd">/</span>
-    </div>` : ''}
+    <div class="row tight">
+      <button class="btn btn-sm btn-primary" data-action="random-exercise">🎲 随机抽一题</button>
+      ${state.exercises.length > PAGE_SIZE ? `
+      <div class="search-box">
+        <input type="text" id="exercise-filter" aria-label="筛选题目" placeholder="按题号或关键词筛选…" value="${esc(state.exerciseFilter)}">
+        <span class="search-kbd">/</span>
+      </div>` : ''}
+    </div>
   </div>
 
   ${kps.length ? `
   <div class="panel" style="margin-bottom:14px;padding:14px 16px">
     <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
       <div>
-        <strong class="small">AI 老师 3 分钟考点微讲义</strong>
-        <span class="tiny muted" style="margin-left:8px">点任意考点看精讲，或让 AI 老师现场出验算新题</span>
+        <strong class="small">AI 老师 3 分钟考点微讲义 & 按考点筛选</strong>
+        <span class="tiny muted" style="margin-left:8px">点击考点名按章节筛题，点 📖 看微讲义</span>
       </div>
-      <button class="btn btn-xs btn-primary" data-action="course-gen-variant" data-course="${esc(course.code)}" data-kp="${kps[0].id}">✨ 让 AI 老师现出 1 道新题</button>
+      <button class="btn btn-xs btn-primary" data-action="course-gen-variant" data-course="${esc(course.code)}" data-kp="${state.exerciseKpFilter || kps[0].id}">✨ 让 AI 老师现出 1 道新题</button>
     </div>
     <div class="guide-chips">
-      ${kps.slice(0, 10).map((kp) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${kp.id}">📖 ${esc(kp.name)}</button>`).join('')}
+      <button class="chip chip-btn ${!state.exerciseKpFilter ? 'chip-shelf' : ''}" data-action="filter-ex-kp" data-kp="0">全部考点</button>
+      ${kps.slice(0, 12).map((kp) => `
+        <span class="kp-chip-pair">
+          <button class="chip chip-btn ${state.exerciseKpFilter === kp.id ? 'chip-shelf' : ''}" data-action="filter-ex-kp" data-kp="${kp.id}">${esc(kp.name)}</button>
+          <button class="chip chip-btn" data-action="open-guide" data-kp="${kp.id}" title="查看「${esc(kp.name)}」3 分钟微讲义">📖</button>
+        </span>`).join('')}
     </div>
   </div>` : ''}
+
+  <div class="cat-pills" style="margin-bottom:12px">
+    <button class="cat-pill ${state.exerciseStatusFilter === 'all' ? 'active' : ''}" data-action="filter-ex-status" data-status="all">全部<span class="n">${state.exercises.length}</span></button>
+    <button class="cat-pill ${state.exerciseStatusFilter === 'todo' ? 'active' : ''}" data-action="filter-ex-status" data-status="todo">未做<span class="n">${state.exercises.filter((e) => !e.attempted).length}</span></button>
+    <button class="cat-pill ${state.exerciseStatusFilter === 'done' ? 'active' : ''}" data-action="filter-ex-status" data-status="done">已做<span class="n">${state.exercises.filter((e) => e.attempted).length}</span></button>
+  </div>
 
   ${Array.isArray(state.books) && state.books.length ? `
   <details class="books-drawer">
@@ -108,13 +125,25 @@ export function renderExerciseList(course) {
   <div id="exercise-list"><div class="empty">正在加载题目…</div></div>`;
 }
 
+export function filteredExercises() {
+  const kw = state.exerciseFilter.trim().toLowerCase();
+  const kpId = Number(state.exerciseKpFilter) || 0;
+  const st = state.exerciseStatusFilter || 'all';
+  return (state.exercises || []).filter((ex) => {
+    if (st === 'todo' && ex.attempted) return false;
+    if (st === 'done' && !ex.attempted) return false;
+    if (kpId && !(ex.kpIds || []).includes(kpId)) return false;
+    if (kw && !`${ex.code} ${ex.title}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+}
+
 export function renderExerciseItems() {
   const box = document.getElementById('exercise-list');
   if (!box) return;
   if (!state.exercises.length) { box.innerHTML = '<div class="empty">暂无可练习的题目</div>'; return; }
-  const kw = state.exerciseFilter.trim().toLowerCase();
-  const filtered = kw ? state.exercises.filter((ex) => `${ex.code} ${ex.title}`.toLowerCase().includes(kw)) : state.exercises;
-  if (!filtered.length) { box.innerHTML = '<div class="empty">没有匹配的题目</div>'; return; }
+  const filtered = filteredExercises();
+  if (!filtered.length) { box.innerHTML = '<div class="empty">当前筛选条件下没有匹配的题目</div>'; return; }
 
   const shown = filtered.slice(0, state.exerciseLimit);
   const rest = filtered.length - shown.length;
@@ -270,6 +299,10 @@ export function renderAttempt() {
           <h3>提交订正</h3>
           <span class="tiny muted">订正后解锁参考答案</span>
         </div>
+        ${isChoice && state.assessment?.verdict === 'deny' && !(state.corrections || []).length && turns.length <= 1 ? `
+        <div class="notice notice-info" style="margin-bottom:12px">
+          💡 <strong>建议先复盘再改选</strong>：在右侧「回复 AI 老师」写一句你当时选错的理由，AI 老师会帮你定位题干里的关键转折词，再改选项记忆更牢。
+        </div>` : ''}
         ${isChoice ? `
         <div class="stack" id="correction-options" style="margin-bottom:14px">
           ${ex.options.map((o) => `
@@ -329,6 +362,7 @@ export function renderAttempt() {
         <div class="${turns.length ? 'timeline' : ''}">
           ${turns.map((t) => `
             <div class="turn-card ${t.kind === 'hint' ? 'is-hint' : ''}">
+              ${t.reasoning ? `<details class="reasoning-box"><summary>💭 查看 AI 老师的推导思考过程</summary><div class="tiny muted" style="margin-top:6px;white-space:pre-wrap">${richText(t.reasoning)}</div></details>` : ''}
               ${t.observation ? `<div class="small" style="color:var(--ink-2);white-space:pre-line">${richText(t.observation)}</div>` : ''}
               ${t.question ? `<div class="turn-q">${richText(t.question)}</div>` : ''}
               <div class="tiny muted" style="margin-top:8px">${fmtTime(t.createdAt)} · ${t.source === 'model' ? 'AI 老师' : t.source === 'fallback' ? '规则兜底' : '规则引擎'}</div>
