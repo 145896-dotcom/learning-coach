@@ -1,6 +1,6 @@
 import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
 import { renderTodayView } from './views/today.js';
-import { renderCourseGrid, renderExerciseList, renderExerciseItems, renderExercise, renderAttempt } from './views/courses.js';
+import { renderCourseGrid, renderExerciseList, renderExerciseItems, renderExercise, renderAttempt, renderGuideModal } from './views/courses.js';
 import {
   renderLibraryView, renderBookModal, loadLibrary, loadShelf,
   openBook, closeBook, setShelfStatus, setShelfProgress, removeFromShelf,
@@ -71,6 +71,31 @@ function totalProgressCount() {
   return state.progress.reduce((sum, c) => sum + c.items.length, 0);
 }
 
+async function loadWeeklyReport() {
+  try { state.weeklyReport = await api('/api/student/ai-teacher/weekly-report'); } catch { state.weeklyReport = null; }
+}
+
+async function openGuide(kpId) {
+  state.conceptGuide = null;
+  state.conceptGuideLoading = true;
+  render();
+  try {
+    const data = await api(`/api/student/ai-teacher/guide/${kpId}`);
+    state.conceptGuide = data.guide;
+  } catch (err) {
+    toast(err.message || '打开微讲义失败', 'error');
+  } finally {
+    state.conceptGuideLoading = false;
+    render();
+  }
+}
+
+function closeGuide() {
+  state.conceptGuide = null;
+  state.conceptGuideLoading = false;
+  render();
+}
+
 async function loadDashboardData() {
   await Promise.all([
     loadFavorites(),
@@ -79,6 +104,7 @@ async function loadDashboardData() {
     loadReviewQueue(),
     loadNotifications(),
     loadRetest(),
+    loadWeeklyReport(),
   ]);
   if (state.masteryCourse) await loadMasteryDetail(state.masteryCourse);
 }
@@ -124,14 +150,12 @@ function renderEntry() {
         </span>
         <div>
           <strong>学习陪练</strong>
-          <span>Obsidian Studio</span>
+          <span>AI 导师学习系统</span>
         </div>
-        <div class="spacer"></div>
-        <a class="btn btn-sm btn-ghost" href="/staff.html">教学控制台 →</a>
       </div>
 
-      <h1>带着你的尝试进来，<br>一步一步改对。</h1>
-      <p class="auth-lead">提交首次作答后，系统按教师确认的规则指出可核对的误差，每次只问一个问题。订正后再给参考答案；48 小时后独立复测。</p>
+      <h1>带着你的尝试进来，<br>AI 老师一步步带你改对。</h1>
+      <p class="auth-lead">先看 3 分钟考点微讲义，再提交你的独立尝试；AI 老师每次只问一个直击误差的问题，卡住时用同构例题带你破局，订正后解锁解析，满 48 小时自动检测长期留存。</p>
 
       ${state.demo ? `<div class="notice notice-warn" style="margin-bottom:18px">当前为演示环境${state.publicDemo ? '（公网预览，数据随时重置）' : ''}，请勿填写任何个人真实信息。</div>` : ''}
       ${state.entryError ? `<div class="notice notice-danger" style="margin-bottom:14px">${esc(state.entryError)}</div>` : ''}
@@ -232,7 +256,7 @@ function renderShell() {
         </span>
         <div>
           <strong>学习陪练</strong>
-          <span>Obsidian Studio</span>
+          <span>AI 导师系统</span>
         </div>
       </div>
 
@@ -286,9 +310,6 @@ function renderShell() {
           <button class="btn btn-xs btn-ghost ${state.nav === 'privacy' ? 'active' : ''}" data-action="go-nav" data-nav="privacy" title="隐私与同意设置">隐私</button>
           <button class="btn btn-xs btn-ghost" data-action="clear-local" title="清除本机编号与草稿">切换</button>
         </div>
-        <a class="nav-item" href="/staff.html" style="font-size:12.5px">
-          <span>进入教学控制台</span><span style="margin-left:auto">→</span>
-        </a>
       </div>
     </aside>
 
@@ -323,7 +344,7 @@ function render() {
     root.innerHTML = renderEntry();
   } else {
     syncHash();
-    root.innerHTML = renderShell() + renderBookModal();
+    root.innerHTML = renderShell() + renderBookModal() + renderGuideModal();
     if (state.nav === 'courses' && state.subview === 'list') renderExerciseItems();
   }
 
@@ -368,13 +389,15 @@ async function openCourse(code) {
   state.course = code;
   state.subview = 'list';
   state.railOpen = false;
-  const [data, retest] = await Promise.all([
+  const [data, retest, diag] = await Promise.all([
     api(`/api/student/exercises?course=${encodeURIComponent(code)}`),
     api(`/api/student/retest?course=${encodeURIComponent(code)}`).catch(() => null),
+    api(`/api/student/ai-teacher/diagnostic?course=${encodeURIComponent(code)}`).catch(() => null),
   ]);
   state.exercises = data.exercises;
   state.books = data.books || [];
   state.retest = retest;
+  state.courseDiagnostic = diag;
   state.exerciseFilter = '';
   state.exerciseLimit = PAGE_SIZE;
   render();
@@ -422,6 +445,43 @@ root.addEventListener('click', async (event) => {
   if (action === 'close-rail') { state.railOpen = false; render(); return; }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
   if (action === 'print-study-sheet') { window.print(); return; }
+  if (action === 'open-guide') { await openGuide(Number(el.dataset.kp)); return; }
+  if (action === 'close-guide') {
+    if (event.target === el || el.classList.contains('modal')) closeGuide();
+    return;
+  }
+  if (action === 'worked-example') {
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/attempts/${state.attempt.id}/worked-example`, { method: 'POST', body: {} });
+      if (data.turn) state.turns = [...state.turns, data.turn];
+      toast('AI 老师已给出同构简化例题拆解');
+      render();
+    });
+    return;
+  }
+  if (action === 'gen-variant') {
+    await withBusy(el, async () => {
+      const data = await api('/api/student/ai-teacher/generate-variant', {
+        method: 'POST',
+        body: { course: el.dataset.course, kpId: Number(el.dataset.kp) },
+      });
+      toast(`AI 老师已验算生成新题 ${data.exercise.code}，可直接开始复习`);
+      await loadReviewQueue();
+      render();
+    });
+    return;
+  }
+  if (action === 'appeal-retest') {
+    const reason = window.prompt('请简要说明你认为判分需要 AI 重新核对的理由（至少 4 个字）：');
+    if (!reason || reason.trim().length < 4) { toast('已取消或理由过短'); return; }
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/retest/${el.dataset.id}/appeal`, { method: 'POST', body: { reason: reason.trim() } });
+      toast(data.message || 'AI 复议已完成');
+      await loadRetest(state.retestCourse);
+      render();
+    });
+    return;
+  }
 
   if (action === 'open-book') { await openBook(Number(el.dataset.id)); return; }
   if (action === 'close-book') {
@@ -770,6 +830,7 @@ root.addEventListener('click', async (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (state.conceptGuide || state.conceptGuideLoading) { event.preventDefault(); closeGuide(); return; }
     if (state.bookDetail) { event.preventDefault(); closeBook(); return; }
     if (state.focusMode) { event.preventDefault(); state.focusMode = false; render(); return; }
   }

@@ -4,6 +4,7 @@ import { assess, chooseOption, isPass } from '../domain/checker.mjs';
 import { recordFirstAttemptMetrics, bumpAttemptMetric, upsertAttemptMetrics } from '../domain/metrics.mjs';
 import { recordScaffoldedEvidence } from '../domain/mastery.mjs';
 import { ensureReviewItems, completeReviewFromAttempt } from '../domain/review.mjs';
+import { recordCourseMilestone } from '../domain/ai-teacher.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
 import { withAiContext } from '../ai/client.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
@@ -228,6 +229,7 @@ export default function registerTraining(router) {
     const assessment = assess(exercise, body);
     recordFirstAttemptMetrics(ctx.db, attemptId, assessment, ctx.body?.elapsedSec);
     recordScaffoldedEvidence(ctx.db, attemptId, assessment.verdict === 'accept' ? 1 : 0);
+    recordCourseMilestone(ctx.db, { learnerId: learner.id, courseCode: exercise.courseCode });
     let reviewResult = null;
     if (reviewItemId) {
       // 复习作答：只更新复习间隔，不再生成新的错题项

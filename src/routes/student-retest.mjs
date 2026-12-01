@@ -7,6 +7,7 @@ import { autoGrade } from '../domain/scoring.mjs';
 import { chooseOption } from '../domain/checker.mjs';
 import { recordIndependentEvidence } from '../domain/mastery.mjs';
 import { assignForm } from '../domain/retest-forms.mjs';
+import { getCourseMilestone, AUTO_MILESTONE_THRESHOLD } from '../domain/ai-teacher.mjs';
 import { withAiContext } from '../ai/client.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
@@ -33,11 +34,19 @@ export default function registerRetest(router) {
     const learner = getLearner(ctx);
     const courseCode = ctx.query.get('course');
     const participant = participantFor(ctx.db, learner, courseCode);
-    if (!participant) {
-      return { available: false, reason: '你不在这门课的试点名单里；复测入口由助教在你的匿名编号下开通。' };
+    const milestone = !participant ? getCourseMilestone(ctx.db, { learnerId: learner.id, courseCode }) : null;
+    if (!participant && !milestone?.completed_at) {
+      const done = milestone?.completed_count || 0;
+      return {
+        available: false,
+        completedCount: done,
+        threshold: AUTO_MILESTONE_THRESHOLD,
+        reason: `先在本课程完成至少 ${AUTO_MILESTONE_THRESHOLD} 道训练题（当前 ${done}/${AUTO_MILESTONE_THRESHOLD}），AI 老师会自动为你开启 48 小时独立留存测验。`,
+      };
     }
-    const session = trainingSession(ctx.db, participant.id);
-    const gate = retestGate({ trainingEndAt: session?.training_end_at });
+    const session = participant ? trainingSession(ctx.db, participant.id) : null;
+    const trainingEndAt = participant ? session?.training_end_at : milestone.completed_at;
+    const gate = retestGate({ trainingEndAt });
     const existing = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
       .get(learner.id, courseCode);
     // F3：有等效卷时按匿名编号确定性分卷；没有卷时退回旧的单题逻辑
@@ -114,10 +123,14 @@ export default function registerRetest(router) {
       throw new HttpError(400, 'explanation_required', '复测需要再用一句话说明临界值为什么这样算——评分标准里有一项看的就是这段');
     }
     const participant = participantFor(ctx.db, learner, courseCode);
-    if (!participant) throw new HttpError(403, 'not_enrolled', '你不在这门课的试点名单里');
-    const session = trainingSession(ctx.db, participant.id);
-    if (!session?.training_end_at) throw new HttpError(409, 'no_training_end', '助教尚未登记你的练习结束时间');
-    const gate = retestGate({ trainingEndAt: session.training_end_at });
+    const milestone = !participant ? getCourseMilestone(ctx.db, { learnerId: learner.id, courseCode }) : null;
+    if (!participant && !milestone?.completed_at) {
+      throw new HttpError(403, 'not_enrolled', `先在本课程完成至少 ${AUTO_MILESTONE_THRESHOLD} 道训练题，AI 老师才会为你开启 48 小时独立留存测验`);
+    }
+    const session = participant ? trainingSession(ctx.db, participant.id) : null;
+    const trainingEndAt = participant ? session?.training_end_at : milestone.completed_at;
+    if (!trainingEndAt) throw new HttpError(409, 'no_training_end', '尚未达成训练里程碑，请先完成本课训练题');
+    const gate = retestGate({ trainingEndAt });
     const submittedAt = nowIso();
     const classification = classifyRetest({ submittedAt, dueAt: gate.dueAt });
     if (classification.expired) {
@@ -154,7 +167,7 @@ export default function registerRetest(router) {
     const recordRepeat = (original) => {
       ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, late, retest_form_id, created_at)
                       VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?, ?, ?)`)
-        .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
+        .run(learner.id, participant?.id ?? null, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
           classification.early ? 1 : 0, classification.late ? 1 : 0, formId ?? original.retest_form_id ?? null, nowIso());
       return {
         locked: true,
@@ -173,13 +186,17 @@ export default function registerRetest(router) {
       attemptId = transaction(ctx.db, (db) => {
         const info = db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, explanation, mode, early, late, retest_form_id, created_at)
           VALUES (?, ?, ?, ?, ?, 'retest_first', ?, ?, 'rule', ?, ?, ?, ?)`)
-          .run(learner.id, participant.id, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
+          .run(learner.id, participant?.id ?? null, courseCode, exerciseRow.pack_version_id, exerciseRow.id, answerBody,
             String(ctx.body?.explanation || '').slice(0, 1500), classification.early ? 1 : 0, classification.late ? 1 : 0, formId, submittedAt);
         const id = Number(info.lastInsertRowid);
         const code = blindCode(`${courseCode}-${id}`);
         db.prepare('INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, code, 'pending', '', 'unavailable', submittedAt);
-        db.prepare('UPDATE pilot_sessions SET retest_at = ? WHERE participant_id = ?').run(submittedAt, participant.id);
+        if (participant) {
+          db.prepare('UPDATE pilot_sessions SET retest_at = ? WHERE participant_id = ?').run(submittedAt, participant.id);
+        } else if (milestone) {
+          db.prepare('UPDATE course_milestones SET retest_attempt_id = ?, updated_at = ? WHERE id = ?').run(id, submittedAt, milestone.id);
+        }
         return id;
       });
     } catch (error) {

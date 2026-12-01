@@ -43,18 +43,37 @@ export function renderTodayView() {
   const activeCourses = state.courses
     .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
     .slice(0, 4);
+  const report = state.weeklyReport;
 
   return `
   <div class="page-header">
     <div>
-      <h1>今日任务</h1>
-      <p>你好，${esc(state.learner?.code || '')}。先处理到期复习与复测，再挑一道新题练习。</p>
+      <h1>AI 导师学习台</h1>
+      <p>你好，${esc(state.learner?.code || '')}。AI 老师全程陪练：先看微讲义再尝试，订正后解锁解析，满 48 小时自动测留存。</p>
     </div>
     <div class="row">
       <button class="btn btn-sm" data-action="go-nav" data-nav="courses">全部课程 →</button>
       <button class="btn btn-sm" data-action="go-nav" data-nav="library">教材库</button>
     </div>
   </div>
+
+  ${report ? `
+  <div class="panel mentor-banner" style="margin-bottom:16px">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
+      <div style="flex:1;min-width:0">
+        <div class="row tight" style="margin-bottom:6px">
+          <span class="badge badge-info">AI 导师诊断</span>
+          <span class="tiny muted">近 7 天：首答 ${report.stats.firstAttempts} 题 · 订正 ${report.stats.corrections} 次 · 独立掌握 ${report.stats.totalMastered} 项</span>
+        </div>
+        <p class="small" style="margin:0;color:var(--ink)">${esc(report.advice)}</p>
+        ${(report.illusionWarnings || []).length ? `
+        <div class="row tight" style="margin-top:10px;flex-wrap:wrap">
+          <span class="badge badge-warn">假性掌握预警</span>
+          ${report.illusionWarnings.slice(0, 2).map((w) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${w.kpId}">📖 ${esc(w.kpName)} · 看微讲义</button>`).join('')}
+        </div>` : ''}
+      </div>
+    </div>
+  </div>` : ''}
 
   <div class="metric-grid today-metrics">
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="review">
@@ -63,9 +82,9 @@ export function renderTodayView() {
       <div class="tiny muted">${dueReviews.length ? '点击处理错题复习' : '今日已清空'}</div>
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="retest">
-      <div class="label">48h 独立复测</div>
-      <div class="val" style="font-size:18px">${retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '未安排'}</div>
-      <div class="tiny muted">${retest?.available && retest.dueAt ? fmtTime(retest.dueAt) : '由助教开通试点复测'}</div>
+      <div class="label">48h 留存测验</div>
+      <div class="val" style="font-size:18px">${retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '待解锁'}</div>
+      <div class="tiny muted">${retest?.available && retest.dueAt ? fmtTime(retest.dueAt) : '完成 2 道训练题自动开启'}</div>
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="notifications">
       <div class="label">未读提醒</div>

@@ -5,6 +5,7 @@ import registerLearning from './student-learning.mjs';
 import registerPrivacy from './student-privacy.mjs';
 import registerReview from './student-review.mjs';
 import registerNotifications from './student-notifications.mjs';
+import registerAiTeacher from './student-ai-teacher.mjs';
 
 export default function register(router) {
   registerSession(router);
@@ -14,4 +15,5 @@ export default function register(router) {
   registerPrivacy(router);
   registerReview(router);
   registerNotifications(router);
+  registerAiTeacher(router);
 }

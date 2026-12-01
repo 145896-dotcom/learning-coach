@@ -15,9 +15,12 @@ export function renderRetestView() {
   } else if (r.existing) {
     cardBody = `
       <div class="notice notice-ok"><strong>已提交并锁定</strong> · 提交时间 ${fmtTime(r.existing.createdAt)}</div>
-      ${r.existing.late ? '<div class="notice notice-warn" style="margin-top:10px">本次复测提交于应测时刻之后的迟测窗口：判定照常，但统计里会单列为迟测。</div>' : ''}
-      <div class="section-label" style="margin-top:16px">你的复测作答</div>
-      <div class="code-box">${esc(r.existing.body)}</div>`;
+      ${r.existing.late ? '<div class="notice notice-warn" style="margin-top:10px">本次测验提交于应测时刻之后的迟测窗口：判定照常，但统计里会单列为迟测。</div>' : ''}
+      <div class="section-label" style="margin-top:16px">你的测验作答</div>
+      <div class="code-box">${esc(r.existing.body)}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button class="btn btn-sm btn-ghost" data-action="appeal-retest" data-id="${r.existing.id}">对判分有疑问？申请 AI 复议</button>
+      </div>`;
   } else if (!r.open) {
     cardBody = `
       <div class="notice notice-warn">
@@ -153,8 +156,8 @@ export function renderReviewView() {
     ${q.paused.map((item) => card(item, `<button class="btn btn-sm" data-action="resume-review" data-id="${item.id}">恢复</button>`)).join('')}
   </div>` : ''}
   ${q.blocked.length ? `<div class="panel">
-    <div class="panel-head"><h3>等题池补充</h3></div>
-    ${q.blocked.map((item) => card(item, '<span class="tiny muted">同知识点暂时没有没做过的题</span>')).join('')}
+    <div class="panel-head"><h3>题池已刷完 · 可由 AI 老师出变式题</h3></div>
+    ${q.blocked.map((item) => card(item, `<button class="btn btn-sm btn-primary" data-action="gen-variant" data-course="${esc(item.courseId)}" data-kp="${item.kpId}">AI 出 1 道验算变式题</button>`)).join('')}
   </div>` : ''}`;
 }
 

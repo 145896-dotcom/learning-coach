@@ -57,11 +57,14 @@ export function renderCourseGrid() {
 }
 
 export function renderExerciseList(course) {
+  const diag = state.courseDiagnostic;
+  const kps = diag?.courseCode === course.code ? (diag.kps || []) : [];
+  const ms = diag?.courseCode === course.code ? diag.milestone : null;
   return `
   <div class="page-header">
     <div>
       <h1>${esc(course.name)}</h1>
-      <p>题包 v${course.pack.versionNo} · 共 ${state.exercises.length} 道训练题${course.pack.requiresSignoff ? ' · 示例题包' : ''}</p>
+      <p>共 ${state.exercises.length} 道训练题${ms ? ` · 48h 留存测验进度 ${Math.min(ms.completedCount, ms.threshold)}/${ms.threshold}${ms.completedAt ? '（已自动排期）' : ''}` : ''}</p>
     </div>
     ${state.exercises.length > PAGE_SIZE ? `
     <div class="search-box">
@@ -69,6 +72,17 @@ export function renderExerciseList(course) {
       <span class="search-kbd">/</span>
     </div>` : ''}
   </div>
+
+  ${kps.length ? `
+  <div class="panel" style="margin-bottom:14px;padding:14px 16px">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <strong class="small">AI 老师 3 分钟考点微讲义</strong>
+      <span class="tiny muted">不会做先看讲义，再进题库练习</span>
+    </div>
+    <div class="guide-chips">
+      ${kps.slice(0, 10).map((kp) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${kp.id}">📖 ${esc(kp.name)}</button>`).join('')}
+    </div>
+  </div>` : ''}
 
   ${Array.isArray(state.books) && state.books.length ? `
   <details class="books-drawer">
@@ -209,129 +223,185 @@ export function renderAttempt() {
   })();
 
   return `
-  <div class="panel">
-    <div class="panel-head">
-      <div>
-        <span class="tiny mono muted">${esc(ex.code)} · ${fmtTime(attempt.createdAt)}</span>
-        <h1 style="font-size:21px;margin-top:3px">${esc(ex.title)}</h1>
-      </div>
-      <div class="row tight">
-        <button class="btn btn-sm btn-ghost" data-action="toggle-focus">${state.focusMode ? '退出专注' : '专注模式'}</button>
-        ${verdictBadge(state.assessment?.verdict, ex.kind)}
-      </div>
-    </div>
-    ${renderLinkedBooksBar()}
+  <div class="attempt-studio">
+    <div class="attempt-col-left">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <span class="tiny mono muted">${esc(ex.code)} · ${fmtTime(attempt.createdAt)}</span>
+            <h1 style="font-size:21px;margin-top:3px">${esc(ex.title)}</h1>
+          </div>
+          <div class="row tight">
+            <button class="btn btn-sm btn-ghost" data-action="toggle-focus">${state.focusMode ? '退出专注' : '专注模式'}</button>
+            ${verdictBadge(state.assessment?.verdict, ex.kind)}
+          </div>
+        </div>
+        ${renderLinkedBooksBar()}
 
-    ${ex.material ? `
-    <details class="books-drawer" style="margin:12px 0 16px">
-      <summary><span>查看原题</span><span class="tiny muted">展开</span></summary>
-      <div style="padding:14px 18px;border-top:1px solid var(--border)">
-        <div class="material-box">${richText(ex.material)}</div>
-        ${ex.question ? `<p class="small" style="margin-top:10px">${richText(ex.question)}</p>` : ''}
-      </div>
-    </details>` : ''}
+        ${ex.material ? `
+        <details class="books-drawer" style="margin:12px 0 16px" open>
+          <summary><span>原题材料与问题</span><span class="tiny muted">收起 / 展开</span></summary>
+          <div style="padding:14px 18px;border-top:1px solid var(--border)">
+            <div class="material-box">${richText(ex.material)}</div>
+            ${ex.question ? `<p class="small" style="margin-top:10px">${richText(ex.question)}</p>` : ''}
+          </div>
+        </details>` : ''}
 
-    <div class="split">
-      <div>
-        <div class="tiny muted" style="margin-bottom:6px">首次作答（不可覆盖）</div>
-        ${firstBodyHtml}
-      </div>
-      <div>
-        <div class="tiny muted" style="margin-bottom:6px">核对要点</div>
-        <div class="material-box" style="border-left-color:var(--border-strong)">
-          ${(state.assessment?.findings || []).slice(0, 3).map((f) => `<div>• ${esc(f)}</div>`).join('')
-            || (ex.kind === 'open' ? '开放题按评分标准逐条评估。' : '未发现可核对的差异。')}
+        <div class="split">
+          <div>
+            <div class="tiny muted" style="margin-bottom:6px">首次作答（不可覆盖）</div>
+            ${firstBodyHtml}
+          </div>
+          <div>
+            <div class="tiny muted" style="margin-bottom:6px">核对要点</div>
+            <div class="material-box" style="border-left-color:var(--border-strong)">
+              ${(state.assessment?.findings || []).slice(0, 3).map((f) => `<div>• ${esc(f)}</div>`).join('')
+                || (ex.kind === 'open' ? '开放题按评分标准逐条评估。' : '未发现可核对的差异。')}
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="panel">
-    <div class="panel-head">
-      <h3>陪练追问</h3>
-      <div class="row tight">
-        <button class="btn btn-sm" data-action="hint" data-level="1" title="快捷键 H">一级提示</button>
-        <button class="btn btn-sm" data-action="hint" data-level="2">二级提示</button>
-        <button class="btn btn-sm btn-ghost" data-action="favorite-question" ${latestQuestion ? '' : 'disabled'}>收藏此问</button>
+      <div class="panel">
+        <div class="panel-head">
+          <h3>提交订正</h3>
+          <span class="tiny muted">订正后解锁参考答案</span>
+        </div>
+        ${isChoice ? `
+        <div class="stack" id="correction-options" style="margin-bottom:14px">
+          ${ex.options.map((o) => `
+            <label class="choice-row">
+              <input type="radio" name="correction-choice" value="${esc(o.id)}">
+              <span class="choice-key">${esc(o.id)}</span>
+              <span>${richText(o.text)}</span>
+            </label>`).join('')}
+        </div>` : `
+        <div class="field">
+          <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。">${esc(getDraft(`corr:${attempt.id}`))}</textarea>
+        </div>`}
+        <div class="row" style="justify-content:flex-end">
+          <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
+        </div>
+
+        ${(state.corrections || []).length ? `
+        <div class="divider"></div>
+        <div class="stack">
+          ${state.corrections.map((c, i) => {
+            const picked = isChoice ? ex.options.find((o) => String(o.id).toUpperCase() === String(c.body || '').trim().toUpperCase()) : null;
+            return `
+            <div>
+              <div class="tiny muted" style="margin-bottom:5px">订正 ${i + 1} · ${fmtTime(c.createdAt)}</div>
+              <div class="material-box ${picked ? '' : 'mono'}" style="border-left-color:var(--ok)">${picked ? `<strong>${esc(picked.id)}.</strong> ${richText(picked.text)}` : esc(c.body)}</div>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+      </div>
+
+      ${state.reference ? (() => {
+        const nextEx = (state.exercises || []).find((item) => !item.attempted && item.id !== ex.id) || null;
+        return `
+      <div class="panel reference-panel">
+        <div class="panel-head"><h3>参考答案</h3><span class="badge badge-ok">订正后解锁</span></div>
+        ${state.reference.answerText ? `<p style="font-size:15.5px;margin-bottom:12px"><strong>${state.reference.kind === 'choice' && state.reference.answer ? `${esc(state.reference.answer)}. ` : ''}${richText(state.reference.answerText)}</strong></p>` : ''}
+        ${state.reference.explain ? `<div class="material-box" style="border-left-color:var(--ok)">${richText(state.reference.explain)}</div>` : ''}
+        <div class="row" style="justify-content:flex-end;margin-top:16px">
+          <button class="btn btn-sm" data-action="go-nav" data-nav="today">返回学习台</button>
+          ${nextEx ? `<button class="btn btn-sm btn-primary" data-action="open-exercise" data-id="${nextEx.id}">继续下一题（${esc(nextEx.code)}）→</button>` : '<button class="btn btn-sm btn-primary" data-action="back-course">返回题单</button>'}
+        </div>
+      </div>`;
+      })() : ''}
+    </div>
+
+    <div class="attempt-col-right">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>AI 老师陪练</h3>
+          <div class="row tight">
+            <button class="btn btn-sm" data-action="hint" data-level="1" title="快捷键 H">一级提示</button>
+            <button class="btn btn-sm" data-action="hint" data-level="2">二级提示</button>
+            <button class="btn btn-sm btn-ghost" data-action="worked-example" title="不泄原题答案，看一道简化同构例题拆解">看同构例题</button>
+            <button class="btn btn-sm btn-ghost" data-action="favorite-question" ${latestQuestion ? '' : 'disabled'}>收藏此问</button>
+          </div>
+        </div>
+        <div class="${turns.length ? 'timeline' : ''}">
+          ${turns.map((t) => `
+            <div class="turn-card ${t.kind === 'hint' ? 'is-hint' : ''}">
+              ${t.observation ? `<div class="small" style="color:var(--ink-2);white-space:pre-line">${richText(t.observation)}</div>` : ''}
+              ${t.question ? `<div class="turn-q">${richText(t.question)}</div>` : ''}
+              <div class="tiny muted" style="margin-top:8px">${fmtTime(t.createdAt)} · ${t.source === 'model' ? 'AI 老师' : t.source === 'fallback' ? '规则兜底' : '规则引擎'}</div>
+            </div>`).join('') || '<div class="empty">还没有追问</div>'}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>回复 AI 老师</h3>
+          <span class="tiny muted">一次只答一个问题 · Ctrl+Enter 发送</span>
+        </div>
+        ${latestQuestion ? `
+        <div class="notice notice-info" style="margin-bottom:12px">正在回答：${richText(latestQuestion)}</div>
+        <div class="field">
+          <textarea id="reply-text" rows="3" aria-label="回复追问" placeholder="写下你现在的想法或改写思路，可以连续对话；卡住时可点上方「看同构例题」。">${esc(getDraft(`reply:${attempt.id}`))}</textarea>
+        </div>
+        <div class="row" style="justify-content:flex-end">
+          <button class="btn btn-primary" data-action="send-message">发送想法</button>
+        </div>` : '<div class="empty">还没有可回答的追问，先提交首次尝试。</div>'}
       </div>
     </div>
-    <div class="${turns.length ? 'timeline' : ''}">
-      ${turns.map((t) => `
-        <div class="turn-card ${t.kind === 'hint' ? 'is-hint' : ''}">
-          ${t.observation ? `<div class="small" style="color:var(--ink-2)">${richText(t.observation)}</div>` : ''}
-          ${t.question ? `<div class="turn-q">${richText(t.question)}</div>` : ''}
-          <div class="tiny muted" style="margin-top:8px">${fmtTime(t.createdAt)} · ${t.source === 'model' ? 'AI 模型' : t.source === 'fallback' ? '规则回退' : '规则引擎'}</div>
-        </div>`).join('') || '<div class="empty">还没有追问</div>'}
-    </div>
-  </div>
+  </div>`;
+}
 
-  <div class="panel">
-    <div class="panel-head">
-      <h3>回答追问</h3>
-      <span class="tiny muted">只针对最后一个追问 · Ctrl+Enter 提交</span>
-    </div>
-    ${latestQuestion ? `
-    <div class="notice notice-info" style="margin-bottom:12px">正在回答：${richText(latestQuestion)}</div>
-    <div class="field">
-      <textarea id="reply-text" rows="3" aria-label="回复追问" placeholder="写下你现在的想法或改写后的句子，可以连续往返；订正稿请在下面提交。">${esc(getDraft(`reply:${attempt.id}`))}</textarea>
-    </div>
-    <div class="row" style="justify-content:flex-end">
-      <button class="btn btn-primary" data-action="send-message">提交想法</button>
-    </div>` : '<div class="empty">还没有可回答的追问，先提交首次尝试。</div>'}
-  </div>
-
-  <div class="panel">
-    <div class="panel-head">
-      <h3>提交订正</h3>
-      <button class="btn btn-sm btn-ghost" data-action="make-summary">生成求助摘要</button>
-    </div>
-    ${isChoice ? `
-    <div class="stack" id="correction-options" style="margin-bottom:14px">
-      ${ex.options.map((o) => `
-        <label class="choice-row">
-          <input type="radio" name="correction-choice" value="${esc(o.id)}">
-          <span class="choice-key">${esc(o.id)}</span>
-          <span>${richText(o.text)}</span>
-        </label>`).join('')}
-    </div>` : `
-    <div class="field">
-      <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。">${esc(getDraft(`corr:${attempt.id}`))}</textarea>
-    </div>`}
-    <div class="row" style="justify-content:flex-end">
-      <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
-    </div>
-
-    ${(state.corrections || []).length ? `
-    <div class="divider"></div>
-    <div class="stack">
-      ${state.corrections.map((c, i) => {
-        const picked = isChoice ? ex.options.find((o) => String(o.id).toUpperCase() === String(c.body || '').trim().toUpperCase()) : null;
-        return `
+export function renderGuideModal() {
+  const g = state.conceptGuide;
+  if (!g && !state.conceptGuideLoading) return '';
+  if (state.conceptGuideLoading) {
+    return '<div class="modal-backdrop" data-action="close-guide"><div class="modal book-modal"><div class="empty">AI 老师正在整理 3 分钟微讲义…</div></div></div>';
+  }
+  const ex = g.workedExample || {};
+  return `
+  <div class="modal-backdrop" data-action="close-guide">
+    <div class="modal book-modal" role="dialog" aria-modal="true" aria-label="微讲义：${esc(g.title)}">
+      <div class="modal-head">
         <div>
-          <div class="tiny muted" style="margin-bottom:5px">订正 ${i + 1} · ${fmtTime(c.createdAt)}</div>
-          <div class="material-box ${picked ? '' : 'mono'}" style="border-left-color:var(--ok)">${picked ? `<strong>${esc(picked.id)}.</strong> ${richText(picked.text)}` : esc(c.body)}</div>
-        </div>`;
-      }).join('')}
-    </div>` : ''}
-  </div>
+          <span class="badge badge-info">AI 老师 3 分钟微讲义 · ${g.source === 'ai' ? 'AI 生成' : '结构化精讲'}</span>
+          <h2 class="book-modal-title" style="margin-top:6px">${esc(g.title)}</h2>
+          <div class="tiny muted">${esc(g.courseName || '')}</div>
+        </div>
+        <button class="btn btn-sm btn-ghost" data-action="close-guide" aria-label="关闭">✕</button>
+      </div>
 
-  ${state.summary ? `
-  <div class="panel">
-    <div class="panel-head"><h3>求助摘要</h3><button class="btn btn-sm" data-action="copy-summary">复制摘要</button></div>
-    <pre class="summary">${esc(state.summary)}</pre>
-  </div>` : ''}
+      <div class="book-modal-section">
+        <div class="section-label">核心概念</div>
+        <p class="small">${richText(g.summary)}</p>
+      </div>
 
-  ${state.reference ? (() => {
-    const nextEx = (state.exercises || []).find((item) => !item.attempted && item.id !== ex.id) || null;
-    return `
-  <div class="panel reference-panel">
-    <div class="panel-head"><h3>参考答案</h3><span class="badge badge-ok">订正后解锁</span></div>
-    ${state.reference.answerText ? `<p style="font-size:15.5px;margin-bottom:12px"><strong>${state.reference.kind === 'choice' && state.reference.answer ? `${esc(state.reference.answer)}. ` : ''}${richText(state.reference.answerText)}</strong></p>` : ''}
-    ${state.reference.explain ? `<div class="material-box" style="border-left-color:var(--ok)">${richText(state.reference.explain)}</div>` : ''}
-    <div class="row" style="justify-content:flex-end;margin-top:16px">
-      <button class="btn btn-sm" data-action="go-nav" data-nav="today">返回今日任务</button>
-      ${nextEx ? `<button class="btn btn-sm btn-primary" data-action="open-exercise" data-id="${nextEx.id}">继续下一题（${esc(nextEx.code)}）→</button>` : '<button class="btn btn-sm btn-primary" data-action="back-course">返回题单</button>'}
+      ${(g.keyPoints || []).length ? `
+      <div class="book-modal-section">
+        <div class="section-label">解题抓手</div>
+        <ul class="guide-list">${g.keyPoints.map((p) => `<li class="small">${richText(p)}</li>`).join('')}</ul>
+      </div>` : ''}
+
+      ${(g.commonPitfalls || []).length ? `
+      <div class="book-modal-section">
+        <div class="section-label">常见易错坑点</div>
+        <ul class="guide-list">${g.commonPitfalls.map((p) => `<li class="small muted">${richText(p)}</li>`).join('')}</ul>
+      </div>` : ''}
+
+      ${ex.prompt ? `
+      <div class="book-modal-section">
+        <div class="section-label">示范例题拆解</div>
+        <div class="material-box">${richText(ex.prompt)}</div>
+        ${(ex.steps || []).length ? `<ol class="guide-list" style="margin-top:10px">${ex.steps.map((s) => `<li class="small">${richText(s)}</li>`).join('')}</ol>` : ''}
+        ${ex.conclusion ? `<div class="notice notice-ok" style="margin-top:10px">${richText(ex.conclusion)}</div>` : ''}
+      </div>` : ''}
+
+      ${(g.books || []).length ? `
+      <div class="book-modal-section">
+        <div class="section-label">对应教材章节</div>
+        <div class="row tight" style="flex-wrap:wrap">
+          ${g.books.map((b) => `<button class="chip chip-btn" data-action="open-book" data-id="${b.id}">《${esc(b.title)}》↗</button>`).join('')}
+        </div>
+      </div>` : ''}
     </div>
   </div>`;
-  })() : ''}`;
 }

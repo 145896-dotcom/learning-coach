@@ -8,6 +8,7 @@ import { state } from '../public/lib/core.js';
 import { renderTodayView } from '../public/views/today.js';
 import { renderBookModal, renderLibraryView } from '../public/views/library.js';
 import { renderMasteryView } from '../public/views/mastery.js';
+import { renderGuideModal } from '../public/views/courses.js';
 import { renderReviewView, renderNotificationsView, renderPrivacyView } from '../public/views/review.js';
 import { config } from '../src/config.mjs';
 import { pruneAutoBackups } from '../src/backup.mjs';
@@ -79,6 +80,8 @@ test('核心前端视图渲染出的 HTML 标签闭合平衡（防弹窗/布局�
   assertBalancedDivs(notifHtml, 'renderNotificationsView');
   assert.ok(!notifHtml.includes('已外发'), '纯站内提醒不应显示“已外发”');
   assertBalancedDivs(renderPrivacyView(), 'renderPrivacyView');
+  state.conceptGuide = { kpId: 1, title: '主旨判断', courseName: '大学英语', summary: '精讲', keyPoints: ['要点1'], commonPitfalls: ['坑1'], workedExample: { prompt: '例题', steps: ['步1'], conclusion: '结论' }, source: 'rule', books: [] };
+  assertBalancedDivs(renderGuideModal(), 'renderGuideModal');
   assert.ok(renderMasteryView().includes('heatmap-grid'), '掌握度页应包含热力图网格');
 });
 

@@ -1474,3 +1474,30 @@ pre.summary {
   .panel { border: 1px solid #d4d4d8 !important; background: #fff !important; color: #111 !important; box-shadow: none !important; break-inside: avoid; }
   .badge { border: 1px solid #a1a1aa !important; color: #111 !important; background: #f4f4f5 !important; }
 }
+
+
+/* ---------------- AI 导师横幅 / 双栏沉浸陪练台 / 考点微讲义 ---------------- */
+
+.mentor-banner {
+  border-color: rgba(129, 140, 248, 0.32);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.10), rgba(24, 24, 27, 0.92));
+}
+.guide-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.guide-list { margin: 6px 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+.attempt-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 16px;
+  align-items: start;
+}
+.attempt-col-left, .attempt-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.canvas-focus:has(.attempt-studio) { max-width: 1220px; }
+@media (max-width: 1024px) {
+  .attempt-studio { grid-template-columns: 1fr; }
+}

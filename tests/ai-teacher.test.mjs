@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDatabase } from '../src/db.mjs';
+import { seedDatabase } from '../src/seed/run.mjs';
+import { seedBooks } from '../src/seed/books-run.mjs';
+import { seedKnowledge } from '../src/seed/knowledge-run.mjs';
+import { config } from '../src/config.mjs';
+import {
+  getOrBuildConceptGuide,
+  generateWorkedExample,
+  recordCourseMilestone,
+  generateVerifiedVariant,
+  appealRetestGrade,
+  buildWeeklyReport,
+  buildCourseDiagnostic,
+} from '../src/domain/ai-teacher.mjs';
+
+const db = openDatabase({ file: ':memory:' });
+seedDatabase(db, { quiet: true });
+seedBooks(db, { quiet: true });
+seedKnowledge(db, { quiet: true });
+
+function makeLearner(code) {
+  const now = new Date().toISOString();
+  const id = Number(db.prepare(`
+    INSERT INTO learners (anon_code, consent_share, consent_model, is_demo, created_at, last_seen_at)
+    VALUES (?, 1, 1, 1, ?, ?)
+  `).run(code, now, now).lastInsertRowid);
+  return { id, code };
+}
+
+test('AI 老师 3 分钟微讲义：生成、缓存并附带关联教材', async () => {
+  const kp = db.prepare("SELECT id FROM knowledge_points WHERE course_id = 'english' LIMIT 1").get();
+  assert.ok(kp);
+  const first = await getOrBuildConceptGuide(db, { kpId: kp.id, allowModel: false });
+  assert.ok(first.summary.length > 10);
+  assert.ok(first.keyPoints.length >= 2);
+  assert.ok(Array.isArray(first.books));
+  const second = await getOrBuildConceptGuide(db, { kpId: kp.id, allowModel: false });
+  assert.equal(second.summary, first.summary, '第二次读取应命中 concept_guides 缓存');
+});
+
+test('L3 孪生例题破局：规则兜底生成同构例题且不泄露原题答案', async () => {
+  const ex = {
+    kind: 'program',
+    title: '边界判断',
+    material: '成绩满 60 分及格',
+    question: '写出及格条件',
+    checker: { answer: 'score >= 60' },
+  };
+  const result = await generateWorkedExample({ exercise: ex, attempt: { body: 'score > 60' }, allowModel: false });
+  assert.ok(result.title.includes('同构例题'));
+  assert.ok(result.steps.length >= 2);
+  assert.ok(!result.examplePrompt.includes('score >= 60'), '同构例题不能泄露原题答案');
+  assert.ok(result.transferQuestion.length > 5);
+});
+
+test('自主学习里程碑：完成 2 道不同训练题自动开启 48h 留存测验（无需真人助教）', () => {
+  const learner = makeLearner('AI-AUTO-01');
+  const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = 'english' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+  const exs = db.prepare("SELECT id FROM exercises WHERE pack_version_id = ? AND role = 'training' ORDER BY sort_order LIMIT 2").all(pack.id);
+  const now = new Date().toISOString();
+
+  db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+              VALUES (?, 'english', ?, ?, 'first', 'first try 1', 'rule', 0, ?)`).run(learner.id, pack.id, exs[0].id, now);
+  const m1 = recordCourseMilestone(db, { learnerId: learner.id, courseCode: 'english' });
+  assert.equal(m1.completed_count, 1);
+  assert.equal(m1.completed_at, null, '完成 1 题时尚未达到 2 题里程碑');
+
+  db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+              VALUES (?, 'english', ?, ?, 'first', 'first try 2', 'rule', 0, ?)`).run(learner.id, pack.id, exs[1].id, now);
+  const m2 = recordCourseMilestone(db, { learnerId: learner.id, courseCode: 'english' });
+  assert.equal(m2.completed_count, 2);
+  assert.ok(m2.completed_at, '完成 2 题后应自动写入里程碑时间');
+  assert.ok(m2.retest_due_at, '完成 2 题后应自动排期 48h 留存测验');
+
+  const diag = buildCourseDiagnostic(db, { learnerId: learner.id, courseCode: 'english' });
+  assert.equal(diag.milestone.completedCount, 2);
+  assert.ok(diag.kps.length > 0);
+});
+
+test('Maker-Checker 双重盲测验算：答案一致自动入库，不一致则拦截不入库', async () => {
+  const prevUrl = config.ai.baseUrl;
+  const prevKey = config.ai.apiKey;
+  const prevModel = config.ai.model;
+  config.ai.baseUrl = 'https://mock-ai.local/v1';
+  config.ai.apiKey = 'test-key';
+  config.ai.model = 'mock-model';
+  try {
+    const kp = db.prepare("SELECT id FROM knowledge_points WHERE course_id = 'english' LIMIT 1").get();
+    const mkResp = (obj) => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return { choices: [{ message: { content: JSON.stringify(obj) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } };
+      },
+    });
+    const sampleQuestion = {
+      title: '测试变式题：范围限定',
+      material: '10 位受访者中有 6 位支持延长开放时间。',
+      question: '哪一句表述最贴合材料？',
+      options: [
+        { id: 'A', text: '所有人都要求通宵开放' },
+        { id: 'B', text: '10 位受访者中有 6 位支持延长开放时间' },
+        { id: 'C', text: '没人关心开放时间' },
+        { id: 'D', text: '只有 1 个人支持延长' },
+      ],
+      answer: 'B',
+      explain: 'B 选项准确引用了调查人数 10 与支持人数 6，没有夸大范围。',
+    };
+
+    // 1. Maker=B, Checker=B -> 验算通过并入库
+    let callIdx = 0;
+    const passFetch = async () => {
+      callIdx += 1;
+      return callIdx === 1 ? mkResp(sampleQuestion) : mkResp({ answer: 'B', reason: 'B 与材料数字一致' });
+    };
+    const okRes = await generateVerifiedVariant(db, { courseCode: 'english', kpId: kp.id, allowModel: true, fetchImpl: passFetch });
+    assert.equal(okRes.ok, true);
+    assert.ok(okRes.exercise.code.startsWith('AI-'));
+    const inDb = db.prepare('SELECT id FROM exercises WHERE id = ?').get(okRes.exercise.id);
+    assert.ok(inDb, '验算通过的变式题应写入 exercises');
+
+    // 2. Maker=B, Checker=C -> 验算不一致，拦截不入库
+    const beforeCount = db.prepare('SELECT COUNT(*) AS n FROM exercises').get().n;
+    let callIdx2 = 0;
+    const rejectFetch = async () => {
+      callIdx2 += 1;
+      return callIdx2 === 1 ? mkResp({ ...sampleQuestion, title: '冲突题' }) : mkResp({ answer: 'C', reason: '分歧' });
+    };
+    const rejRes = await generateVerifiedVariant(db, { courseCode: 'english', kpId: kp.id, allowModel: true, fetchImpl: rejectFetch });
+    assert.equal(rejRes.ok, false);
+    const afterCount = db.prepare('SELECT COUNT(*) AS n FROM exercises').get().n;
+    assert.equal(afterCount, beforeCount, '盲测验算不一致的题目绝不能入库');
+  } finally {
+    config.ai.baseUrl = prevUrl;
+    config.ai.apiKey = prevKey;
+    config.ai.model = prevModel;
+  }
+});
+
+test('AI 复议申诉与每周学情诊断书正常工作', async () => {
+  const learner = makeLearner('AI-APPEAL-01');
+  const ex = db.prepare("SELECT id, pack_version_id FROM exercises WHERE role = 'retest' LIMIT 1").get();
+  const now = new Date().toISOString();
+  const attemptId = Number(db.prepare(`
+    INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+    VALUES (?, 'english', ?, ?, 'retest_first', 'my test answer', 'rule', 0, ?)
+  `).run(learner.id, ex.pack_version_id, ex.id, now).lastInsertRowid);
+  db.prepare(`
+    INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, locked_at, created_at)
+    VALUES (?, ?, 'fail', 'initial', 'rule', ?, ?)
+  `).run(attemptId, `B-APP-${attemptId}`, now, now);
+
+  const r1 = await appealRetestGrade(db, { learnerId: learner.id, attemptId, reason: '我的表述和评分点等价', allowModel: false });
+  assert.equal(r1.ok, true);
+  const r2 = await appealRetestGrade(db, { learnerId: learner.id, attemptId, reason: '再次申诉', allowModel: false });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'already_appealed');
+
+  const report = buildWeeklyReport(db, { learnerId: learner.id });
+  assert.ok(typeof report.advice === 'string' && report.advice.length > 5);
+  assert.equal(typeof report.stats.firstAttempts, 'number');
+});

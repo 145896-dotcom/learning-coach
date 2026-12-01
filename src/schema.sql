@@ -438,3 +438,45 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   cost_estimate     REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_ai_usage_at ON ai_usage(at);
+
+
+-- ============ AI 老师系统（微讲义缓存 / 自动里程碑复测 / Maker-Checker 命题日志） ============
+CREATE TABLE IF NOT EXISTS concept_guides (
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  kp_id                INTEGER NOT NULL UNIQUE REFERENCES knowledge_points(id) ON DELETE CASCADE,
+  course_id            TEXT NOT NULL REFERENCES courses(code),
+  title                TEXT NOT NULL,
+  summary              TEXT NOT NULL DEFAULT '',
+  key_points_json      TEXT NOT NULL DEFAULT '[]',
+  common_pitfalls_json TEXT NOT NULL DEFAULT '[]',
+  worked_example_json  TEXT NOT NULL DEFAULT '{}',
+  source               TEXT NOT NULL DEFAULT 'rule',
+  created_at           TEXT NOT NULL,
+  updated_at           TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_milestones (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id        INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  course_id         TEXT NOT NULL REFERENCES courses(code),
+  completed_count   INTEGER NOT NULL DEFAULT 0,
+  completed_at      TEXT,
+  retest_due_at     TEXT,
+  retest_attempt_id INTEGER REFERENCES attempts(id) ON DELETE SET NULL,
+  updated_at        TEXT NOT NULL,
+  UNIQUE (learner_id, course_id)
+);
+CREATE INDEX IF NOT EXISTS ix_course_milestones_learner ON course_milestones(learner_id);
+
+CREATE TABLE IF NOT EXISTS ai_generated_log (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id     TEXT NOT NULL REFERENCES courses(code),
+  kp_id         INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+  exercise_id   INTEGER REFERENCES exercises(id) ON DELETE SET NULL,
+  maker_model   TEXT,
+  checker_model TEXT,
+  verdict       TEXT NOT NULL CHECK (verdict IN ('accepted', 'rejected', 'skipped')),
+  reason        TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ai_gen_created ON ai_generated_log(created_at DESC);

@@ -58,6 +58,15 @@ export default function register(router) {
       },
       observability,
       aiUsage: tableExists(ctx.db, 'ai_usage') ? usageSummary(ctx.db, { days: 7 }) : { totals: { calls: 0 }, byDay: [], byPurpose: [] },
+      aiTeacher: {
+        conceptGuides: countIf(ctx.db, 'concept_guides'),
+        milestones: countIf(ctx.db, 'course_milestones'),
+        generatedAccepted: tableExists(ctx.db, 'ai_generated_log') ? ctx.db.prepare("SELECT COUNT(*) AS n FROM ai_generated_log WHERE verdict = 'accepted'").get().n : 0,
+        generatedRejected: tableExists(ctx.db, 'ai_generated_log') ? ctx.db.prepare("SELECT COUNT(*) AS n FROM ai_generated_log WHERE verdict = 'rejected'").get().n : 0,
+        recentGenerated: tableExists(ctx.db, 'ai_generated_log')
+          ? ctx.db.prepare('SELECT id, course_id, kp_id, exercise_id, verdict, reason, created_at FROM ai_generated_log ORDER BY id DESC LIMIT 10').all()
+          : [],
+      },
       counts,
       backups: listBackups().slice(0, 5),
       now: nowIso(),
