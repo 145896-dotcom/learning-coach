@@ -11,14 +11,25 @@ export function renderProgressView() {
     <div class="panel">
       <div class="panel-head"><h3>${esc(c.name)}</h3><span class="mono tiny muted">${c.items.length} 道已练习</span></div>
       <div class="issue-list">
-        ${c.items.map((item) => `
+        ${c.items.map((item) => {
+          if (!item.first && item.retest) {
+            return `
+          <button class="issue-row" data-action="open-retest-course" data-course="${esc(c.code)}">
+            <span class="issue-code">${esc(item.code)}</span>
+            <span class="issue-title">${esc(item.title)}</span>
+            <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
+            <span class="badge badge-info">48h 独立复测</span>
+          </button>`;
+          }
+          return `
           <button class="issue-row" data-action="resume-attempt" data-id="${item.first?.id || ''}">
             <span class="issue-code">${esc(item.code)}</span>
             <span class="issue-title">${esc(item.title)}</span>
             <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
             ${item.corrections > 0 ? `<span class="badge badge-ok">已订正 ${item.corrections}</span>` : '<span class="badge badge-warn">待订正</span>'}
             ${item.retest ? '<span class="badge badge-info">已复测</span>' : ''}
-          </button>`).join('')}
+          </button>`;
+        }).join('')}
       </div>
     </div>`).join('') : `
     <div class="panel"><div class="empty">

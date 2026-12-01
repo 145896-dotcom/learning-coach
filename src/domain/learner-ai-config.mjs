@@ -3,6 +3,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { nowIso } from '../db.mjs';
 import { ensureLearnerCookieSecret } from './learner-session.mjs';
+import { CONSENT_TEXT_VERSION } from './consent.mjs';
 import { providerById, validateApiBaseUrl } from '../ai/providers.mjs';
 import { requestCompletion, extractJson } from '../ai/client.mjs';
 
@@ -138,9 +139,14 @@ export function saveLearnerAiConfig(db, learnerId, input = {}) {
       updated_at = excluded.updated_at
   `).run(learnerId, provider.id, protocol, urlCheck.url, model, apiKeyEnc, keyHint, enabled, now);
 
-  // 配好自己的 API 并启用时，自动开启本学习者的 consent_model，免去二次开关困惑
+  // 配好自己的 API 并启用时，自动开启本学习者的 consent_model，并补记同意变更流水
   if (enabled) {
+    const prev = db.prepare('SELECT consent_model FROM learners WHERE id = ?').get(learnerId);
     db.prepare('UPDATE learners SET consent_model = 1, consent_at = COALESCE(consent_at, ?) WHERE id = ?').run(now, learnerId);
+    if (prev && !prev.consent_model) {
+      db.prepare("INSERT INTO consent_events (learner_id, purpose, granted, text_version, actor, at) VALUES (?, 'model', 1, ?, 'student', ?)")
+        .run(learnerId, CONSENT_TEXT_VERSION, now);
+    }
   }
 
   return { ok: true, config: getPublicLearnerAiConfig(db, learnerId) };
@@ -167,6 +173,7 @@ function friendlyAiError(error) {
   const msg = String(error?.message || '连接失败');
   const code = error?.code || '';
   if (code === 'timeout') return '请求超时（超过 15 秒）：请检查网络连通性、代理或 Base URL 是否正确';
+  if (/redirect/i.test(msg)) return '接口返回了 HTTP 重定向（已拦截以保障安全），请直接填写最终的 HTTPS 接口地址';
   if (/401|403/.test(msg)) return '鉴权失败（HTTP 401/403）：请检查 API Key 是否正确、已激活或账户有可用余额';
   if (/404/.test(msg)) return '接口或模型不存在（HTTP 404）：请核对 Base URL 路径与模型名称（Model ID）';
   if (/429/.test(msg)) return '触发频率或配额限制（HTTP 429）：请稍后再试或检查供应商账户余额';
@@ -288,6 +295,7 @@ export async function fetchAvailableModels(db, learnerId, input = {}, { fetchImp
   try {
     const res = await fetchImpl(`${urlCheck.url}/models`, {
       method: 'GET',
+      redirect: 'error',
       headers: { authorization: `Bearer ${apiKey}` },
       signal: controller.signal,
     });

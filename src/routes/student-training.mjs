@@ -313,7 +313,7 @@ export default function registerTraining(router) {
       },
       assessment: assessment ? { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message), detail: assessment.detail } : null,
       turns: listTurns(ctx.db, attempt.id),
-      corrections: corrections.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at })),
+      corrections: corrections.map((c) => ({ id: c.id, body: c.body, errorTag: c.error_tag || '', createdAt: c.created_at })),
       // 已经订正过的，回看时也一并给出参考答案
       reference: corrections.length > 0 && attempt.stage === 'first' ? revealFor(exercise) : null,
     };
@@ -328,6 +328,16 @@ export default function registerTraining(router) {
     const question = typeof entry === 'object' ? entry.question || '看完提示，你打算先改哪一处？' : '看完提示，你打算先改哪一处？';
     const saved = appendTurn(ctx.db, attempt.id, { kind: 'hint', level, observation: text, question, source: 'rule' });
     bumpAttemptMetric(ctx.db, attempt.id, 'hint_count');
+    // 若该作答属于复习且首答刚按 rating=3 结案，使用提示后将复习评分收紧为 rating=2（0.7 倍间隔，最少 1 天）
+    if (attempt.review_item_id) {
+      const log = ctx.db.prepare('SELECT id, interval_days, rating FROM review_logs WHERE attempt_id = ? ORDER BY id DESC LIMIT 1').get(attempt.id);
+      if (log && Number(log.rating) === 3) {
+        const nextDays = Math.max(1, Math.round(Number(log.interval_days || 1) * 0.7));
+        const newDue = new Date(Date.now() + nextDays * 24 * 3600 * 1000).toISOString();
+        ctx.db.prepare('UPDATE review_logs SET rating = 2, interval_days = ?, due_at_after = ? WHERE id = ?').run(nextDays, newDue, log.id);
+        ctx.db.prepare('UPDATE review_items SET due_at = ?, updated_at = ? WHERE id = ?').run(newDue, nowIso(), attempt.review_item_id);
+      }
+    }
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), 'student', ctx.learner.anon_code, 'hint', String(attempt.id), JSON.stringify({ level }));
     return { turn: saved, level };
@@ -376,16 +386,20 @@ export default function registerTraining(router) {
     };
   });
 
+  const VALID_ERROR_TAGS = new Set(['scope_missed', 'concept_confused', 'boundary_missed', 'calc_typo']);
+
   router.post('/api/student/attempts/:id/correction', async (ctx) => {
     const { attempt, exercise } = ownTrainingAttempt(ctx, ctx.params.id);
     let body = String(ctx.body?.body ?? '').trim();
     if (!body) throw new HttpError(400, 'empty_body', '请先写下订正后的内容');
     if (body.length > 4000) throw new HttpError(400, 'too_long', '一次订正不要超过 4000 字');
     body = normalizeChoiceBody(exercise, body);
+    const rawTag = String(ctx.body?.errorTag || '').trim();
+    const errorTag = VALID_ERROR_TAGS.has(rawTag) ? rawTag : '';
     const info = ctx.db.prepare(`INSERT INTO attempts
-      (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
-      VALUES (?, ?, ?, ?, ?, 'correction', ?, 'rule', 0, ?)`)
-      .run(attempt.learner_id, attempt.participant_id, attempt.course_id, attempt.pack_version_id, attempt.exercise_id, body, nowIso());
+      (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, error_tag, created_at)
+      VALUES (?, ?, ?, ?, ?, 'correction', ?, 'rule', 0, ?, ?)`)
+      .run(attempt.learner_id, attempt.participant_id, attempt.course_id, attempt.pack_version_id, attempt.exercise_id, body, errorTag, nowIso());
     const assessment = assess(exercise, body);
     const correctionId = Number(info.lastInsertRowid);
     upsertAttemptMetrics(ctx.db, correctionId, {
@@ -402,11 +416,135 @@ export default function registerTraining(router) {
       }
     }
     return {
-      correction: { id: correctionId, body, createdAt: nowIso() },
+      correction: { id: correctionId, body, errorTag, createdAt: nowIso() },
       original: { id: attempt.id, body: attempt.body, createdAt: attempt.created_at },
       assessment: { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message) },
       // 已经订正过，这时给参考答案不算泄题
       reference: revealFor(exercise),
+    };
+  });
+
+  // ---- 课程内 10 题限时自测（Exam Mode）：绝不提前泄露答案，错题直达订正解锁解析 ----
+  router.get('/api/student/exam', async (ctx) => {
+    const courseCode = String(ctx.query.get('course') || '').trim();
+    const pack = activePack(ctx.db, courseCode);
+    if (!pack || pack.status !== 'published') throw new HttpError(404, 'pack_not_found', '这门课还没有已发布题包');
+    const learner = getLearner(ctx, { required: false });
+    const count = Math.max(1, Math.min(15, Number(ctx.query.get('count') || 10) || 10));
+    const rows = ctx.db.prepare(`
+      SELECT * FROM exercises
+      WHERE pack_version_id = ? AND role = 'training' AND kind IN ('choice', 'numeric', 'program')
+      ORDER BY sort_order, id
+    `).all(pack.id);
+    if (!rows.length) throw new HttpError(409, 'no_exam_items', '该课程暂无可用于限时自测的客观题');
+
+    const doneIds = new Set();
+    if (learner) {
+      for (const r of ctx.db.prepare("SELECT exercise_id FROM attempts WHERE learner_id = ? AND pack_version_id = ? AND stage = 'first'").all(learner.id, pack.id)) {
+        doneIds.add(r.exercise_id);
+      }
+    }
+    const todo = rows.filter((r) => !doneIds.has(r.id));
+    const pool = todo.length >= count ? todo : [...todo, ...rows.filter((r) => doneIds.has(r.id))];
+    // 均匀抽样覆盖更多章节
+    const step = Math.max(1, Math.floor(pool.length / count));
+    const picked = [];
+    const used = new Set();
+    for (let i = 0; i < pool.length && picked.length < count; i += step) {
+      if (!used.has(pool[i].id)) { picked.push(pool[i]); used.add(pool[i].id); }
+    }
+    for (const r of pool) {
+      if (picked.length >= count) break;
+      if (!used.has(r.id)) { picked.push(r); used.add(r.id); }
+    }
+    const items = picked.map((row) => {
+      const ex = parseExercise(row);
+      return {
+        id: ex.id,
+        code: ex.code,
+        kind: ex.kind,
+        title: ex.title,
+        material: ex.material,
+        question: ex.question,
+        requirement: ex.requirement,
+        options: ex.kind === 'choice' ? (ex.checker?.options || []).map((o) => ({ id: o.id, text: o.text })) : null,
+      };
+    });
+    return { course: courseCode, durationMinutes: 15, items };
+  });
+
+  router.post('/api/student/exam', async (ctx) => {
+    const learner = getLearner(ctx);
+    if (!learner.consent_share) throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录后再提交限时自测');
+    const courseCode = String(ctx.body?.course || '').trim();
+    const pack = activePack(ctx.db, courseCode);
+    if (!pack || pack.status !== 'published') throw new HttpError(404, 'pack_not_found', '该课程当前不可用');
+    const answers = Array.isArray(ctx.body?.answers) ? ctx.body.answers.slice(0, 15) : [];
+    if (!answers.length) throw new HttpError(400, 'empty_answers', '请至少作答 1 道题后再交卷');
+    const elapsedSec = Math.max(0, Math.min(7200, Number(ctx.body?.elapsedSec) || 0));
+    const participant = participantFor(ctx.db, learner, courseCode);
+    const createdAt = nowIso();
+    const results = [];
+    let correct = 0;
+
+    for (const ans of answers) {
+      const exerciseId = Number(ans?.exerciseId);
+      const rawBody = String(ans?.body ?? '').trim();
+      if (!exerciseId || !rawBody) continue;
+      let exercise;
+      try { exercise = exerciseWithPack(ctx.db, exerciseId); } catch { continue; }
+      if (exercise.packVersionId !== pack.id || exercise.role !== 'training') continue;
+      let body = rawBody;
+      if (exercise.kind === 'choice') {
+        const picked = chooseOption(exercise, rawBody);
+        if (!picked) continue;
+        body = picked;
+      }
+      const assessment = assess(exercise, body);
+      if (assessment.verdict === 'accept') correct += 1;
+
+      const existing = ctx.db.prepare("SELECT id FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'")
+        .get(learner.id, exerciseId);
+      let attemptId = existing?.id || null;
+      if (!attemptId) {
+        try {
+          const info = ctx.db.prepare(`INSERT INTO attempts
+            (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+            VALUES (?, ?, ?, ?, ?, 'first', ?, 'rule', 0, ?)`)
+            .run(learner.id, participant?.id ?? null, courseCode, pack.id, exerciseId, body, createdAt);
+          attemptId = Number(info.lastInsertRowid);
+          recordFirstAttemptMetrics(ctx.db, attemptId, assessment, Math.round(elapsedSec / answers.length));
+          recordScaffoldedEvidence(ctx.db, attemptId, assessment.verdict === 'accept' ? 1 : 0);
+          if (assessment.verdict === 'deny') {
+            ensureReviewItems(ctx.db, { learnerId: learner.id, exerciseId, reason: 'exam_deny' });
+          }
+          const turn = await coachReply({ exercise, assessment, attempt: { body }, history: [], mode: 'rule', round: 0 });
+          appendTurn(ctx.db, attemptId, { kind: 'feedback', observation: turn.observation, question: turn.question, source: turn.source });
+        } catch (err) {
+          if (isUniqueConstraintError(err)) {
+            attemptId = ctx.db.prepare("SELECT id FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'").get(learner.id, exerciseId)?.id || null;
+          } else {
+            throw err;
+          }
+        }
+      }
+      results.push({
+        exerciseId,
+        code: exercise.code,
+        title: exercise.title,
+        attemptId,
+        verdict: assessment.verdict,
+        findings: (assessment.findings || []).map((f) => f.message),
+      });
+    }
+    if (!results.length) throw new HttpError(400, 'empty_answers', '没有有效的作答内容');
+    recordCourseMilestone(ctx.db, { learnerId: learner.id, courseCode });
+    return {
+      total: results.length,
+      correct,
+      accuracyPct: Math.round((correct / results.length) * 100),
+      elapsedSec,
+      results,
     };
   });
 

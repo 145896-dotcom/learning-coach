@@ -1,8 +1,8 @@
 import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
 import { renderTodayView } from './views/today.js';
-import { renderCourseGrid, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal } from './views/courses.js';
+import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
 import {
-  renderLibraryView, renderBookModal, loadLibrary, loadShelf, loadAllBookNotes,
+  renderLibraryView, renderBookModal, renderAllNotesItems, loadLibrary, loadShelf, loadAllBookNotes,
   openBook, closeBook, setShelfStatus, setShelfProgress, removeFromShelf,
   borrowBook, returnBook, addBookNote, deleteBookNote, refreshLibraryResults,
 } from './views/library.js';
@@ -70,7 +70,7 @@ function totalMasteredCount() {
 }
 
 function totalProgressCount() {
-  return state.progress.reduce((sum, c) => sum + c.items.length, 0);
+  return state.progress.reduce((sum, c) => sum + c.items.filter((i) => i.first).length, 0);
 }
 
 async function loadWeeklyReport() {
@@ -120,6 +120,50 @@ async function loadDashboardData() {
   if (state.masteryCourse) await loadMasteryDetail(state.masteryCourse);
 }
 
+let examTick = null;
+function stopExamTimer() {
+  if (examTick) { clearInterval(examTick); examTick = null; }
+}
+function startExamTimer() {
+  stopExamTimer();
+  examTick = setInterval(() => {
+    const ex = state.examSession;
+    if (!ex || ex.result) { stopExamTimer(); return; }
+    const elapsed = Math.floor((Date.now() - ex.startedAt) / 1000);
+    ex.timerLeftSec = Math.max(0, ex.durationSec - elapsed);
+    const el = document.getElementById('exam-timer');
+    if (el) {
+      const m = String(Math.floor(ex.timerLeftSec / 60)).padStart(2, '0');
+      const s = String(ex.timerLeftSec % 60).padStart(2, '0');
+      el.textContent = `${m}:${s}`;
+    }
+    if (ex.timerLeftSec === 0) {
+      stopExamTimer();
+      toast('15 分钟限时已到，请尽快交卷查看成绩单');
+    }
+  }, 1000);
+}
+
+async function restoreFromHash() {
+  const h = window.location.hash.replace(/^#/, '');
+  if (!h) return;
+  const [seg, arg] = h.split('/');
+  try {
+    if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
+    if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
+    if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
+    const simple = ['today', 'ask', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
+    if (simple.includes(seg)) {
+      state.nav = seg;
+      if (seg === 'courses') state.subview = 'grid';
+      if (seg === 'ask') await loadCustomQuestions();
+      if (seg === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
+      if (seg === 'ai-config') await loadAiConfig();
+      if (seg === 'privacy') await loadPrivacy();
+    }
+  } catch { /* 无效深链回退默认首页 */ }
+}
+
 async function boot() {
   try {
     let data;
@@ -141,6 +185,7 @@ async function boot() {
     if (state.learner) {
       state.retestCourse = state.learner.participant?.courseId || state.courses[0]?.code || 'english';
       await loadDashboardData();
+      await restoreFromHash();
     }
     render();
   } catch (error) {
@@ -265,6 +310,7 @@ function renderMainView() {
   }
   if (state.subview === 'exercise') return renderExercise();
   if (state.subview === 'attempt') return renderAttempt();
+  if (state.subview === 'exam') return renderExamView();
   return renderCourseGrid();
 }
 
@@ -616,18 +662,22 @@ root.addEventListener('click', async (event) => {
   }
   if (action === 'save-pin') {
     const pin = document.getElementById('pin-input')?.value.trim() || '';
+    const currentPin = document.getElementById('current-pin-input')?.value.trim() || '';
+    if (state.learner?.hasPin && !currentPin) { toast('请先输入当前正在使用的保护口令', 'error'); return; }
     if (pin.length < 4) { toast('保护口令至少需要 4 位字符', 'error'); return; }
     await withBusy(el, async () => {
-      const res = await api('/api/student/pin', { method: 'POST', body: { pin } });
+      const res = await api('/api/student/pin', { method: 'POST', body: { pin, currentPin } });
       state.learner = res.learner;
-      toast('保护口令已开启');
+      toast('保护口令已更新');
       render();
     });
     return;
   }
   if (action === 'clear-pin') {
+    const currentPin = document.getElementById('current-pin-input')?.value.trim() || '';
+    if (state.learner?.hasPin && !currentPin) { toast('请先输入当前正在使用的保护口令', 'error'); return; }
     await withBusy(el, async () => {
-      const res = await api('/api/student/pin', { method: 'POST', body: { pin: '' } });
+      const res = await api('/api/student/pin', { method: 'POST', body: { pin: '', currentPin } });
       state.learner = res.learner;
       toast('已关闭保护口令');
       render();
@@ -929,8 +979,80 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'pick-course') { await withBusy(el, () => openCourse(el.dataset.code)); return; }
-  if (action === 'back-home') { state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; render(); return; }
+  if (action === 'open-retest-course') {
+    stopExamTimer();
+    state.nav = 'retest';
+    state.railOpen = false;
+    state.focusMode = false;
+    await loadRetest(el.dataset.course);
+    render();
+    return;
+  }
+  if (action === 'pick-error-tag') {
+    const tag = el.dataset.tag || '';
+    state.selectedErrorTag = state.selectedErrorTag === tag ? '' : tag;
+    render();
+    return;
+  }
+  if (action === 'start-exam') {
+    const courseCode = el.dataset.course || state.course;
+    if (!courseCode) return;
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/exam?course=${encodeURIComponent(courseCode)}&count=10`);
+      state.course = courseCode;
+      state.nav = 'courses';
+      state.subview = 'exam';
+      state.examSession = {
+        course: courseCode,
+        items: data.items || [],
+        startedAt: Date.now(),
+        durationSec: (data.durationMinutes || 15) * 60,
+        timerLeftSec: (data.durationMinutes || 15) * 60,
+        result: null,
+      };
+      startExamTimer();
+      render();
+    });
+    return;
+  }
+  if (action === 'submit-exam') {
+    const exam = state.examSession;
+    if (!exam) return;
+    const cards = [...document.querySelectorAll('.exam-q-card')];
+    const answers = [];
+    for (const card of cards) {
+      const exId = Number(card.dataset.examExId);
+      const isChoice = card.dataset.examChoice === '1';
+      const body = isChoice
+        ? (card.querySelector(`input[name="exam-choice-${exId}"]:checked`)?.value || '')
+        : (document.getElementById(`exam-input-${exId}`)?.value || '');
+      if (body.trim()) answers.push({ exerciseId: exId, body: body.trim() });
+    }
+    if (!answers.length) { toast('请至少作答 1 道题后再交卷', 'error'); return; }
+    if (answers.length < cards.length && !window.confirm(`还有 ${cards.length - answers.length} 题未作答，确认现在交卷吗？`)) return;
+    await withBusy(el, async () => {
+      if (!state.learner.consentShare) {
+        await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(state.learner.consentModel) } });
+        state.learner.consentShare = true;
+      }
+      const elapsedSec = Math.round((Date.now() - exam.startedAt) / 1000);
+      const res = await api('/api/student/exam', {
+        method: 'POST',
+        body: { course: exam.course, elapsedSec, answers },
+      });
+      stopExamTimer();
+      state.examSession.result = res;
+      toast(`交卷完成：答对 ${res.correct}/${res.total} 题（${res.accuracyPct}%）`);
+      await Promise.all([loadProgress(), loadReviewQueue(), loadWeeklyReport()]);
+      const bootData = await api('/api/student/bootstrap').catch(() => null);
+      if (bootData?.courses) state.courses = bootData.courses;
+      render();
+    });
+    return;
+  }
+  if (action === 'back-home') { stopExamTimer(); state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; render(); return; }
   if (action === 'back-course') {
+    stopExamTimer();
     state.focusMode = false;
     if (!state.course) { state.subview = 'grid'; render(); return; }
     if (!state.exercises.length) { await withBusy(el, () => openCourse(state.course)); return; }
@@ -972,6 +1094,12 @@ root.addEventListener('click', async (event) => {
         },
       });
       if (data.alreadySubmitted) toast('展示已保存的首次记录');
+      else {
+        const hitEx = state.exercises.find((item) => item.id === state.exercise.id);
+        if (hitEx) { hitEx.attempted = true; hitEx.attemptId = data.attempt.id; }
+        const hitCourse = state.courses.find((c) => c.code === state.course);
+        if (hitCourse) hitCourse.attemptedCount = Math.min(hitCourse.trainingCount || 999999, (hitCourse.attemptedCount || 0) + 1);
+      }
       if (data.review?.updated) {
         toast(`复习完成：${data.review.intervalDays} 天后再复习`);
         state.reviewItemId = null;
@@ -1026,7 +1154,11 @@ root.addEventListener('click', async (event) => {
     if (!body.trim()) { toast(isChoice ? '请选一项作为订正' : '请先写下订正内容', 'error'); return; }
     await withBusy(el, async () => {
       const elapsedSec = state.exerciseStartedAt ? Math.round((Date.now() - state.exerciseStartedAt) / 1000) : null;
-      const data = await api(`/api/student/attempts/${state.attempt.id}/correction`, { method: 'POST', body: { body, elapsedSec } });
+      const data = await api(`/api/student/attempts/${state.attempt.id}/correction`, {
+        method: 'POST',
+        body: { body, elapsedSec, errorTag: state.selectedErrorTag || '' },
+      });
+      state.selectedErrorTag = '';
       clearDraft(`corr:${state.attempt.id}`);
       state.corrections = [...state.corrections, data.correction];
       state.reference = data.reference || state.reference;
@@ -1194,12 +1326,45 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+let notesSearchTimer = null;
+let notesSearchSeq = 0;
+
+function triggerSearchUpdate(target) {
+  if (!target) return;
+  if (target.id === 'course-filter') {
+    state.courseFilter = target.value;
+    const box = document.getElementById('course-grid-cards');
+    if (box) box.innerHTML = renderCourseCards();
+    return;
+  }
+  if (target.id === 'lib-q') { state.libraryQuery = target.value; refreshLibraryResults(); return; }
+  if (target.id === 'all-notes-q') {
+    state.allNotesQuery = target.value;
+    clearTimeout(notesSearchTimer);
+    const seq = ++notesSearchSeq;
+    notesSearchTimer = setTimeout(() => {
+      loadAllBookNotes().then(() => {
+        if (seq !== notesSearchSeq) return;
+        const box = document.getElementById('all-notes-results');
+        if (box) box.innerHTML = renderAllNotesItems();
+      });
+    }, 250);
+    return;
+  }
+  if (target.id === 'exercise-filter') { state.exerciseFilter = target.value; state.exerciseLimit = PAGE_SIZE; renderExerciseItems(); }
+}
+
+root.addEventListener('compositionend', (event) => {
+  triggerSearchUpdate(event.target);
+});
+
 root.addEventListener('input', (event) => {
   if (event.target.id === 'entry-code') { state.entryCode = event.target.value; return; }
-  if (event.target.id === 'course-filter') { state.courseFilter = event.target.value; render(); return; }
-  if (event.target.id === 'lib-q') { state.libraryQuery = event.target.value; refreshLibraryResults(); return; }
-  if (event.target.id === 'all-notes-q') { state.allNotesQuery = event.target.value; loadAllBookNotes().then(() => render()); return; }
-  if (event.target.id === 'exercise-filter') { state.exerciseFilter = event.target.value; state.exerciseLimit = PAGE_SIZE; renderExerciseItems(); return; }
+  if (['course-filter', 'lib-q', 'all-notes-q', 'exercise-filter'].includes(event.target.id)) {
+    if (event.isComposing) return;
+    triggerSearchUpdate(event.target);
+    return;
+  }
   if (event.target.id === 'shelf-progress-range') {
     const label = document.getElementById('shelf-progress-label');
     if (label) label.textContent = `${event.target.value}%`;

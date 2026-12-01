@@ -388,3 +388,53 @@ test('v4 回归：推理过程透传至 coach_turns；隐私导出含自带题/�
   assert.equal(exported.aiConfig.hasKey, true);
   assert.ok(!JSON.stringify(exported).includes(secretKey), '导出 JSON 绝不能泄露明文 API Key');
 });
+
+test('v5 回归：SSRF 拦 IPv6 映射与禁重定向；BYOK 自动授权写 consent_events；richText 围栏代码块隔离 $', async () => {
+  const { validateApiBaseUrl } = await import('../src/ai/providers.mjs');
+  const { requestCompletion, withAiContext } = await import('../src/ai/client.mjs');
+  const { saveLearnerAiConfig, fetchAvailableModels } = await import('../src/domain/learner-ai-config.mjs');
+  const { richText } = await import('../public/lib/core.js');
+
+  // 1. IPv6 内网与 IPv4 映射地址拦截
+  assert.equal(validateApiBaseUrl('https://[::ffff:127.0.0.1]/v1').ok, false);
+  assert.equal(validateApiBaseUrl('https://[::ffff:7f00:1]/v1').ok, false);
+  assert.equal(validateApiBaseUrl('https://[fc00::1]/v1').ok, false);
+  assert.equal(validateApiBaseUrl('https://[fe80::1]/v1').ok, false);
+  assert.equal(validateApiBaseUrl('https://100.64.0.1/v1').ok, false);
+
+  // 2. BYOK 启用自动开启 consent_model 时必须写 consent_events
+  const learner = makeLearner('AI-V5-01');
+  db.prepare('UPDATE learners SET consent_model = 0 WHERE id = ?').run(learner.id);
+  saveLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-chat', apiKey: 'sk-v5-123456' });
+  const ce = db.prepare("SELECT * FROM consent_events WHERE learner_id = ? AND purpose = 'model'").all(learner.id);
+  assert.equal(ce.length, 1);
+  assert.equal(ce[0].granted, 1);
+
+  // 3. requestCompletion 与 fetchAvailableModels 均传递 redirect: 'error'
+  let reqRedirect = null;
+  await withAiContext({ db, learnerId: learner.id, purpose: 'v5_redirect' }, () => (
+    requestCompletion({
+      system: 'sys',
+      user: 'hi',
+      fetchImpl: async (_url, init) => {
+        reqRedirect = init.redirect;
+        return { ok: true, status: 200, async json() { return { choices: [{ message: { content: 'ok' } }] }; } };
+      },
+    })
+  ));
+  assert.equal(reqRedirect, 'error');
+
+  let modelsRedirect = null;
+  await fetchAvailableModels(db, learner.id, {}, {
+    fetchImpl: async (_url, init) => {
+      modelsRedirect = init.redirect;
+      return { ok: true, status: 200, async json() { return { data: [{ id: 'deepseek-chat' }] }; } };
+    },
+  });
+  assert.equal(modelsRedirect, 'error');
+
+  // 4. richText 围栏代码块安全转义且不被 $ 拆坏
+  const html = richText('示例：\n```bash\necho $HOME and $USER <script>\n```\n行内 `x >= 0`');
+  assert.ok(html.includes('<pre class="code-block"><code>echo $HOME and $USER &lt;script&gt;</code></pre>'));
+  assert.ok(html.includes('<code class="inline-code">x &gt;= 0</code>'));
+});

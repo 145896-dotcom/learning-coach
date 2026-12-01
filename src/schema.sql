@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS attempts (
   explanation     TEXT NOT NULL DEFAULT '',
   mode            TEXT NOT NULL DEFAULT 'rule' CHECK (mode IN ('rule','model')),
   early           INTEGER NOT NULL DEFAULT 0,
+  error_tag       TEXT NOT NULL DEFAULT '',
   client_nonce    TEXT,
   created_at      TEXT NOT NULL
 );

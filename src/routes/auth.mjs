@@ -21,13 +21,14 @@ function rateLimited(key) {
 export default function register(router) {
   router.post('/api/auth/login', async (ctx) => {
     const { username, password } = ctx.body || {};
-    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim()) {
+    const cleanUser = typeof username === 'string' ? username.trim() : '';
+    if (!cleanUser || typeof password !== 'string') {
       throw new HttpError(400, 'invalid_credentials', '请输入账号和口令');
     }
-    if (rateLimited(`${ctx.ipHash}:${username}`)) {
+    if (rateLimited(`${ctx.ipHash}:${cleanUser.toLowerCase()}`)) {
       throw new HttpError(429, 'too_many_attempts', '尝试次数过多，请 10 分钟后再试');
     }
-    const user = ctx.db.prepare('SELECT * FROM users WHERE username = ? AND active = 1').get(username.trim());
+    const user = ctx.db.prepare('SELECT * FROM users WHERE username = ? AND active = 1').get(cleanUser);
     if (!user || !verifyPassword(password, user.password_hash)) {
       throw new HttpError(401, 'invalid_credentials', '账号或口令不正确');
     }

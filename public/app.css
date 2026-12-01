@@ -1612,3 +1612,25 @@ pre.summary {
 .reasoning-box summary:hover {
   color: var(--ink-2);
 }
+
+.code-block {
+  margin: 8px 0;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: #0a0b10;
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #e2e8f0;
+  white-space: pre;
+}
+.inline-code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #c7d2fe;
+}

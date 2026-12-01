@@ -75,6 +75,8 @@ export const state = {
   exerciseKpFilter: 0,
   exerciseStatusFilter: 'all',
   exerciseLimit: PAGE_SIZE,
+  selectedErrorTag: '',
+  examSession: null,
   railOpen: false,
 };
 
@@ -181,14 +183,30 @@ export function renderTex(tex, displayMode) {
   return `<code class="tex-fallback">${esc(tex)}</code>`;
 }
 
-export function richText(value) {
-  const raw = String(value ?? '');
-  if (!raw.includes('$')) return esc(raw);
-  const parts = raw.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
+function renderInlineText(segment) {
+  const renderCodeAndEsc = (text) => {
+    if (!text.includes('`')) return esc(text);
+    const parts = text.split(/(`[^`\n]+`)/g);
+    return parts.map((p, idx) => (idx % 2 === 1 ? `<code class="inline-code">${esc(p.slice(1, -1))}</code>` : esc(p))).join('');
+  };
+  if (!segment.includes('$')) return renderCodeAndEsc(segment);
+  const parts = segment.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
   return parts.map((part, index) => {
-    if (index % 2 === 0) return esc(part);
+    if (index % 2 === 0) return renderCodeAndEsc(part);
     const display = part.startsWith('$$');
     return renderTex(display ? part.slice(2, -2) : part.slice(1, -1), display);
+  }).join('');
+}
+
+export function richText(value) {
+  const raw = String(value ?? '');
+  if (!raw.includes('```')) return renderInlineText(raw);
+  const blocks = raw.split(/(```[\w+-]*\r?\n[\s\S]*?```)/g);
+  return blocks.map((block, index) => {
+    if (index % 2 === 0) return renderInlineText(block);
+    const m = block.match(/^```([\w+-]*)\r?\n([\s\S]*?)```$/);
+    const body = m ? m[2].replace(/\r?\n$/, '') : block.slice(3, -3);
+    return `<pre class="code-block"><code>${esc(body)}</code></pre>`;
   }).join('');
 }
 

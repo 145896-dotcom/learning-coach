@@ -1,5 +1,37 @@
 import { state, esc, richText, fmtTime } from '../lib/core.js';
 
+function renderExistingRetestItems(items) {
+  if (!items || !items.length) return '';
+  return `
+    <div class="stack" style="margin-top:14px">
+      ${items.map((item) => {
+        const badge = item.verdict === 'pass'
+          ? '<span class="badge badge-ok">已达标</span>'
+          : item.verdict === 'fail'
+            ? '<span class="badge badge-danger">未达标</span>'
+            : '<span class="badge badge-neutral">待评阅</span>';
+        return `
+        <div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-elevated)">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div class="row tight">
+              <span class="mono tiny muted">${esc(item.code || `#${item.id}`)}</span>
+              <strong class="small">${esc(item.title || '独立复测题')}</strong>
+              ${badge}
+              ${item.late ? '<span class="badge badge-warn">迟测</span>' : ''}
+            </div>
+            <span class="tiny muted">${fmtTime(item.createdAt)}</span>
+          </div>
+          <div class="code-box">${esc(item.body)}</div>
+          <div class="row" style="justify-content:flex-end;margin-top:10px">
+            ${item.appealed
+              ? '<span class="badge badge-info">已申请 AI 复议</span>'
+              : `<button class="btn btn-sm btn-ghost" data-action="appeal-retest" data-id="${item.id}">对判分有疑问？申请 AI 复议</button>`}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+
 export function renderRetestView() {
   const r = state.retest;
   const selectHtml = `
@@ -7,20 +39,20 @@ export function renderRetestView() {
       ${state.courses.map((c) => `<option value="${esc(c.code)}" ${state.retestCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
     </select>`;
 
+  const existingItems = Array.isArray(r?.existingItems) && r.existingItems.length
+    ? r.existingItems
+    : (r?.existing ? [{ id: r.existing.id, code: '', title: '独立复测', body: r.existing.body, createdAt: r.existing.createdAt, late: r.existing.late, verdict: r.existing.verdict || 'pending', appealed: false }] : []);
+
   let cardBody = '';
   if (!r) {
     cardBody = '<div class="empty">正在读取复测状态…</div>';
   } else if (!r.available) {
     cardBody = `<div class="notice notice-info">${esc(r.reason)}</div>`;
-  } else if (r.existing) {
+  } else if (!r.open && existingItems.length) {
     cardBody = `
-      <div class="notice notice-ok"><strong>已提交并锁定</strong> · 提交时间 ${fmtTime(r.existing.createdAt)}</div>
-      ${r.existing.late ? '<div class="notice notice-warn" style="margin-top:10px">本次测验提交于应测时刻之后的迟测窗口：判定照常，但统计里会单列为迟测。</div>' : ''}
-      <div class="section-label" style="margin-top:16px">你的测验作答</div>
-      <div class="code-box">${esc(r.existing.body)}</div>
-      <div class="row" style="justify-content:flex-end;margin-top:14px">
-        <button class="btn btn-sm btn-ghost" data-action="appeal-retest" data-id="${r.existing.id}">对判分有疑问？申请 AI 复议</button>
-      </div>`;
+      <div class="notice notice-ok"><strong>已提交并锁定（共 ${existingItems.length} 题）</strong> · ${esc(r.reason || '本轮复测已锁定')}</div>
+      ${r.dueAt && !r.open ? `<div class="tiny muted" style="margin-top:8px">下一轮滚动 48h 留存测验解锁时刻：${fmtTime(r.dueAt)}</div>` : ''}
+      ${renderExistingRetestItems(existingItems)}`;
   } else if (!r.open) {
     cardBody = `
       <div class="notice notice-warn">
@@ -98,10 +130,15 @@ export function renderRetestView() {
 
   return `
   <div class="page-header">
-    <div><h1>48 小时独立复测</h1><p>练习结束满 48 小时由服务端解锁，检验长期掌握情况。</p></div>
+    <div><h1>48 小时独立复测</h1><p>练习结束满 48 小时由服务端解锁，支持滚动微复测累计独立掌握证据。</p></div>
     ${selectHtml}
   </div>
-  <div class="panel">${cardBody}</div>`;
+  <div class="panel">${cardBody}</div>
+  ${r?.open && existingItems.length ? `
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-head"><h3>历史已锁定复测记录</h3><span class="tiny muted">共 ${existingItems.length} 题</span></div>
+    ${renderExistingRetestItems(existingItems)}
+  </div>` : ''}`;
 }
 
 export function renderFavoritesView() {
@@ -252,7 +289,8 @@ export function renderPrivacyView() {
     </div>
     <p class="tiny muted" style="margin:0 0 12px">如果你保存了自己的付费 AI API Key，强烈建议设置 4–20 位保护口令；跨设备输入你的通行码时必须核对口令才能进入。</p>
     <div class="row">
-      <input id="pin-input" type="password" class="grow" placeholder="${state.learner?.hasPin ? '输入新口令以修改（留空并点清除可关闭）' : '输入 4–20 位保护口令'}" autocomplete="new-password">
+      ${state.learner?.hasPin ? '<input id="current-pin-input" type="password" placeholder="当前口令（必填）" autocomplete="current-password" style="max-width:180px">' : ''}
+      <input id="pin-input" type="password" class="grow" placeholder="${state.learner?.hasPin ? '输入新口令（4–20 位）' : '输入 4–20 位保护口令'}" autocomplete="new-password">
       <button class="btn btn-primary" data-action="save-pin">${state.learner?.hasPin ? '更新口令' : '开启保护'}</button>
       ${state.learner?.hasPin ? '<button class="btn btn-sm btn-ghost" data-action="clear-pin">关闭保护</button>' : ''}
     </div>

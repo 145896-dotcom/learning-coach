@@ -128,6 +128,7 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
       if (!reasoningMode) payload.temperature = 0.2;
       response = await fetchImpl(`${cleanBase}/messages`, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'content-type': 'application/json',
           'x-api-key': apiKey,
@@ -148,6 +149,7 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
       if (!reasoningMode) payload.temperature = 0.2;
       response = await fetchImpl(`${cleanBase}/chat/completions`, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${apiKey}`,

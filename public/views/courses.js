@@ -1,6 +1,6 @@
 import { state, PAGE_SIZE, COURSE_CATS, categoryOf, kindLabel, esc, richText, fmtTime, verdictBadge, getDraft } from '../lib/core.js';
 
-export function renderCourseGrid() {
+export function renderCourseCards() {
   const kw = state.courseFilter.trim().toLowerCase();
   const visible = state.courses.filter((c) => {
     const cat = categoryOf(c.code);
@@ -8,7 +8,33 @@ export function renderCourseGrid() {
     if (kw && !`${c.name} ${c.summary} ${c.code}`.toLowerCase().includes(kw)) return false;
     return true;
   });
+  if (!visible.length) return '<div class="empty">没有匹配的课程，试试切换分类或清空搜索词。</div>';
+  return `
+  <div class="bento-grid">
+    ${visible.map((c) => {
+      const hasPack = c.pack && c.pack.status === 'published' && c.trainingCount > 0;
+      const cat = categoryOf(c.code);
+      const done = c.attemptedCount || 0;
+      const pct = hasPack ? Math.min(100, Math.round((done / c.trainingCount) * 100)) : 0;
+      return `
+      <button class="bento-card" data-action="pick-course" data-code="${esc(c.code)}" ${hasPack ? '' : 'disabled'}>
+        <div class="bento-top">
+          <span class="bento-cat" data-cat="${cat.key}">${cat.label}</span>
+          ${done > 0 ? `<span class="badge badge-ok">已练 ${done}</span>` : ''}
+        </div>
+        <h3>${esc(c.name)}</h3>
+        <p>${esc(c.summary)}</p>
+        ${done > 0 ? `<div class="shelf-progress" style="margin:6px 0"><div class="shelf-progress-bar" style="width:${Math.max(4, pct)}%"></div></div>` : ''}
+        <div class="bento-foot">
+          <span class="mono">${hasPack ? `${c.trainingCount} 道题` : '暂未开放'}</span>
+          <span class="go">${hasPack ? '进入 →' : '敬请期待'}</span>
+        </div>
+      </button>`;
+    }).join('')}
+  </div>`;
+}
 
+export function renderCourseGrid() {
   const catCounts = { all: state.courses.length };
   for (const c of state.courses) {
     const k = categoryOf(c.code).key;
@@ -34,29 +60,7 @@ export function renderCourseGrid() {
       </button>`).join('')}
   </div>
 
-  ${visible.length ? `
-  <div class="bento-grid">
-    ${visible.map((c) => {
-      const hasPack = c.pack && c.pack.status === 'published' && c.trainingCount > 0;
-      const cat = categoryOf(c.code);
-      const done = c.attemptedCount || 0;
-      const pct = hasPack ? Math.min(100, Math.round((done / c.trainingCount) * 100)) : 0;
-      return `
-      <button class="bento-card" data-action="pick-course" data-code="${esc(c.code)}" ${hasPack ? '' : 'disabled'}>
-        <div class="bento-top">
-          <span class="bento-cat" data-cat="${cat.key}">${cat.label}</span>
-          ${done > 0 ? `<span class="badge badge-ok">已练 ${done}</span>` : ''}
-        </div>
-        <h3>${esc(c.name)}</h3>
-        <p>${esc(c.summary)}</p>
-        ${done > 0 ? `<div class="shelf-progress" style="margin:6px 0"><div class="shelf-progress-bar" style="width:${Math.max(4, pct)}%"></div></div>` : ''}
-        <div class="bento-foot">
-          <span class="mono">${hasPack ? `${c.trainingCount} 道题` : '暂未开放'}</span>
-          <span class="go">${hasPack ? '进入 →' : '敬请期待'}</span>
-        </div>
-      </button>`;
-    }).join('')}
-  </div>` : '<div class="empty">没有匹配的课程，试试切换分类或清空搜索词。</div>'}`;
+  <div id="course-grid-cards">${renderCourseCards()}</div>`;
 }
 
 export function renderExerciseList(course) {
@@ -70,6 +74,7 @@ export function renderExerciseList(course) {
       <p>共 ${state.exercises.length} 道训练题${ms ? ` · 48h 留存测验进度 ${Math.min(ms.completedCount, ms.threshold)}/${ms.threshold}${ms.completedAt ? '（已自动排期）' : ''}` : ''}</p>
     </div>
     <div class="row tight">
+      <button class="btn btn-sm" data-action="start-exam" data-course="${esc(course.code)}">⏱️ 10 题限时自测</button>
       <button class="btn btn-sm btn-primary" data-action="random-exercise">🎲 随机抽一题</button>
       ${state.exercises.length > PAGE_SIZE ? `
       <div class="search-box">
@@ -315,6 +320,16 @@ export function renderAttempt() {
         <div class="field">
           <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。">${esc(getDraft(`corr:${attempt.id}`))}</textarea>
         </div>`}
+        <div class="row tight" style="margin:10px 0 12px;flex-wrap:wrap">
+          <span class="tiny muted">错因归因（可选）：</span>
+          ${[
+            ['scope_missed', '审题漏限定词'],
+            ['concept_confused', '概念公式记混'],
+            ['boundary_missed', '临界值漏检'],
+            ['calc_typo', '计算或拼写笔误'],
+          ].map(([key, label]) => `
+            <button type="button" class="chip chip-btn ${state.selectedErrorTag === key ? 'chip-shelf' : ''}" data-action="pick-error-tag" data-tag="${key}">${label}</button>`).join('')}
+        </div>
         <div class="row" style="justify-content:flex-end">
           <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
         </div>
@@ -324,9 +339,10 @@ export function renderAttempt() {
         <div class="stack">
           ${state.corrections.map((c, i) => {
             const picked = isChoice ? ex.options.find((o) => String(o.id).toUpperCase() === String(c.body || '').trim().toUpperCase()) : null;
+            const tagMap = { scope_missed: '审题漏限定词', concept_confused: '概念公式记混', boundary_missed: '临界值漏检', calc_typo: '计算或拼写笔误' };
             return `
             <div>
-              <div class="tiny muted" style="margin-bottom:5px">订正 ${i + 1} · ${fmtTime(c.createdAt)}</div>
+              <div class="tiny muted" style="margin-bottom:5px">订正 ${i + 1} · ${fmtTime(c.createdAt)}${c.errorTag && tagMap[c.errorTag] ? ` · <span class="badge badge-neutral">${tagMap[c.errorTag]}</span>` : ''}</div>
               <div class="material-box ${picked ? '' : 'mono'}" style="border-left-color:var(--ok)">${picked ? `<strong>${esc(picked.id)}.</strong> ${richText(picked.text)}` : esc(c.body)}</div>
             </div>`;
           }).join('')}
@@ -444,5 +460,82 @@ export function renderGuideModal() {
         <button class="btn btn-sm btn-primary" data-action="course-gen-variant" data-course="${esc(g.courseId)}" data-kp="${g.kpId}">✨ 就这个考点让 AI 老师现出 1 道新题</button>
       </div>
     </div>
+  </div>`;
+}
+
+export function renderExamView() {
+  const exam = state.examSession;
+  if (!exam) return '<div class="empty">还没有开启限时自测</div>';
+  const course = state.courses.find((c) => c.code === exam.course);
+  const mins = String(Math.floor((exam.timerLeftSec || 0) / 60)).padStart(2, '0');
+  const secs = String((exam.timerLeftSec || 0) % 60).padStart(2, '0');
+
+  if (exam.result) {
+    const r = exam.result;
+    return `
+    <div class="page-header">
+      <div>
+        <h1>限时自测成绩单 · ${esc(course?.name || exam.course)}</h1>
+        <p>共作答 ${r.total} 题，答对 ${r.correct} 题（正确率 ${r.accuracyPct}%），用时 ${Math.floor((r.elapsedSec || 0) / 60)} 分 ${(r.elapsedSec || 0) % 60} 秒。错题已自动加入错题复习队列，点击下方按钮进入苏格拉底订正解锁解析。</p>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm" data-action="back-course">返回题单</button>
+        <button class="btn btn-sm btn-primary" data-action="start-exam" data-course="${esc(exam.course)}">再测一轮</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="issue-list">
+        ${(r.results || []).map((item, idx) => `
+          <div class="issue-row" style="cursor:default;align-items:center">
+            <span class="issue-code">${idx + 1}. ${esc(item.code)}</span>
+            <span class="issue-title">${esc(item.title)}</span>
+            ${item.verdict === 'accept'
+              ? '<span class="badge badge-ok">答对</span>'
+              : '<span class="badge badge-danger">待订正</span>'}
+            ${item.attemptId && item.verdict !== 'accept'
+              ? `<button class="btn btn-xs btn-primary" data-action="resume-attempt" data-id="${item.attemptId}">去订正解锁解析 →</button>`
+              : ''}
+          </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  return `
+  <div class="page-header">
+    <div>
+      <h1>⏱️ 限时摸底自测 · ${esc(course?.name || exam.course)}</h1>
+      <p>共 ${exam.items.length} 道客观题 · 独立作答无提示，交卷后自动判分并将错题加入复习队列。</p>
+    </div>
+    <div class="row">
+      <span class="badge badge-warn mono" id="exam-timer" style="font-size:13px;padding:5px 12px">${mins}:${secs}</span>
+      <button class="btn btn-sm btn-ghost" data-action="back-course">退出自测</button>
+    </div>
+  </div>
+  <div class="stack">
+    ${exam.items.map((item, idx) => {
+      const isChoice = Array.isArray(item.options) && item.options.length > 0;
+      return `
+      <div class="panel exam-q-card" data-exam-ex-id="${item.id}" data-exam-choice="${isChoice ? '1' : '0'}">
+        <div class="tiny mono muted" style="margin-bottom:6px">第 ${idx + 1} / ${exam.items.length} 题 · ${esc(item.code)} · ${esc(kindLabel(item.kind))}</div>
+        <h3 style="margin:0 0 10px">${esc(item.title)}</h3>
+        ${item.material ? `<div class="material-box" style="margin-bottom:10px">${richText(item.material)}</div>` : ''}
+        ${item.question ? `<p class="small" style="margin-bottom:12px">${richText(item.question)}</p>` : ''}
+        ${isChoice ? `
+        <div class="stack">
+          ${item.options.map((o) => `
+            <label class="choice-row">
+              <input type="radio" name="exam-choice-${item.id}" value="${esc(o.id)}">
+              <span class="choice-key">${esc(o.id)}</span>
+              <span>${richText(o.text)}</span>
+            </label>`).join('')}
+        </div>` : `
+        <div class="field" style="margin-bottom:0">
+          <input type="text" id="exam-input-${item.id}" class="mono" placeholder="${item.kind === 'numeric' ? '输入最终数值与单位…' : '输入比较条件表达式…'}" autocomplete="off">
+        </div>`}
+      </div>`;
+    }).join('')}
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:16px">
+    <button class="btn btn-primary" data-action="submit-exam">交卷并查看成绩单</button>
   </div>`;
 }

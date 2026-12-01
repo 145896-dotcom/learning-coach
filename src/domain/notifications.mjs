@@ -26,6 +26,14 @@ function insertNotification(db, { learnerId, kind, dedupeKey, title, body }) {
   return Number(info.changes) > 0 ? Number(info.lastInsertRowid) : null;
 }
 
+function fmtReadableTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /**
  * 扫描到期复测并生成提醒（幂等）。
  * @returns {{created:number, skippedOptOut:number, scanned:number}}
@@ -33,9 +41,10 @@ function insertNotification(db, { learnerId, kind, dedupeKey, title, body }) {
 export function generateNotifications(db, now = new Date()) {
   const rows = db.prepare(`
     SELECT ps.participant_id, ps.training_end_at, p.anon_code, p.course_id, p.allocation,
-           l.id AS learner_id, l.notify_opt_out
+           c.name AS course_name, l.id AS learner_id, l.notify_opt_out
     FROM pilot_sessions ps
     JOIN participants p ON p.id = ps.participant_id
+    LEFT JOIN courses c ON c.code = p.course_id
     LEFT JOIN learners l ON l.participant_id = p.id
     WHERE ps.training_end_at IS NOT NULL AND p.allocation = 'assigned'
   `).all();
@@ -52,6 +61,7 @@ export function generateNotifications(db, now = new Date()) {
     const dueMs = new Date(gate.dueAt).getTime();
     const lateUntilMs = new Date(gate.lateUntil).getTime();
     const onTimeUntilMs = new Date(gate.onTimeUntil).getTime();
+    const cname = row.course_name || row.course_id;
     let kind = null;
     let title = '';
     let body = '';
@@ -59,15 +69,15 @@ export function generateNotifications(db, now = new Date()) {
     if (nowMs > lateUntilMs) {
       kind = 'retest_missing';
       title = '复测已超过迟测窗口';
-      body = `这科（${row.course_id}）的独立复测已超过迟测窗口，系统会按缺测记录；请联系助教说明情况。`;
+      body = `《${cname}》的独立复测已超过迟测窗口，系统会按缺测记录；请联系助教说明情况。`;
     } else if (nowMs > onTimeUntilMs) {
       kind = 'retest_late';
       title = '复测已进入迟测窗口';
-      body = `这科（${row.course_id}）的复测已超过应测时刻，现在提交会标注“迟测”（判定不变）；迟测窗口截止 ${gate.lateUntil}。`;
+      body = `《${cname}》的复测已超过应测时刻，现在提交会标注“迟测”（判定不变）；迟测窗口截止 ${fmtReadableTime(gate.lateUntil)}。`;
     } else {
       kind = 'retest_due';
       title = '48 小时复测已到时间';
-      body = `这科（${row.course_id}）的独立复测已开放；按时提交截至 ${gate.onTimeUntil}。`;
+      body = `《${cname}》的独立复测已开放；按时提交截至 ${fmtReadableTime(gate.onTimeUntil)}。`;
     }
     const dedupeKey = `retest:${kind}:${row.participant_id}:${gate.dueAt}`;
     if (insertNotification(db, { learnerId: row.learner_id, kind, dedupeKey, title, body })) created += 1;
@@ -78,8 +88,9 @@ export function generateNotifications(db, now = new Date()) {
   let milestoneScanned = 0;
   if (hasMilestones) {
     const msRows = db.prepare(`
-      SELECT cm.id, cm.learner_id, cm.course_id, cm.completed_at, l.notify_opt_out
+      SELECT cm.id, cm.learner_id, cm.course_id, cm.completed_at, c.name AS course_name, l.notify_opt_out
       FROM course_milestones cm
+      LEFT JOIN courses c ON c.code = cm.course_id
       JOIN learners l ON l.id = cm.learner_id
       WHERE cm.completed_at IS NOT NULL AND cm.retest_attempt_id IS NULL
     `).all();
@@ -96,17 +107,18 @@ export function generateNotifications(db, now = new Date()) {
       const lateUntilMs = new Date(gate.lateUntil).getTime();
       const onTimeUntilMs = new Date(gate.onTimeUntil).getTime();
       if (nowMs < dueMs) continue;
+      const cname = row.course_name || row.course_id;
       let kind = 'retest_due';
       let title = '48 小时留存测验已自动开放';
-      let body = `你在《${row.course_id}》的独立留存测验已到时间，按时提交截至 ${gate.onTimeUntil}。`;
+      let body = `你在《${cname}》的独立留存测验已到时间，按时提交截至 ${fmtReadableTime(gate.onTimeUntil)}。`;
       if (nowMs > lateUntilMs) {
         kind = 'retest_missing';
         title = '本次留存测验窗口已过';
-        body = `你在《${row.course_id}》的 48 小时留存测验已超过迟测窗口，可继续在课程中刷题巩固。`;
+        body = `你在《${cname}》的 48 小时留存测验已超过迟测窗口，可继续在课程中刷题巩固。`;
       } else if (nowMs > onTimeUntilMs) {
         kind = 'retest_late';
         title = '留存测验已进入迟测窗口';
-        body = `你在《${row.course_id}》的留存测验已过按时窗口，现在仍可提交（迟测截止 ${gate.lateUntil}）。`;
+        body = `你在《${cname}》的留存测验已过按时窗口，现在仍可提交（迟测截止 ${fmtReadableTime(gate.lateUntil)}）。`;
       }
       const dedupeKey = `milestone:${kind}:${row.learner_id}:${row.course_id}:${gate.dueAt}`;
       if (insertNotification(db, { learnerId: row.learner_id, kind, dedupeKey, title, body })) created += 1;

@@ -4,12 +4,27 @@ export function renderTodayView() {
   const dueReviews = state.reviewQueue?.due || [];
   const unreadNotifs = (state.notifications?.items || []).filter((n) => !n.readAt);
   const retest = state.retest;
+  const report = state.weeklyReport;
+  const retestAlerts = report?.retestAlerts || [];
+  const openAlerts = retestAlerts.filter((a) => a.open);
   const recommend = state.masteryDetail?.recommend || null;
-  const totalPracticed = state.progress.reduce((sum, c) => sum + c.items.length, 0);
+  const totalPracticed = state.progress.reduce((sum, c) => sum + c.items.filter((i) => i.first).length, 0);
 
-  // 今日核心待办计数：到期复习 + 开放中的复测 + 未读提醒（最多显示清晰动作）
+  // 今日核心待办计数：跨全部课程开放中的 48h 复测 + 到期复习 + 推荐下一题
   const tasks = [];
-  if (retest?.available && retest.open) {
+  if (openAlerts.length > 0) {
+    for (const alert of openAlerts.slice(0, 3)) {
+      tasks.push({
+        tag: alert.inLateWindow ? '迟测窗口' : '48h 复测',
+        badge: alert.inLateWindow ? 'badge-warn' : 'badge-ok',
+        title: `《${alert.courseName}》独立留存测验已开放`,
+        desc: alert.inLateWindow
+          ? `迟测窗口截止 ${fmtTime(alert.lateUntil)}`
+          : `按时提交截止 ${fmtTime(alert.onTimeUntil || alert.dueAt)}`,
+        actionHtml: `<button class="btn btn-sm btn-primary" data-action="open-retest-course" data-course="${esc(alert.courseCode)}">进入复测</button>`,
+      });
+    }
+  } else if (retest?.available && retest.open) {
     tasks.push({
       tag: retest.inLateWindow ? '迟测窗口' : '48h 复测',
       badge: retest.inLateWindow ? 'badge-warn' : 'badge-ok',
@@ -43,7 +58,6 @@ export function renderTodayView() {
   const activeCourses = state.courses
     .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
     .slice(0, 4);
-  const report = state.weeklyReport;
 
   return `
   <div class="page-header">
@@ -71,6 +85,11 @@ export function renderTodayView() {
           <span class="badge badge-warn">假性掌握预警</span>
           ${report.illusionWarnings.slice(0, 2).map((w) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${w.kpId}">📖 ${esc(w.kpName)} · 看微讲义</button>`).join('')}
         </div>` : ''}
+        ${(report.errorBreakdown || []).length ? `
+        <div class="row tight" style="margin-top:8px;flex-wrap:wrap">
+          <span class="badge badge-neutral">近 30 天高频错因</span>
+          ${report.errorBreakdown.map((e) => `<span class="chip">${esc(e.label)} · ${e.count} 次</span>`).join('')}
+        </div>` : ''}
       </div>
     </div>
   </div>` : ''}
@@ -81,10 +100,10 @@ export function renderTodayView() {
       <div class="val ${dueReviews.length ? 'warn-text' : ''}">${dueReviews.length}</div>
       <div class="tiny muted">${dueReviews.length ? '点击处理错题复习' : '今日已清空'}</div>
     </button>
-    <button class="metric-card metric-btn" data-action="go-nav" data-nav="retest">
+    <button class="metric-card metric-btn" ${openAlerts.length ? `data-action="open-retest-course" data-course="${esc(openAlerts[0].courseCode)}"` : 'data-action="go-nav" data-nav="retest"'}>
       <div class="label">48h 留存测验</div>
-      <div class="val" style="font-size:18px">${retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '待解锁'}</div>
-      <div class="tiny muted">${retest?.available && retest.dueAt ? fmtTime(retest.dueAt) : '完成 2 道训练题自动开启'}</div>
+      <div class="val" style="font-size:18px">${openAlerts.length ? `${openAlerts.length} 科已开放` : (retestAlerts.length ? '倒计时中' : (retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '待解锁'))}</div>
+      <div class="tiny muted">${openAlerts.length ? `优先：${esc(openAlerts[0].courseName)}` : (retestAlerts[0]?.dueAt ? `${esc(retestAlerts[0].courseName)} · ${fmtTime(retestAlerts[0].dueAt)}` : (retest?.available && retest.dueAt ? fmtTime(retest.dueAt) : '完成 2 道训练题自动开启'))}</div>
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="notifications">
       <div class="label">未读提醒</div>

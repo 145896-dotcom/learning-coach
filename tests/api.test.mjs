@@ -1870,3 +1870,94 @@ test('通行码 PIN 保护、自带题目苏格拉底陪练、全局读书笔记
   assert.equal(retest.json.grading.modelConfigured, true);
   assert.equal(retest.json.grading.byok, true);
 });
+
+test('v5 回归：登录防爆破抗尾部空格、PIN 修改需旧口令、错因标签入周报、限时自测不泄答案与滚动复测回显', async () => {
+  // 1. 后台登录防爆破不可被尾部空格绕过
+  const brute = makeClient();
+  const uname = 'brute_space_user';
+  let got429 = false;
+  for (let i = 0; i < 12; i += 1) {
+    const res = await brute('POST', '/api/auth/login', { username: `${uname}${' '.repeat(i)}`, password: 'wrong' });
+    if (res.status === 429) { got429 = true; break; }
+  }
+  assert.equal(got429, true, '带不同尾部空格的同一账号连续试错必须触发 429');
+
+  // 2. 修改或关闭已有 PIN 必须提供正确 currentPin
+  const s = makeClient();
+  await s('POST', '/api/student/session', {});
+  await s('POST', '/api/student/consent', { share: true, model: false });
+  assert.equal((await s('POST', '/api/student/pin', { pin: '1357' })).status, 200);
+  const noOld = await s('POST', '/api/student/pin', { pin: '' });
+  assert.equal(noOld.status, 403);
+  assert.equal(noOld.json.error.code, 'current_pin_required');
+  const withOld = await s('POST', '/api/student/pin', { pin: '', currentPin: '1357' });
+  assert.equal(withOld.status, 200);
+  assert.equal(withOld.json.hasPin, false);
+
+  // 3. 限时自测（Exam Mode）不泄露答案且错题记入复习、返回 attemptId；订正带 errorTag 进周报
+  const examGet = await s('GET', '/api/student/exam?course=physics&count=3');
+  assert.equal(examGet.status, 200);
+  assert.ok(examGet.json.items.length >= 1);
+  assert.ok(!JSON.stringify(examGet.json).includes('"answer"'), '限时自测出卷绝不能泄露 answer');
+
+  const firstItem = examGet.json.items[0];
+  const examPost = await s('POST', '/api/student/exam', {
+    course: 'physics',
+    elapsedSec: 45,
+    answers: [{ exerciseId: firstItem.id, body: firstItem.kind === 'choice' ? firstItem.options[0].id : '999999' }],
+  });
+  assert.equal(examPost.status, 200);
+  assert.equal(examPost.json.total, 1);
+  assert.equal(examPost.json.results[0].reference, undefined, '限时自测交卷不直接下发参考答案');
+  const attId = examPost.json.results[0].attemptId;
+  assert.ok(attId > 0);
+
+  const corr = await s('POST', `/api/student/attempts/${attId}/correction`, {
+    body: firstItem.kind === 'choice' ? firstItem.options[0].id : '10',
+    errorTag: 'boundary_missed',
+  });
+  assert.equal(corr.status, 200);
+  assert.equal(corr.json.correction.errorTag, 'boundary_missed');
+
+  const report = await s('GET', '/api/student/ai-teacher/weekly-report');
+  assert.equal(report.status, 200);
+  assert.ok(report.json.errorBreakdown.some((e) => e.tag === 'boundary_missed' && e.count >= 1));
+
+  // 4. 自学者复测回显 existingItems（含已锁定 verdict）并在满 48h 后解锁下一轮滚动复测
+  const sRoll = makeClient();
+  const ent = await sRoll('POST', '/api/student/session', {});
+  await sRoll('POST', '/api/student/consent', { share: true, model: false });
+  const lid = db.prepare('SELECT id FROM learners WHERE anon_code = ?').get(ent.json.learner.code).id;
+  const past50 = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
+  db.prepare(`INSERT INTO course_milestones (learner_id, course_id, completed_count, completed_at, retest_due_at, updated_at)
+              VALUES (?, 'programming', 2, ?, ?, ?)`).run(lid, past50, past50, past50);
+  const r1 = await sRoll('GET', '/api/student/retest?course=programming');
+  assert.equal(r1.status, 200);
+  assert.equal(r1.json.open, true);
+  const sub1 = await sRoll('POST', '/api/student/retest', {
+    course: 'programming',
+    body: 'late_days <= 3',
+    explanation: '不超过3包含3本身',
+  });
+  assert.equal(sub1.status, 200);
+  assert.equal(sub1.json.repeated, false);
+
+  // 刚交完处于冷却期：open=false 但 existingItems 包含已提交记录
+  const r2 = await sRoll('GET', '/api/student/retest?course=programming');
+  assert.equal(r2.json.open, false);
+  assert.equal(r2.json.existingItems.length, 1);
+  assert.ok(['pass', 'fail', 'pending'].includes(r2.json.existingItems[0].verdict));
+
+  // 将该次复测时间回拨 50 小时，并确保该活跃题包存在第 2 道未考复测题，模拟进入下一轮滚动 48h 复测
+  const pgPack = db.prepare("SELECT id FROM pack_versions WHERE course_id = 'programming' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+  const baseRt = db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' LIMIT 1").get(pgPack.id);
+  db.prepare(`INSERT OR IGNORE INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
+              VALUES (?, 'PG-ROLL-2', 'retest', ?, '滚动复测第2题', ?, ?, ?, ?, '{}', '{}', '', ?, '', 999)`)
+    .run(pgPack.id, baseRt.kind, baseRt.material, baseRt.question, baseRt.requirement, baseRt.rubric_json, baseRt.checker_json);
+  db.prepare("UPDATE attempts SET created_at = ? WHERE learner_id = ? AND course_id = 'programming' AND stage = 'retest_first'")
+    .run(past50, lid);
+  const r3 = await sRoll('GET', '/api/student/retest?course=programming');
+  assert.equal(r3.json.open, true, '满 48h 且仍有未考复测题时应解锁下一轮滚动复测');
+  assert.equal(r3.json.rolling, true);
+  assert.ok(r3.json.exercises.every((ex) => ex.id !== r2.json.existingItems[0].exerciseId));
+});

@@ -368,8 +368,12 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
     return { ok: false, reason: '独立审题验算与命题答案不一致，为防错题已自动拦截，请稍后再试' };
   }
 
-  const count = db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id)?.n || 0;
-  const code = `AI-${String(count + 1).padStart(3, '0')}`;
+  let seq = (db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id)?.n || 0) + 1;
+  let code = `AI-${String(seq).padStart(3, '0')}`;
+  while (db.prepare('SELECT 1 FROM exercises WHERE pack_version_id = ? AND code = ?').get(pack.id, code)) {
+    seq += 1;
+    code = `AI-${String(seq).padStart(3, '0')}`;
+  }
   const cleanOptions = draft.options.map((o) => ({ id: String(o.id).trim().toUpperCase(), text: String(o.text).trim() }));
   const checkerJson = JSON.stringify({ kind: 'choice', options: cleanOptions, answer: makerAnswer, explain: String(draft.explain).trim() });
   const rubricJson = JSON.stringify({ items: [{ key: 'k', label: '准确判断并区分干扰项' }], note: 'AI Maker-Checker 双重验算入库' });
@@ -383,7 +387,7 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
     VALUES (?, ?, 'training', 'choice', ?, ?, ?, '选择一个最符合题意的选项', ?, ?, '{}', ?, ?, '', ?)
   `).run(
     pack.id, code, String(draft.title).trim(), String(draft.material || '').trim(),
-    String(draft.question).trim(), rubricJson, hintsJson, String(draft.explain).trim(), checkerJson, count + 1,
+    String(draft.question).trim(), rubricJson, hintsJson, String(draft.explain).trim(), checkerJson, seq,
   );
   const exerciseId = Number(info.lastInsertRowid);
   db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 3, ?)').run(exerciseId, kp.id, 'k');
@@ -507,12 +511,76 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
     advice = `本周已完成 ${firstCount} 道训练与 ${corrCount} 次自主订正，保持每天 15 分钟节奏即可稳步点亮独立掌握。`;
   }
 
+  const ERROR_TAG_LABELS = {
+    scope_missed: '审题漏限定词',
+    concept_confused: '概念公式记混',
+    boundary_missed: '临界值漏检',
+    calc_typo: '计算或拼写笔误',
+  };
+  const since30 = new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString();
+  let errorBreakdown = [];
+  try {
+    errorBreakdown = db.prepare(`
+      SELECT error_tag AS tag, COUNT(*) AS count
+      FROM attempts
+      WHERE learner_id = ? AND stage = 'correction' AND error_tag != '' AND created_at >= ?
+      GROUP BY error_tag ORDER BY count DESC LIMIT 4
+    `).all(learnerId, since30).map((r) => ({
+      tag: r.tag,
+      label: ERROR_TAG_LABELS[r.tag] || r.tag,
+      count: Number(r.count) || 0,
+    }));
+  } catch { /* 老库兼容 */ }
+
+  // 跨全部 17 门课汇总复测待办（避免首页只盯默认英语课）
+  const retestAlerts = [];
+  try {
+    const msRows = db.prepare(`
+      SELECT cm.course_id, cm.completed_at, c.name AS course_name
+      FROM course_milestones cm
+      JOIN courses c ON c.code = cm.course_id
+      WHERE cm.learner_id = ? AND cm.completed_at IS NOT NULL
+    `).all(learnerId);
+    for (const ms of msRows) {
+      const lastRetest = db.prepare(`
+        SELECT created_at FROM attempts
+        WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'
+        ORDER BY id DESC LIMIT 1
+      `).get(learnerId, ms.course_id);
+      const baseTime = lastRetest ? lastRetest.created_at : ms.completed_at;
+      const gate = retestGate({ trainingEndAt: baseTime, now });
+      if (!gate.dueAt) continue;
+      if (lastRetest) {
+        // 已有复测记录时，确认还有未考过的复测题才提醒下一轮滚动复测
+        const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = ? AND status = 'published' ORDER BY version_no DESC LIMIT 1").get(ms.course_id);
+        const remaining = pack ? db.prepare(`
+          SELECT COUNT(*) AS n FROM exercises e
+          WHERE e.pack_version_id = ? AND e.role = 'retest'
+            AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.learner_id = ? AND a.exercise_id = e.id AND a.stage = 'retest_first')
+        `).get(pack.id, learnerId).n : 0;
+        if (!remaining) continue;
+      }
+      retestAlerts.push({
+        courseCode: ms.course_id,
+        courseName: ms.course_name,
+        open: Boolean(gate.open),
+        inLateWindow: Boolean(gate.inLateWindow),
+        dueAt: gate.dueAt,
+        onTimeUntil: gate.onTimeUntil || null,
+        lateUntil: gate.lateUntil || null,
+      });
+    }
+    retestAlerts.sort((a, b) => Number(b.open) - Number(a.open) || String(a.dueAt).localeCompare(String(b.dueAt)));
+  } catch { /* ignore */ }
+
   return {
     generatedAt: now.toISOString(),
     periodDays: 7,
     stats: { firstAttempts: firstCount, corrections: corrCount, retests: retestCount, totalMastered: mastered.length },
     illusionWarnings,
     weakKps,
+    errorBreakdown,
+    retestAlerts,
     advice,
   };
 }

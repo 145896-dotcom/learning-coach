@@ -43,18 +43,19 @@ export function adjudicateParticipant(db, participant, now = new Date(), preload
   const onTimeUntilMs = gate.onTimeUntil ? new Date(gate.onTimeUntil).getTime() : null;
   const lateUntilMs = gate.lateUntil ? new Date(gate.lateUntil).getTime() : null;
 
-  const retest = preloaded
-    ? preloaded.retestsByPid.get(participant.id) || null
+  const retests = preloaded
+    ? (preloaded.retestsByPid.get(participant.id) || [])
     : db.prepare(`
       SELECT a.*, s.verdict AS score_verdict, s.locked_at, s.blind_code
       FROM attempts a LEFT JOIN scores s ON s.attempt_id = a.id
       WHERE a.participant_id = ? AND a.stage = 'retest_first'
-      ORDER BY a.id DESC LIMIT 1
-    `).get(participant.id);
+      ORDER BY a.id ASC
+    `).all(participant.id);
+  const retest = retests.length ? retests[0] : null;
 
   const common = { ...base, dueAt, onTimeUntil: gate.onTimeUntil || null, lateUntil: gate.lateUntil || null, trainingEndAt, blindCode: retest?.blind_code || null };
 
-  if (!retest) {
+  if (!retests.length) {
     if (!dueAt) return { ...common, state: 'pending', reason: '未登记练习结束时间' };
     const nowMs = now.getTime();
     if (nowMs < new Date(dueAt).getTime()) {
@@ -81,12 +82,12 @@ export function adjudicateParticipant(db, participant, now = new Date(), preload
   }
 
   // 旧数据的 late 列默认是 0，不能用 ?? 让 0 盖住按时间算出来的真实迟测
-  const late = Number(retest.late) === 1 || timing.late;
-  if (!retest.locked_at) {
+  const late = retests.some((r) => Number(r.late) === 1) || timing.late;
+  if (retests.some((r) => !r.locked_at)) {
     return { ...common, state: 'pending', late, reason: late ? '已提交复测（迟测），待盲评' : '已提交复测，待盲评' };
   }
   const suffix = late ? '（迟测）' : '';
-  if (retest.score_verdict === 'pass') {
+  if (retests.every((r) => r.score_verdict === 'pass')) {
     return { ...common, state: 'pass', late, retestAt: retest.created_at, reason: `已通过${suffix}` };
   }
   return { ...common, state: 'fail', late, retestAt: retest.created_at, reason: `未通过${suffix}` };
@@ -111,10 +112,11 @@ export function courseStats(db, courseCode, now = new Date()) {
       SELECT a.*, s.verdict AS score_verdict, s.locked_at, s.blind_code
       FROM attempts a LEFT JOIN scores s ON s.attempt_id = a.id
       WHERE a.participant_id IN (${placeholders}) AND a.stage = 'retest_first'
-      ORDER BY a.id DESC
+      ORDER BY a.id ASC
     `).all(...pids);
     for (const r of retestRows) {
-      if (!retestsByPid.has(r.participant_id)) retestsByPid.set(r.participant_id, r);
+      if (!retestsByPid.has(r.participant_id)) retestsByPid.set(r.participant_id, []);
+      retestsByPid.get(r.participant_id).push(r);
     }
   }
   const preloaded = { sessionsByPid, retestsByPid };

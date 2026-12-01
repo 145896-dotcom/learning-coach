@@ -47,6 +47,52 @@ function publicRetestExercise(exercise) {
   };
 }
 
+function listExistingRetests(db, learnerId, courseCode) {
+  const rows = db.prepare(`
+    SELECT a.id, a.exercise_id, a.body, a.late, a.early, a.retest_form_id, a.created_at,
+           e.code AS exercise_code, e.title AS exercise_title, e.kind AS exercise_kind,
+           s.verdict AS score_verdict, s.locked_at, s.review_note
+    FROM attempts a
+    JOIN exercises e ON e.id = a.exercise_id
+    LEFT JOIN scores s ON s.attempt_id = a.id
+    WHERE a.learner_id = ? AND a.course_id = ? AND a.stage = 'retest_first'
+    ORDER BY a.id ASC
+  `).all(learnerId, courseCode);
+  return rows.map((r) => ({
+    id: r.id,
+    exerciseId: r.exercise_id,
+    code: r.exercise_code,
+    title: r.exercise_title,
+    kind: r.exercise_kind,
+    body: r.body,
+    createdAt: r.created_at,
+    late: Boolean(r.late),
+    early: Boolean(r.early),
+    retestFormId: r.retest_form_id,
+    verdict: r.locked_at ? (r.score_verdict || 'pending') : 'pending',
+    appealed: Boolean(r.review_note && r.review_note.includes('[AI复议]')),
+  }));
+}
+
+function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseIds, limit = 3 }) {
+  const pack = activePack(db, courseCode);
+  if (!pack) return [];
+  const allRetests = db.prepare(`
+    SELECT e.*,
+           COALESCE((
+             SELECT MIN(COALESCE(m.independent_count, 0))
+             FROM exercise_kc ek
+             LEFT JOIN mastery m ON m.kp_id = ek.kp_id AND m.learner_id = ?
+             WHERE ek.exercise_id = e.id
+           ), 0) AS min_ind_count
+    FROM exercises e
+    WHERE e.pack_version_id = ? AND e.role = 'retest'
+    ORDER BY min_ind_count ASC, e.sort_order ASC, e.id ASC
+  `).all(learnerId, pack.id);
+  const taken = new Set(takenExerciseIds);
+  return allRetests.filter((e) => !taken.has(e.id)).slice(0, limit);
+}
+
 export default function registerRetest(router) {
   router.get('/api/student/retest', async (ctx) => {
     const learner = getLearner(ctx);
@@ -64,41 +110,72 @@ export default function registerRetest(router) {
     }
     const session = participant ? trainingSession(ctx.db, participant.id) : null;
     const trainingEndAt = participant ? session?.training_end_at : milestone.completed_at;
-    const gate = retestGate({ trainingEndAt });
-    const existing = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
-      .get(learner.id, courseCode);
-    // F3：有等效卷时按匿名编号确定性分卷；没有卷时退回旧的单题逻辑
+    let gate = retestGate({ trainingEndAt });
+    const existingItems = listExistingRetests(ctx.db, learner.id, courseCode);
+    const existing = existingItems[0] || null;
+    const takenIds = existingItems.map((i) => i.exerciseId);
+
+    // F3：有等效卷时按匿名编号确定性分卷；自学者支持每满 48h 滚动抽取未考过的新复测题
     const form = assignForm(ctx.db, { courseCode, anonCode: learner.anon_code });
+    let isRollingRound = false;
+    let open = gate.open && existingItems.length === 0;
+    let reason = existing ? '你已经提交过复测，首次复测结果已锁定' : gate.reason;
     const exerciseRows = [];
-    if (form && form.items.length) {
-      for (const item of form.items) {
-        const row = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(item.exercise_id);
+
+    if (!participant && existingItems.length > 0) {
+      const lastRetestAt = existingItems[existingItems.length - 1].createdAt;
+      const nextGate = retestGate({ trainingEndAt: lastRetestAt });
+      const rolling = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: takenIds, limit: 3 });
+      if (rolling.length > 0) {
+        gate = nextGate;
+        if (nextGate.open) {
+          isRollingRound = true;
+          open = true;
+          reason = '';
+          exerciseRows.push(...rolling);
+        } else {
+          open = false;
+          reason = '本轮复测已提交并锁定；满 48 小时后将开放下一轮独立留存测验';
+        }
+      } else {
+        open = false;
+        reason = '你已完成本课程全部独立复测题';
+      }
+    } else {
+      if (form && form.items.length) {
+        for (const item of form.items) {
+          const row = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(item.exercise_id);
+          if (row) exerciseRows.push(row);
+        }
+      }
+      if (!exerciseRows.length && session?.retest_exercise_id) {
+        const row = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id);
+        if (row) exerciseRows.push(row);
+      }
+      if (!exerciseRows.length) {
+        const pack = activePack(ctx.db, courseCode);
+        const row = pack ? ctx.db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id) : null;
         if (row) exerciseRows.push(row);
       }
     }
-    if (!exerciseRows.length && session?.retest_exercise_id) {
-      const row = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id);
-      if (row) exerciseRows.push(row);
-    }
-    if (!exerciseRows.length) {
-      const pack = activePack(ctx.db, courseCode);
-      const row = pack ? ctx.db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id) : null;
-      if (row) exerciseRows.push(row);
-    }
+
     const parsedExercises = exerciseRows.map(parseExercise);
-    const publicExercises = gate.open && !existing ? parsedExercises.map(publicRetestExercise) : [];
-    const existingForm = existing?.retest_form_id
-      ? ctx.db.prepare('SELECT code, label FROM retest_forms WHERE id = ?').get(existing.retest_form_id)
+    const publicExercises = open ? parsedExercises.map(publicRetestExercise) : [];
+    const existingForm = existing?.retestFormId
+      ? ctx.db.prepare('SELECT code, label FROM retest_forms WHERE id = ?').get(existing.retestFormId)
       : null;
     return {
       available: true,
-      open: gate.open && !existing,
-      form: form ? { code: form.code, label: form.label, itemCount: form.items.length } : (existingForm ? { code: existingForm.code, label: existingForm.label, itemCount: 1 } : null),
+      open,
+      rolling: isRollingRound,
+      form: isRollingRound
+        ? { code: 'ROLLING', label: '滚动留存微测验', itemCount: publicExercises.length }
+        : (form ? { code: form.code, label: form.label, itemCount: form.items.length } : (existingForm ? { code: existingForm.code, label: existingForm.label, itemCount: 1 } : null)),
       dueAt: gate.dueAt,
       onTimeUntil: gate.onTimeUntil,
       lateUntil: gate.lateUntil,
       inLateWindow: gate.inLateWindow,
-      reason: existing ? '你已经提交过复测，首次复测结果已锁定' : gate.reason,
+      reason,
       remainingMs: gate.remainingMs,
       delayHours: config.retestDelayHours,
       // 应测时刻之后的宽限与迟测窗口：页面上要让学生知道现在提交会不会被标迟测
@@ -120,7 +197,8 @@ export default function registerRetest(router) {
       })(),
       exercise: publicExercises[0] || null,
       exercises: publicExercises,
-      existing: existing ? { id: existing.id, createdAt: existing.created_at, body: existing.body, late: Boolean(existing.late) } : null,
+      existing: existing ? { id: existing.id, createdAt: existing.createdAt, body: existing.body, late: existing.late, verdict: existing.verdict } : null,
+      existingItems,
     };
   });
 
@@ -146,8 +224,24 @@ export default function registerRetest(router) {
     const session = participant ? trainingSession(ctx.db, participant.id) : null;
     const trainingEndAt = participant ? session?.training_end_at : milestone.completed_at;
     if (!trainingEndAt) throw new HttpError(409, 'no_training_end', '尚未达成训练里程碑，请先完成本课训练题');
-    const gate = retestGate({ trainingEndAt });
+
+    const existingItems = listExistingRetests(ctx.db, learner.id, courseCode);
+    const existing = existingItems[0] || null;
+    const takenIds = new Set(existingItems.map((i) => i.exerciseId));
     const submittedAt = nowIso();
+
+    // 区分首轮复测与自学者下一轮滚动复测
+    let isRollingSubmit = false;
+    let gate = retestGate({ trainingEndAt });
+    if (!participant && existingItems.length > 0) {
+      const lastRetestAt = existingItems[existingItems.length - 1].createdAt;
+      const nextGate = retestGate({ trainingEndAt: lastRetestAt });
+      if (nextGate.open) {
+        isRollingSubmit = true;
+        gate = nextGate;
+      }
+    }
+
     const classification = classifyRetest({ submittedAt, dueAt: gate.dueAt });
     if (classification.expired) {
       throw new HttpError(409, 'retest_window_closed', `已超过迟测窗口（应测时刻后 ${gate.lateHours} 小时），不再接收复测提交；请联系助教登记缺测原因。`);
@@ -155,19 +249,25 @@ export default function registerRetest(router) {
 
     const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
       .get(learner.id, courseCode);
-    // F3：优先使用按匿名编号分配的等效卷；同一学生每次拿到的卷固定
     const assignedForm = assignForm(ctx.db, { courseCode, anonCode: learner.anon_code });
-    let formId = assignedForm?.id ?? null;
+    let formId = isRollingSubmit ? null : (assignedForm?.id ?? null);
+    const pack = activePack(ctx.db, courseCode);
 
-    // 统一整理待提交的题目列表（单题模式 1 条；多题等效卷模式 N 条）
+    // 统一整理待提交的题目列表（单题模式 1 条；多题等效卷/滚动卷模式 N 条）
     const submissions = [];
     if (rawAnswers) {
-      const allowedIds = new Set((assignedForm?.items || []).map((i) => i.exercise_id));
+      const allowedIds = isRollingSubmit
+        ? new Set(
+          (pack ? ctx.db.prepare("SELECT id FROM exercises WHERE pack_version_id = ? AND role = 'retest'").all(pack.id) : [])
+            .map((r) => r.id)
+            .filter((id) => !takenIds.has(id)),
+        )
+        : new Set((assignedForm?.items || []).map((i) => i.exercise_id));
       const seen = new Set();
       for (const ans of rawAnswers) {
         const exId = Number(ans?.exerciseId);
         if (!allowedIds.has(exId) || seen.has(exId)) {
-          throw new HttpError(400, 'invalid_retest_item', '提交的复测题不在当前分配的等效卷内');
+          throw new HttpError(400, 'invalid_retest_item', '提交的复测题不在当前分配的复测卷内或已考过');
         }
         seen.add(exId);
         const row = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(exId);
@@ -191,17 +291,21 @@ export default function registerRetest(router) {
       if (!submissions.length) throw new HttpError(400, 'empty_body', '请先完成复测作答');
     } else {
       let exerciseRow = null;
-      if (assignedForm?.items?.length) {
-        exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(assignedForm.items[0].exercise_id);
+      if (isRollingSubmit) {
+        const rolling = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: [...takenIds], limit: 1 });
+        exerciseRow = rolling[0] || null;
+      } else {
+        if (assignedForm?.items?.length) {
+          exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(assignedForm.items[0].exercise_id);
+        }
+        if (!exerciseRow && session?.retest_exercise_id) {
+          exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id);
+        }
+        if (!exerciseRow && pack) {
+          exerciseRow = ctx.db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id);
+        }
       }
-      if (!exerciseRow && session?.retest_exercise_id) {
-        exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(session.retest_exercise_id);
-      }
-      if (!exerciseRow) {
-        const pack = activePack(ctx.db, courseCode);
-        exerciseRow = pack ? ctx.db.prepare("SELECT * FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order LIMIT 1").get(pack.id) : null;
-      }
-      if (!exerciseRow) throw new HttpError(409, 'no_retest_exercise', '该科还没有配置复测题');
+      if (!exerciseRow) throw new HttpError(409, 'no_retest_exercise', '该科还没有配置可用的复测题');
       const retestExercise = parseExercise(exerciseRow);
       let answerBody = body;
       if (retestExercise.kind === 'choice') {
@@ -217,18 +321,19 @@ export default function registerRetest(router) {
       ctx.db.prepare(`INSERT INTO attempts (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, late, retest_form_id, created_at)
                       VALUES (?, ?, ?, ?, ?, 'retest_repeat', ?, 'rule', ?, ?, ?, ?)`)
         .run(learner.id, participant?.id ?? null, courseCode, firstSub.row.pack_version_id, firstSub.row.id, firstSub.body,
-          classification.early ? 1 : 0, classification.late ? 1 : 0, formId ?? original.retest_form_id ?? null, nowIso());
+          classification.early ? 1 : 0, classification.late ? 1 : 0, formId ?? original.retest_form_id ?? original.retestFormId ?? null, nowIso());
       return {
         locked: true,
         repeated: true,
         late: classification.late,
         message: '首次复测结果已锁定；这次作答只作补记，不改变原有判定。',
-        original: { id: original.id, createdAt: original.created_at },
+        original: { id: original.id, createdAt: original.created_at || original.createdAt },
       };
     };
 
-    const existing = loadExisting();
-    if (existing) return recordRepeat(existing);
+    // 试点受试者或尚未满下一轮 48h 冷却期时，一律走 recordRepeat 锁定
+    if (existing && !isRollingSubmit) return recordRepeat(existing);
+    if (submissions.some((s) => takenIds.has(s.row.id))) return recordRepeat(existing || loadExisting());
 
     let createdAttempts = [];
     try {

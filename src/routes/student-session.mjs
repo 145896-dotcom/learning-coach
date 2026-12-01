@@ -188,14 +188,16 @@ export default function registerSession(router) {
       for (const r of countRows) trainingCounts.set(r.pack_version_id, r.n);
     }
 
-    const attemptedByCourse = new Map();
-    if (learner) {
+    const attemptedByPack = new Map();
+    if (learner && packByCourse.size > 0) {
+      const ids = [...packByCourse.values()].map((p) => p.id);
+      const placeholders = ids.map(() => '?').join(',');
       const doneRows = ctx.db.prepare(`
-        SELECT course_id, COUNT(DISTINCT exercise_id) AS n
-        FROM attempts WHERE learner_id = ? AND stage = 'first'
-        GROUP BY course_id
-      `).all(learner.id);
-      for (const r of doneRows) attemptedByCourse.set(r.course_id, r.n);
+        SELECT pack_version_id, COUNT(DISTINCT exercise_id) AS n
+        FROM attempts WHERE learner_id = ? AND stage = 'first' AND pack_version_id IN (${placeholders})
+        GROUP BY pack_version_id
+      `).all(learner.id, ...ids);
+      for (const r of doneRows) attemptedByPack.set(r.pack_version_id, r.n);
     }
 
     const result = courses.map((course) => {
@@ -207,7 +209,7 @@ export default function registerSession(router) {
         summary: course.summary,
         pack: pack ? { versionId: pack.id, versionNo: pack.version_no, status: pack.status, label: pack.label, requiresSignoff: Boolean(pack.requires_signoff) } : null,
         trainingCount: pack ? (trainingCounts.get(pack.id) || 0) : 0,
-        attemptedCount: attemptedByCourse.get(course.code) || 0,
+        attemptedCount: pack ? (attemptedByPack.get(pack.id) || 0) : 0,
       };
     });
     return {
@@ -244,6 +246,21 @@ export default function registerSession(router) {
   router.post('/api/student/pin', async (ctx) => {
     const learner = getLearner(ctx);
     const pin = typeof ctx.body?.pin === 'string' ? ctx.body.pin.trim() : '';
+    // 已设置口令时，修改或清除口令必须先核验当前旧口令（防公用机未退出时被篡改）
+    if (learner.pin_hash) {
+      const pinCtx = { ipHash: ctx.ipHash, body: { code: `PIN:${learner.anon_code}` } };
+      if (isClaimLocked(pinCtx)) {
+        throw new HttpError(429, 'too_many_attempts', '口令核验尝试次数过多，请 10 分钟后再试。');
+      }
+      const currentPin = typeof ctx.body?.currentPin === 'string' ? ctx.body.currentPin.trim() : '';
+      if (!currentPin || !verifyPin(currentPin, learner.pin_hash)) {
+        const tooMany = recordClaimFailure(pinCtx);
+        throw new HttpError(tooMany ? 429 : 403, tooMany ? 'too_many_attempts' : 'current_pin_required', tooMany
+          ? '口令核验尝试次数过多，请 10 分钟后再试。'
+          : '修改或关闭保护口令前，请先输入当前口令');
+      }
+      clearClaimFailures(pinCtx);
+    }
     if (!pin) {
       ctx.db.prepare("UPDATE learners SET pin_hash = '' WHERE id = ?").run(learner.id);
       const fresh = ctx.db.prepare('SELECT * FROM learners WHERE id = ?').get(learner.id);

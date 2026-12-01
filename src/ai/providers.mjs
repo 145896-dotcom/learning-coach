@@ -269,9 +269,22 @@ export function providerById(id) {
   return AI_PROVIDERS.find((p) => p.id === id) || null;
 }
 
-const PRIVATE_IP_RE = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.|\[::1\]|localhost$)/i;
+const PRIVATE_IPV4_RE = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.)/;
 
-/** 校验用户填写的 Base URL：防 javascript:/file: 与云元数据/内网 SSRF。 */
+function isPrivateOrReservedHost(bareHost) {
+  if (!bareHost) return true;
+  if (bareHost === 'localhost' || bareHost.endsWith('.localhost')) return true;
+  if (bareHost === 'metadata.google.internal') return true;
+  if (PRIVATE_IPV4_RE.test(bareHost)) return true;
+  // IPv6 回环、未指定、唯一本地 (fc00::/7)、链路本地 (fe80::/10) 与 IPv4 映射地址 (::ffff:*)
+  if (bareHost === '::' || bareHost === '::1') return true;
+  if (/^::ffff:/i.test(bareHost)) return true;
+  if (/^f[cd][0-9a-f]{2}:/i.test(bareHost)) return true;
+  if (/^fe[89ab][0-9a-f]:/i.test(bareHost)) return true;
+  return false;
+}
+
+/** 校验用户填写的 Base URL：防 javascript:/file: 与云元数据/内网（含 IPv6 映射）SSRF。 */
 export function validateApiBaseUrl(rawUrl, { allowLocalhost = false } = {}) {
   const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
   if (!trimmed) return { ok: false, reason: '请填写接口地址（Base URL）' };
@@ -281,11 +294,11 @@ export function validateApiBaseUrl(rawUrl, { allowLocalhost = false } = {}) {
   } catch {
     return { ok: false, reason: '接口地址格式不正确，应以 https:// 开头' };
   }
-  const host = parsed.hostname.toLowerCase();
-  if (host === '169.254.169.254' || host === 'metadata.google.internal') {
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (bareHost === '169.254.169.254' || bareHost === 'metadata.google.internal') {
     return { ok: false, reason: '不允许访问云元数据地址' };
   }
-  const isLocal = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  const isLocal = bareHost === '127.0.0.1' || bareHost === 'localhost' || bareHost === '::1';
   if (parsed.protocol === 'http:') {
     if (!(allowLocalhost && isLocal)) {
       return { ok: false, reason: '远程接口必须使用 https://（仅本机 Ollama / LM Studio 允许 http://127.0.0.1）' };
@@ -293,7 +306,7 @@ export function validateApiBaseUrl(rawUrl, { allowLocalhost = false } = {}) {
   } else if (parsed.protocol !== 'https:') {
     return { ok: false, reason: '只支持 https://（或本机 http://127.0.0.1）' };
   }
-  if (!allowLocalhost && PRIVATE_IP_RE.test(host)) {
+  if (isPrivateOrReservedHost(bareHost) && !(allowLocalhost && isLocal)) {
     return { ok: false, reason: '远程供应商不允许指向内网或本机地址；如需连本机模型请选择 Ollama 或 LM Studio' };
   }
   return { ok: true, url: trimmed };

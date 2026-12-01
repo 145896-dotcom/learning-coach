@@ -156,17 +156,12 @@ export async function loadAllBookNotes() {
   }
 }
 
-function renderAllNotesBoard() {
+export function renderAllNotesItems() {
   const notes = state.allBookNotes || [];
+  if (!notes.length) {
+    return '<div class="empty">还没有匹配的读书笔记。点开任意一本教材即可记录笔记。</div>';
+  }
   return `
-  <div class="lib-bar" style="margin-bottom:14px">
-    <div class="search-box grow">
-      <input type="text" id="all-notes-q" aria-label="检索全部读书笔记" placeholder="按书名、章节或笔记关键词检索…" value="${esc(state.allNotesQuery || '')}">
-      <span class="search-kbd">/</span>
-    </div>
-    <button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>
-  </div>
-  ${notes.length ? `
   <div class="stack">
     ${notes.map((n) => `
       <div class="panel" style="padding:14px 16px">
@@ -179,7 +174,19 @@ function renderAllNotesBoard() {
         </div>
         <div class="small" style="white-space:pre-wrap">${esc(n.body)}</div>
       </div>`).join('')}
-  </div>` : '<div class="empty">还没有写过任何读书笔记。点开任意一本教材即可记录笔记。</div>'}`;
+  </div>`;
+}
+
+function renderAllNotesBoard() {
+  return `
+  <div class="lib-bar" style="margin-bottom:14px">
+    <div class="search-box grow">
+      <input type="text" id="all-notes-q" aria-label="检索全部读书笔记" placeholder="按书名、章节或笔记关键词检索…" value="${esc(state.allNotesQuery || '')}">
+      <span class="search-kbd">/</span>
+    </div>
+    <button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>
+  </div>
+  <div id="all-notes-results">${renderAllNotesItems()}</div>`;
 }
 
 export function renderLibraryView() {

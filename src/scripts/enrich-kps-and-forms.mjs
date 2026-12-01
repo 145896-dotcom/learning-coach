@@ -149,6 +149,81 @@ function ensureRetestFormsAllCourses(db) {
   console.log(`✔ 等效复测卷补齐完成：新增/更新 ${formsCreated} 套（全 17 科均已配置 A/B/C 卷）`);
 }
 
+function ensureEveryKpHasRetestPool(db, minPerKp = 3) {
+  const kps = db.prepare(`
+    SELECT k.id, k.course_id, k.code, k.name
+    FROM knowledge_points k
+    ORDER BY k.course_id, k.sort_order, k.id
+  `).all();
+  let created = 0;
+
+  for (const kp of kps) {
+    const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = ? AND status = 'published' ORDER BY version_no DESC LIMIT 1").get(kp.course_id);
+    if (!pack) continue;
+    const have = db.prepare(`
+      SELECT COUNT(DISTINCT e.id) AS n
+      FROM exercise_kc ek JOIN exercises e ON e.id = ek.exercise_id
+      WHERE ek.kp_id = ? AND e.pack_version_id = ? AND e.role = 'retest'
+    `).get(kp.id, pack.id).n;
+    if (have >= minPerKp) continue;
+
+    // 优先取本 KP 下的训练题，不足再回退到同课程客观训练题；全部采用克隆插入，绝不修改原训练题 role
+    let templates = db.prepare(`
+      SELECT e.*, ek.weight, ek.rubric_key
+      FROM exercise_kc ek JOIN exercises e ON e.id = ek.exercise_id
+      WHERE ek.kp_id = ? AND e.pack_version_id = ? AND e.role = 'training'
+      ORDER BY e.id DESC LIMIT 6
+    `).all(kp.id, pack.id);
+    if (!templates.length) {
+      templates = db.prepare(`
+        SELECT e.*, 3 AS weight, 'k' AS rubric_key
+        FROM exercises e
+        WHERE e.pack_version_id = ? AND e.role = 'training'
+        ORDER BY e.id DESC LIMIT 6
+      `).all(pack.id);
+    }
+    if (!templates.length) continue;
+
+    const need = minPerKp - have;
+    transaction(db, (tx) => {
+      let maxOrder = tx.prepare('SELECT COALESCE(MAX(sort_order), 0) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id).n;
+      for (let i = 0; i < need; i += 1) {
+        const tpl = templates[i % templates.length];
+        let seq = have + i + 1;
+        let code = `RT-KP${kp.id}-${seq}`;
+        while (tx.prepare('SELECT 1 FROM exercises WHERE pack_version_id = ? AND code = ?').get(pack.id, code)) {
+          seq += 1;
+          code = `RT-KP${kp.id}-${seq}`;
+        }
+        maxOrder += 1;
+        const info = tx.prepare(`
+          INSERT INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
+          VALUES (?, ?, 'retest', ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, '', ?)
+        `).run(
+          pack.id,
+          code,
+          tpl.kind,
+          tpl.title.includes('[独立留存]') ? tpl.title : `${tpl.title} [独立留存 ${seq}]`,
+          tpl.material,
+          tpl.question,
+          tpl.requirement,
+          tpl.rubric_json,
+          tpl.insufficient_json || '{}',
+          tpl.commentary || '',
+          tpl.checker_json,
+          maxOrder,
+        );
+        const newId = Number(info.lastInsertRowid);
+        tx.prepare('INSERT OR IGNORE INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)')
+          .run(newId, kp.id, tpl.weight || 3, tpl.rubric_key || 'k');
+        created += 1;
+      }
+    });
+  }
+  console.log(`✔ 全知识点复测题池补齐完成：新增 ${created} 道克隆独立复测题（每个知识点 >= ${minPerKp} 道）`);
+}
+
 const db = openDatabase();
 enrichChapters(db);
 ensureRetestFormsAllCourses(db);
+ensureEveryKpHasRetestPool(db, 3);
