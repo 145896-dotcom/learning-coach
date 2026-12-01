@@ -1,0 +1,121 @@
+import { state, esc, kindLabel } from '../lib/core.js';
+
+export function renderProgressView() {
+  const withData = state.progress.filter((c) => c.items.length > 0);
+  return `
+  <div class="page-header">
+    <div><h1>我的进度</h1><p>查看所有课程的首次作答、订正记录与独立复测状态。</p></div>
+  </div>
+  ${withData.length ? withData.map((c) => `
+    <div class="panel">
+      <div class="panel-head"><h3>${esc(c.name)}</h3><span class="mono tiny muted">${c.items.length} 道已练习</span></div>
+      <div class="issue-list">
+        ${c.items.map((item) => `
+          <button class="issue-row" data-action="resume-attempt" data-id="${item.first?.id || ''}">
+            <span class="issue-code">${esc(item.code)}</span>
+            <span class="issue-title">${esc(item.title)}</span>
+            <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
+            ${item.corrections > 0 ? `<span class="badge badge-ok">已订正 ${item.corrections}</span>` : '<span class="badge badge-warn">待订正</span>'}
+            ${item.retest ? '<span class="badge badge-info">已复测</span>' : ''}
+          </button>`).join('')}
+      </div>
+    </div>`).join('') : `
+    <div class="panel"><div class="empty">
+      还没有提交任何练习。
+      <div style="margin-top:12px"><button class="btn btn-sm btn-primary" data-action="go-nav" data-nav="courses">去探索课程</button></div>
+    </div></div>`}`;
+}
+
+export function renderMasteryView() {
+  const detail = state.masteryDetail;
+  const overview = state.masteryOverview || [];
+  const current = overview.find((c) => c.code === state.masteryCourse) || null;
+  const selectHtml = `
+    <select id="mastery-course-select" aria-label="选择掌握度课程" style="width:auto;min-width:220px">
+      ${overview.filter((c) => c.configured || c.evidenceCount > 0).map((c) => `<option value="${esc(c.code)}" ${state.masteryCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('') || '<option value="">暂无已配置知识点的课程</option>'}
+    </select>`;
+
+  let body = '';
+  if (!detail) {
+    body = '<div class="panel"><div class="empty">正在加载掌握度…</div></div>';
+  } else if (!detail.available) {
+    body = `<div class="panel"><div class="empty">${esc(detail.reason || '这门课的知识点还没整理。')}</div></div>`;
+  } else {
+    const stateLabel = { insufficient: ['badge-neutral', '证据不足'], learning: ['badge-warn', '待巩固'], mastered: ['badge-ok', '已掌握'] };
+    const recommendId = detail.recommend?.exerciseId || '';
+    body = `
+    <div class="panel" style="margin-bottom:16px">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="tiny muted">本课程知识点</div>
+          <div class="mono" style="font-size:20px;font-weight:700">${detail.masteredCount} / ${detail.kpCount}<span class="tiny muted" style="font-weight:400;margin-left:6px">已独立掌握</span></div>
+        </div>
+        <div class="tiny muted" style="max-width:520px">独立轨只统计“按时、非提前、已锁定的复测”证据；训练首答与订正进入支架轨。两个进度条分开显示，避免把“在提示下做对”当成掌握。</div>
+      </div>
+
+      <div class="heatmap-head">
+        <span class="tiny muted">知识点状态热力图（点击卡片跳转推荐题）</span>
+        <span class="heatmap-legend tiny muted">
+          <span class="hm-dot hm-insufficient"></span>证据不足
+          <span class="hm-dot hm-learning"></span>待巩固
+          <span class="hm-dot hm-mastered"></span>已掌握
+        </span>
+      </div>
+      <div class="heatmap-grid">
+        ${detail.kps.map((kp) => {
+          const st = kp.independent.state || 'insufficient';
+          const [, label] = stateLabel[st] || ['badge-neutral', '证据不足'];
+          const pctStr = kp.independent.scorePct == null ? '—' : `${kp.independent.scorePct}%`;
+          return `
+          <button class="hm-tile hm-${st}" ${recommendId ? `data-action="mastery-start" data-id="${recommendId}"` : ''} title="${esc(kp.name)} · ${label}（独立 ${kp.independent.evidenceCount} 条 / 支架 ${kp.scaffold.evidenceCount} 条）">
+            <span class="hm-name">${esc(kp.name)}</span>
+            <span class="hm-meta mono">${pctStr} · ${kp.independent.evidenceCount}/${detail.independentMinEvidence || 3}</span>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="kp-list">
+        ${detail.kps.map((kp) => {
+          const [badgeCls, badgeLabel] = stateLabel[kp.independent.state] || ['badge-neutral', '证据不足'];
+          const remaining = Math.max(0, (detail.independentMinEvidence || 3) - kp.independent.evidenceCount);
+          return `
+          <div class="kp-row">
+            <div class="kp-head">
+              <strong>${esc(kp.name)}</strong>
+              <span class="badge ${badgeCls}">${badgeLabel}</span>
+            </div>
+            <div class="kp-bars">
+              <span class="tiny muted">独立轨</span>
+              <div class="kp-track"><div class="kp-fill" style="width:${kp.independent.scorePct == null ? 0 : Math.max(3, kp.independent.scorePct)}%"></div></div>
+              <span class="tiny mono muted">${kp.independent.evidenceCount} 条 · ${kp.independent.scorePct == null ? '—' : `${kp.independent.scorePct}%`}</span>
+              <span class="tiny muted">支架轨</span>
+              <div class="kp-track"><div class="kp-fill scaffold" style="width:${kp.scaffold.scorePct == null ? 0 : Math.max(3, kp.scaffold.scorePct)}%"></div></div>
+              <span class="tiny mono muted">${kp.scaffold.evidenceCount} 条 · ${kp.scaffold.scorePct == null ? '—' : `${kp.scaffold.scorePct}%`}</span>
+            </div>
+            ${kp.independent.state === 'insufficient' && remaining > 0 ? `<div class="tiny muted">还差 ${remaining} 条独立复测证据才显示是否掌握。</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+    ${detail.recommend ? `
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head"><h3>推荐下一题</h3><span class="badge badge-info">${esc(detail.recommend.kpName)}</span></div>
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="small"><span class="mono tiny muted">${esc(detail.recommend.code)}</span> ${esc(detail.recommend.title)}</div>
+          <div class="tiny muted">${esc(detail.recommend.reason)}</div>
+        </div>
+        <button class="btn btn-primary" data-action="mastery-start" data-id="${detail.recommend.exerciseId}">开始这道题</button>
+      </div>
+    </div>` : ''}`;
+  }
+
+  return `
+  <div class="page-header">
+    <div><h1>掌握度</h1><p>${current ? `${esc(current.name)}：${current.evidenceCount} 条学习证据` : '按知识点看“独立掌握”与“在支架下进步”两条轨。'}</p></div>
+    ${selectHtml}
+  </div>
+  ${body}`;
+}

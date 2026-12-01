@@ -1,0 +1,239 @@
+import { state, esc, richText, fmtTime } from '../lib/core.js';
+
+export function renderRetestView() {
+  const r = state.retest;
+  const selectHtml = `
+    <select id="retest-course-select" aria-label="选择复测课程" style="width:auto;min-width:220px">
+      ${state.courses.map((c) => `<option value="${esc(c.code)}" ${state.retestCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+    </select>`;
+
+  let cardBody = '';
+  if (!r) {
+    cardBody = '<div class="empty">正在读取复测状态…</div>';
+  } else if (!r.available) {
+    cardBody = `<div class="notice notice-info">${esc(r.reason)}</div>`;
+  } else if (r.existing) {
+    cardBody = `
+      <div class="notice notice-ok"><strong>已提交并锁定</strong> · 提交时间 ${fmtTime(r.existing.createdAt)}</div>
+      ${r.existing.late ? '<div class="notice notice-warn" style="margin-top:10px">本次复测提交于应测时刻之后的迟测窗口：判定照常，但统计里会单列为迟测。</div>' : ''}
+      <div class="section-label" style="margin-top:16px">你的复测作答</div>
+      <div class="code-box">${esc(r.existing.body)}</div>`;
+  } else if (!r.open) {
+    cardBody = `
+      <div class="notice notice-warn">
+        <strong>${esc(r.reason)}</strong> · 应测时刻：${fmtTime(r.dueAt)}
+        ${r.lateUntil ? `<br><span class="tiny muted">迟测窗口截止：${fmtTime(r.lateUntil)}</span>` : ''}
+      </div>`;
+  } else {
+    const ex = r.exercise || {};
+    const isChoice = Array.isArray(ex.options) && ex.options.length > 0;
+    const g = r.grading || {};
+    const needsConsent = !state.learner?.consentShare;
+    const gradingNotice = needsConsent ? '' : (g.usesModel
+      ? '<div class="notice notice-info" style="margin-bottom:12px">你已同意把作答交给外部模型：本次复测会由 AI 按评分标准判分，规则能判的项仍由规则先判。</div>'
+      : (g.consentModel
+        ? '<div class="notice notice-warn" style="margin-bottom:12px">你已同意使用外部模型，但服务端当前未配置模型：本次复测只自动判客观项，其余由老师人工复核。</div>'
+        : '<div class="notice notice-warn" style="margin-bottom:12px">你未同意把复测作答交给外部模型：本次只自动判客观项，其余由老师人工复核，不会产生外部请求。</div>'));
+    const consentBlock = needsConsent ? `
+      <div class="notice notice-info" style="margin-bottom:12px">
+        <label class="row" style="align-items:flex-start;gap:8px;flex-wrap:nowrap">
+          <input type="checkbox" id="retest-consent-share" style="margin-top:4px;flex:none">
+          <span>同意把这次匿名复测作答计入试点记录（不可覆盖）。</span>
+        </label>
+        <label class="row" style="align-items:flex-start;gap:8px;margin-top:8px;flex-wrap:nowrap">
+          <input type="checkbox" id="retest-consent-model" style="margin-top:4px;flex:none">
+          <span>可选：允许这次复测由外部 AI 模型参与判分；不勾选则只做规则判定，其余由老师人工复核。</span>
+        </label>
+        <div class="tiny muted" style="margin-top:8px">同意文本版本 ${esc(state.consentTextVersion || '')} · 可在「隐私与同意」页撤回</div>
+      </div>` : '';
+    const lateNotice = r.inLateWindow
+      ? `<div class="notice notice-warn" style="margin-bottom:12px"><strong>已超过应测时刻</strong>：现在提交会标注为“迟测”，判定与评分规则不变；迟测窗口截止 ${fmtTime(r.lateUntil)}。</div>`
+      : '';
+    cardBody = `
+      <div class="badge badge-ok" style="margin-bottom:12px">已开放 · 无提示新题</div>
+      ${lateNotice}
+      ${consentBlock}
+      ${gradingNotice}
+      <div class="material-box">${richText(ex.material || '')}</div>
+      <p style="margin:14px 0">${richText(ex.question || '')}</p>
+      ${isChoice ? `
+      <div class="field">
+        <span>选择一个选项 <span class="hint">不提供任何提示</span></span>
+        <div class="stack" id="retest-options">
+          ${ex.options.map((o) => `
+            <label class="choice-row">
+              <input type="radio" name="retest-choice" value="${esc(o.id)}">
+              <span class="choice-key">${esc(o.id)}</span>
+              <span>${richText(o.text)}</span>
+            </label>`).join('')}
+        </div>
+      </div>` : `
+      <div class="field">
+        <textarea id="retest-body" aria-label="复测作答" rows="4" placeholder="${ex.kind === 'numeric' ? '独立写出最终数值与单位…' : ex.kind === 'program' ? '写出你认为正确的判断条件…' : '独立写下你的复测作答…'}"></textarea>
+      </div>`}
+      ${state.retestCourse === 'programming' ? `
+      <div class="field">
+        <span>临界值解释 <span class="hint">用一句话说明边界为什么这样写</span></span>
+        <textarea id="retest-explanation" aria-label="临界值解释" rows="2" placeholder="例如：不超过 3 包含 3 本身，所以用 <= 3。"></textarea>
+      </div>` : ''}
+      <button class="btn btn-primary" data-action="submit-retest">提交复测</button>`;
+  }
+
+  return `
+  <div class="page-header">
+    <div><h1>48 小时独立复测</h1><p>练习结束满 48 小时由服务端解锁，检验长期掌握情况。</p></div>
+    ${selectHtml}
+  </div>
+  <div class="panel">${cardBody}</div>`;
+}
+
+export function renderFavoritesView() {
+  return `
+  <div class="page-header">
+    <div><h1>收藏的自查问题</h1><p>跨学科复用你最顺手的自查提问。</p></div>
+  </div>
+  <div class="panel">
+    <div class="row" style="margin-bottom:16px">
+      <input type="text" id="favorite-text" class="grow" aria-label="新增自查问题" placeholder="写下一条通用的自查问题，例如：原文的哪个词支持这个判断？">
+      <button class="btn btn-primary" data-action="add-favorite">收藏</button>
+    </div>
+    ${state.favorites.length ? `
+    <div class="issue-list">
+      ${state.favorites.map((f) => `
+        <div class="issue-row" style="cursor:default">
+          <span class="issue-title" style="white-space:normal">${esc(f.text)}</span>
+          <span class="badge badge-neutral">${esc(f.courseId)}</span>
+          <button class="btn btn-sm btn-ghost" data-action="del-favorite" data-id="${f.id}">删除</button>
+        </div>`).join('')}
+    </div>` : '<div class="empty">还没有收藏任何自查问题。做题时也可以一键收藏系统的追问。</div>'}
+  </div>`;
+}
+
+export function renderReviewView() {
+  const q = state.reviewQueue;
+  if (!q) return '<div class="page-header"><div><h1>复习</h1><p>正在读取复习队列…</p></div></div>';
+  const card = (item, actions = '') => `
+    <div class="issue-row" style="cursor:default;align-items:center">
+      <div style="min-width:0;flex:1">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <span class="badge badge-info">${esc(item.courseName)}</span>
+          <strong>${esc(item.kpName)}</strong>
+          ${item.state === 'blocked' ? '<span class="badge badge-warn">题池待补</span>' : ''}
+          ${item.state === 'paused' ? '<span class="badge badge-neutral">已暂停</span>' : ''}
+        </div>
+        <div class="tiny muted" style="margin-top:3px">
+          来自错题 ${item.sourceCode ? `<span class="mono">${esc(item.sourceCode)}</span>` : ''}${item.sourceTitle ? ` · ${esc(item.sourceTitle)}` : ''}
+          · 已复习 ${item.reps} 次${item.lapses ? ` · 遗忘 ${item.lapses} 次` : ''}
+        </div>
+      </div>
+      <div class="nowrap">${actions}</div>
+    </div>`;
+  return `
+  <div class="page-header">
+    <div><h1>复习</h1><p>错题按知识点聚合，到期后换一道没做过的同知识点题；答对自动拉长间隔，再错回到 1 天。</p></div>
+    <div class="row">
+      <span class="badge ${q.counts.due ? 'badge-warn' : 'badge-ok'}">今日到期 ${q.counts.due}</span>
+      <span class="badge badge-neutral">近期 ${q.counts.upcoming}</span>
+      <span class="badge badge-neutral">暂停 ${q.counts.paused}</span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>今日复习</h3><span class="tiny muted">答完一题后会自动安排下一次</span></div>
+    ${q.due.length ? q.due.map((item) => card(item, `<button class="btn btn-sm btn-primary" data-action="start-review" data-id="${item.id}">${item.resumable ? '继续复习' : '开始复习'}</button>`)).join('') : `<div class="empty">
+      今天没有到期复习。答错的题会在次日进入这里。
+      <div style="margin-top:12px"><button class="btn btn-sm" data-action="go-nav" data-nav="courses">去探索课程</button></div>
+    </div>`}
+  </div>
+  ${q.upcoming.length ? `<div class="panel">
+    <div class="panel-head"><h3>近期安排</h3></div>
+    ${q.upcoming.slice(0, 8).map((item) => card(item, `<span class="tiny muted">${fmtTime(item.dueAt)}</span>`)).join('')}
+  </div>` : ''}
+  ${q.paused.length ? `<div class="panel">
+    <div class="panel-head"><h3>已暂停</h3><span class="tiny muted">暂停的知识点不会出现在今日复习</span></div>
+    ${q.paused.map((item) => card(item, `<button class="btn btn-sm" data-action="resume-review" data-id="${item.id}">恢复</button>`)).join('')}
+  </div>` : ''}
+  ${q.blocked.length ? `<div class="panel">
+    <div class="panel-head"><h3>等题池补充</h3></div>
+    ${q.blocked.map((item) => card(item, '<span class="tiny muted">同知识点暂时没有没做过的题</span>')).join('')}
+  </div>` : ''}`;
+}
+
+export function renderNotificationsView() {
+  const data = state.notifications;
+  if (!data) return '<div class="page-header"><div><h1>提醒</h1><p>正在读取提醒…</p></div></div>';
+  return `
+  <div class="page-header">
+    <div><h1>提醒</h1><p>复测到期、进入迟测窗口、缺测会在这里提醒；可以在「隐私与同意」里关闭。</p></div>
+    <div class="row">
+      <span class="badge ${data.unread ? 'badge-warn' : 'badge-ok'}">未读 ${data.unread}</span>
+      ${data.unread ? '<button class="btn btn-sm" data-action="read-all-notifications">全部已读</button>' : ''}
+    </div>
+  </div>
+  <div class="panel">
+    ${data.items.length ? data.items.map((item) => `
+      <div class="issue-row" style="cursor:default;align-items:flex-start;${item.readAt ? '' : 'background:var(--surface-2)'}">
+        <div style="min-width:0;flex:1">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <strong>${esc(item.title)}</strong>
+            ${item.readAt ? '<span class="badge badge-neutral">已读</span>' : '<span class="badge badge-warn">未读</span>'}
+          </div>
+          <div class="small" style="margin-top:4px">${esc(item.body)}</div>
+          <div class="tiny muted" style="margin-top:4px">${fmtTime(item.createdAt)}${item.channel !== 'inapp' && item.sentAt ? ` · 已外发 ${fmtTime(item.sentAt)}` : ''}</div>
+        </div>
+        ${item.readAt ? '' : `<button class="btn btn-sm" data-action="read-notification" data-id="${item.id}">标为已读</button>`}
+      </div>`).join('') : `<div class="empty">
+        还没有提醒。复测到时间后会在这里出现。
+        <div style="margin-top:12px"><button class="btn btn-sm" data-action="go-nav" data-nav="today">返回今日任务</button></div>
+      </div>`}
+  </div>`;
+}
+
+export function renderPrivacyView() {
+  const p = state.privacy;
+  const version = p?.textVersion || state.consentTextVersion || '—';
+  const history = p?.history || [];
+  const text = (key) => esc(p?.texts?.[key] || '');
+  return `
+  <div class="page-header">
+    <div><h1>隐私与同意</h1><p>你随时可以查看、修改、撤回同意，导出或删除自己的数据。同意文本版本：<span class="mono">${esc(version)}</span></p></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>当前同意</h3><span class="badge badge-neutral">${state.learner?.isDemo ? '演示数据' : '试点数据'}</span></div>
+    ${p ? `
+    <label class="row" style="align-items:flex-start;gap:8px;margin-bottom:12px;flex-wrap:nowrap">
+      <input type="checkbox" id="privacy-share" style="margin-top:4px;flex:none" ${p.share ? 'checked' : ''}>
+      <span class="small">${text('share')}</span>
+    </label>
+    <label class="row" style="align-items:flex-start;gap:8px;margin-bottom:12px;flex-wrap:nowrap">
+      <input type="checkbox" id="privacy-model" style="margin-top:4px;flex:none" ${p.model ? 'checked' : ''}>
+      <span class="small">${text('model')}</span>
+    </label>
+    <label class="row" style="align-items:flex-start;gap:8px;margin-bottom:16px;flex-wrap:nowrap">
+      <input type="checkbox" id="privacy-notify" style="margin-top:4px;flex:none" ${p.notify ? 'checked' : ''}>
+      <span class="small">${text('notify')}</span>
+    </label>
+    <div class="row" style="justify-content:space-between">
+      <span class="tiny muted">撤回后立即生效：不再新增试点落库、不再调用外部模型。</span>
+      <button class="btn btn-primary" data-action="save-consent">保存同意设置</button>
+    </div>` : '<div class="empty">正在读取同意状态…</div>'}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>我的数据</h3><span class="tiny muted">只包含你自己的记录</span></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div><div class="small"><strong>导出我的数据</strong></div><div class="tiny muted">匿名编号、作答、订正、已锁定判分、掌握度、复习与提醒记录（JSON）。</div></div>
+      <a class="btn" href="/api/student/export" target="_blank" rel="noopener">下载 JSON</a>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <div><div class="small"><strong>删除我的数据</strong></div><div class="tiny muted">永久删除你的匿名编号与全部作答/掌握度/复习记录；受试者席位会匿名化。不可恢复。</div></div>
+      <button class="btn btn-danger" data-action="delete-data">删除我的数据</button>
+    </div>
+  </div>
+  ${history.length ? `
+  <div class="panel">
+    <div class="panel-head"><h3>同意变更记录</h3><span class="tiny muted">最近 ${history.length} 条</span></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>时间</th><th>项目</th><th>动作</th><th>文本版本</th></tr></thead>
+      <tbody>${history.map((h) => `<tr><td class="tiny mono muted">${fmtTime(h.at)}</td><td>${esc(h.purpose)}</td><td>${h.granted ? '<span class="badge badge-ok">同意</span>' : '<span class="badge badge-warn">撤回</span>'}</td><td class="tiny mono">${esc(h.textVersion || '—')}</td></tr>`).join('')}</tbody>
+    </table></div>
+  </div>` : ''}`;
+}

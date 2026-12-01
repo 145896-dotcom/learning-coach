@@ -1,9 +1,7 @@
-* text=auto
-*.cmd text eol=crlf
-*.mjs text eol=lf
-*.js text eol=lf
-*.md text eol=lf
-*.json text eol=lf
-*.sql text eol=lf
+* text=auto eol=lf
 *.png binary
+*.jpg binary
+*.db binary
 *.woff2 binary
+*.woff binary
+*.ttf binary

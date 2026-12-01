@@ -296,9 +296,24 @@ async function loadOverview() {
   state.data.overview = data;
   if (!state.course && data.courses[0]) state.course = data.courses[0].course.code;
 
+  const totalCourses = data.courses.length;
+  const totalMissing = data.courses.reduce((sum, c) => sum + (c.groups?.coach?.missing || 0) + (c.groups?.commentary?.missing || 0), 0);
+  const totalPending = data.courses.reduce((sum, c) => sum + (c.groups?.coach?.pending || 0) + (c.groups?.commentary?.pending || 0), 0);
+  const samplesDone = data.courses.reduce((sum, c) => sum + (c.samples?.done || 0), 0);
+  const samplesTotal = data.courses.reduce((sum, c) => sum + (c.samples?.total || 0), 0);
+
   panel(`
     <div class="page-header">
-      <div><h1>教学概览</h1><p>共 ${data.courses.length} 门课程 · 点击任意卡片进入题包管理</p></div>
+      <div><h1>教学概览</h1><p>共 ${totalCourses} 门课程 · 点击任意卡片进入题包管理与发布向导</p></div>
+      <div class="row">
+        <button class="btn btn-sm" data-action="go-tab" data-tab="review">自动判分与抽检 →</button>
+      </div>
+    </div>
+    <div class="metric-grid" style="margin-bottom:18px">
+      <div class="metric-card"><div class="label">管理课程</div><div class="val">${totalCourses}</div><div class="tiny muted">已接入多学科题包</div></div>
+      <div class="metric-card"><div class="label">复测待结案</div><div class="val ${totalPending ? 'warn-text' : ''}">${totalPending}</div><div class="tiny muted">待评阅或未过 48h</div></div>
+      <div class="metric-card"><div class="label">累计缺测</div><div class="val">${totalMissing}</div><div class="tiny muted">超过迟测窗口</div></div>
+      <div class="metric-card"><div class="label">质量样例</div><div class="val">${samplesDone}/${samplesTotal}</div><div class="tiny muted">自动化校对进度</div></div>
     </div>
     <div class="bento-grid">
       ${data.courses.map((c) => {
@@ -350,7 +365,48 @@ function renderCoursePanel(courses, detail) {
   let tableHtml = '';
   if (sub === 'packs') {
     const validation = state.lastValidation && detail.packs.some((p) => p.id === state.lastValidation.packId) ? state.lastValidation : null;
+    const wip = detail.packs.find((p) => p.status === 'draft' || p.status === 'paused') || null;
+    const wipSign = wip?.signoff || { signed: 0, total: 0 };
+    const wipGate = wip?.validation || {};
+    const step1Done = Boolean(wip);
+    const step2Done = Boolean(wip);
+    const step3Done = Boolean(wip && wipSign.total > 0 && wipSign.signed >= wipSign.total);
+    const step4Done = Boolean(wip && wipGate.ok === true);
+    const step4Blocked = Boolean(wip && wipGate.ok === false);
+    const wizardHtml = `
+      <div class="publish-wizard">
+        <div class="panel-head" style="margin-bottom:10px">
+          <h3>发布向导${wip ? ` · 当前处理 v${wip.version_no}（${wip.status === 'draft' ? '草稿' : '已暂停'}）` : ' · 当前已全部发布'}</h3>
+          ${!wip ? '<button class="btn btn-sm btn-primary" data-action="new-pack">新建草稿开始下一版</button>' : ''}
+        </div>
+        <div class="wizard-steps">
+          <div class="wizard-step ${step1Done ? 'is-done' : 'is-active'}">
+            <div class="wizard-num">1</div>
+            <div class="wizard-body"><strong>新建草稿</strong><div class="tiny muted">${wip ? `v${wip.version_no} 已就绪` : '复制当前版为可编辑草稿'}</div></div>
+          </div>
+          <div class="wizard-step ${step2Done ? 'is-done' : ''}">
+            <div class="wizard-num">2</div>
+            <div class="wizard-body"><strong>知识点标注</strong><div class="tiny muted">${wip ? '<button class="btn btn-xs btn-ghost" data-action="course-sub" data-sub="knowledge">去知识点页 →</button>' : '导入 CSV 或手动打标'}</div></div>
+          </div>
+          <div class="wizard-step ${step3Done ? 'is-done' : (wip ? 'is-active' : '')}">
+            <div class="wizard-num">3</div>
+            <div class="wizard-body"><strong>逐题签认</strong><div class="tiny muted">${wip ? `${wipSign.signed}/${wipSign.total} 已签认` : '试点模式发布前必做'}</div></div>
+            ${wip && !step3Done ? `<button class="btn btn-xs" data-action="signoff" data-id="${wip.id}">一键签认</button>` : ''}
+          </div>
+          <div class="wizard-step ${step4Done ? 'is-done' : (step4Blocked ? 'is-blocked' : (step3Done ? 'is-active' : ''))}">
+            <div class="wizard-num">4</div>
+            <div class="wizard-body"><strong>质量门检查</strong><div class="tiny muted">${!wip ? '校验题干/选项/评分项' : step4Done ? '已通过' : step4Blocked ? `阻断：严重 ${wipGate.severe}` : '待运行检查'}</div></div>
+            ${wip ? `<button class="btn btn-xs" data-action="validate-pack" data-id="${wip.id}">运行检查</button>` : ''}
+          </div>
+          <div class="wizard-step ${wip && step3Done && step4Done ? 'is-active' : ''}">
+            <div class="wizard-num">5</div>
+            <div class="wizard-body"><strong>发布上线</strong><div class="tiny muted">${wip?.status === 'paused' ? '重新签认后可回滚恢复' : '切换为学生可见版本'}</div></div>
+            ${wip && wip.status === 'draft' ? `<button class="btn btn-xs btn-primary" data-action="publish" data-id="${wip.id}">发布</button>` : ''}
+          </div>
+        </div>
+      </div>`;
     tableHtml = `
+      ${wizardHtml}
       <div class="table-wrap">
         <table>
           <thead><tr><th>版本</th><th>状态</th><th>签认</th><th>质量门</th><th>发布时间</th><th>操作</th></tr></thead>

@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { state } from '../public/lib/core.js';
+import { renderTodayView } from '../public/views/today.js';
+import { renderBookModal, renderLibraryView } from '../public/views/library.js';
+import { renderMasteryView } from '../public/views/mastery.js';
+import { renderReviewView, renderNotificationsView, renderPrivacyView } from '../public/views/review.js';
+import { config } from '../src/config.mjs';
+import { pruneAutoBackups } from '../src/backup.mjs';
+
+const ROOT = resolve(import.meta.dirname, '..');
+
+function walkJs(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'vendor') continue;
+      out.push(...walkJs(full));
+    } else if (entry.name.endsWith('.js') || entry.name.endsWith('.mjs')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function assertBalancedDivs(html, label) {
+  const opens = (html.match(/<div\b/g) || []).length;
+  const closes = (html.match(/<\/div>/g) || []).length;
+  assert.equal(opens, closes, `${label}: <div> (${opens}) 与 </div> (${closes}) 数量不匹配`);
+}
+
+test('前端所有原生 ES 模块语法校验通过（node --check）', () => {
+  const files = walkJs(join(ROOT, 'public'));
+  assert.ok(files.length >= 6, '拆分后的 public 模块应至少包含 6 个 JS 文件');
+  for (const file of files) {
+    execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+  }
+});
+
+test('核心前端视图渲染出的 HTML 标签闭合平衡（防弹窗/布局错位回归）', () => {
+  state.learner = { code: 'L-TEST01', consentShare: true, consentModel: false, isDemo: true };
+  state.courses = [{ code: 'english', name: '大学英语', summary: '阅读写作', pack: { status: 'published', versionNo: 1, label: 'v1' }, trainingCount: 10 }];
+  state.progress = [];
+  state.reviewQueue = { due: [], upcoming: [], paused: [], blocked: [], counts: { due: 0, upcoming: 0, paused: 0, blocked: 0 } };
+  state.notifications = { unread: 1, items: [{ id: 1, title: '复测提醒', body: '已到时间', channel: 'inapp', sentAt: new Date().toISOString(), readAt: null, createdAt: new Date().toISOString() }] };
+  state.masteryOverview = [{ code: 'english', name: '大学英语', configured: true, evidenceCount: 2, masteredCount: 0 }];
+  state.masteryCourse = 'english';
+  state.masteryDetail = {
+    available: true,
+    masteredCount: 1,
+    kpCount: 2,
+    independentMinEvidence: 3,
+    kps: [
+      { id: 1, name: '主旨判断', independent: { state: 'mastered', scorePct: 85, evidenceCount: 3 }, scaffold: { scorePct: 90, evidenceCount: 4 } },
+      { id: 2, name: '细节定位', independent: { state: 'insufficient', scorePct: null, evidenceCount: 0 }, scaffold: { scorePct: 60, evidenceCount: 2 } },
+    ],
+    recommend: { exerciseId: 10, code: 'EN-T1', title: '例题', kpName: '细节定位', reason: '优先巩固' },
+  };
+  state.bookDetailLoading = false;
+  state.bookDetail = {
+    book: { id: 5, title: '高等数学', edition: '第八版', publisher: '高教社', year: '2023', authors: '同济大学', isbn: '978-7-04', category: '公共基础课', kind: '教材', chapters: '第1-3章', summary: '经典教材', courseNames: ['高等数学'] },
+    access: { campus: [], publisher: [], open: [], public: [], search: [] },
+    shelf: { status: 'reading', progress: 40 },
+    loan: null,
+    notes: [{ id: 1, chapter: '第1章', body: '极限定义', createdAt: new Date().toISOString() }],
+  };
+
+  assertBalancedDivs(renderTodayView(), 'renderTodayView');
+  assertBalancedDivs(renderBookModal(), 'renderBookModal');
+  assertBalancedDivs(renderLibraryView(), 'renderLibraryView');
+  assertBalancedDivs(renderMasteryView(), 'renderMasteryView');
+  assertBalancedDivs(renderReviewView(), 'renderReviewView');
+  const notifHtml = renderNotificationsView();
+  assertBalancedDivs(notifHtml, 'renderNotificationsView');
+  assert.ok(!notifHtml.includes('已外发'), '纯站内提醒不应显示“已外发”');
+  assertBalancedDivs(renderPrivacyView(), 'renderPrivacyView');
+  assert.ok(renderMasteryView().includes('heatmap-grid'), '掌握度页应包含热力图网格');
+});
+
+test('静态扫描：src/ 下连表查询不应混用 s.* 与另一表字段导致 id 覆盖', () => {
+  const files = walkJs(join(ROOT, 'src'));
+  const bad = [];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    // 检查类似 SELECT s.*, b.title ... FROM ... JOIN 的危险模式
+    if (/SELECT\s+[a-z]\.\*,\s*[a-z]\.(?!id\b)/i.test(text) && /\bJOIN\b/i.test(text)) {
+      // 允许 SELECT e.*, p.status AS ... 这种只取另一表非冲突别名的查询，但禁止 s.*, b.title 混用 books 表
+      const matches = text.match(/SELECT\s+s\.\*,\s*b\./gi);
+      if (matches) bad.push(file);
+    }
+  }
+  assert.deepEqual(bad, [], `发现可能导致 id 覆盖的连表 SELECT * 查询：${bad.join(', ')}`);
+});
+
+test('自动备份裁剪：仅清理超额的 -auto.db，不影响手动备份', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lc-backup-prune-'));
+  const prevDir = config.backupDir;
+  config.backupDir = dir;
+  try {
+    writeFileSync(join(dir, 'learning-coach-manual.db'), 'manual');
+    for (let i = 1; i <= 5; i += 1) {
+      writeFileSync(join(dir, `learning-coach-2026-11-0${i}-auto.db`), `auto-${i}`);
+      writeFileSync(join(dir, `learning-coach-2026-11-0${i}-auto.db.json`), '{}');
+    }
+    const res = pruneAutoBackups({ keep: 2 });
+    assert.equal(res.kept, 2);
+    assert.equal(res.removed, 3);
+    const remaining = readdirSync(dir);
+    assert.ok(remaining.includes('learning-coach-manual.db'), '手动备份不能被自动裁剪删除');
+    assert.equal(remaining.filter((n) => n.endsWith('-auto.db')).length, 2);
+  } finally {
+    config.backupDir = prevDir;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

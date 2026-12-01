@@ -4,6 +4,7 @@ import { openDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
 import { COURSES } from './seed/content.mjs';
 import { notificationCycle } from './domain/notifications.mjs';
+import { runAutoBackup } from './backup.mjs';
 
 const db = openDatabase();
 
@@ -51,9 +52,22 @@ runNotificationCycle();
 const notifyTimer = setInterval(runNotificationCycle, 10 * 60 * 1000);
 notifyTimer.unref();
 
+// 每日自动备份数据库（默认保留最近 7 份 -auto.db，不动手动备份）
+const backupKeep = Math.max(1, Number(process.env.AUTO_BACKUP_KEEP || 7));
+const backupTimer = setInterval(() => {
+  try {
+    const res = runAutoBackup(db, { keep: backupKeep });
+    if (res.ok) console.log(`[backup] 每日自动备份完成：${res.name}（清理旧备份 ${res.pruned?.removed || 0} 份）`);
+  } catch (error) {
+    console.error('[backup] 自动备份失败：', error.message);
+  }
+}, 24 * 60 * 60 * 1000);
+backupTimer.unref();
+
 function shutdown(signal) {
   console.log(`\n收到 ${signal}，正在关闭…`);
   clearInterval(notifyTimer);
+  clearInterval(backupTimer);
   server.close(() => {
     try { db.close(); } catch { /* ignore */ }
     process.exit(0);

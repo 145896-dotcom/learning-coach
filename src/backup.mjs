@@ -43,6 +43,31 @@ export function listBackups() {
     .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
 }
 
+/** 清理自动备份（带 -auto.db 后缀），只保留最近 keep 份，不动手动或迁移前备份。 */
+export function pruneAutoBackups({ keep = 7 } = {}) {
+  const safeKeep = Math.max(1, Number(keep) || 7);
+  const autos = listBackups().filter((item) => item.name.endsWith('-auto.db'));
+  let removed = 0;
+  for (const old of autos.slice(safeKeep)) {
+    try {
+      rmSync(old.path, { force: true });
+      rmSync(`${old.path}.json`, { force: true });
+      removed += 1;
+    } catch {
+      // 忽略清理失败
+    }
+  }
+  return { kept: Math.min(autos.length, safeKeep), removed };
+}
+
+/** 执行一次自动备份并按保留份数裁剪。 */
+export function runAutoBackup(db, { keep = 7 } = {}) {
+  const created = createBackup(db, { label: 'auto' });
+  if (!created.ok) return created;
+  const pruned = pruneAutoBackups({ keep });
+  return { ...created, pruned };
+}
+
 export function restoreBackup(sourcePath) {
   if (!existsSync(sourcePath)) throw new Error(`备份文件不存在：${sourcePath}`);
   if (!config.dbFile.endsWith('.db')) throw new Error('当前数据库路径不支持恢复');

@@ -88,9 +88,24 @@ export default function registerTraining(router) {
         .all(learner.id, pack.id);
       for (const a of attemptRows) attemptByExercise.set(a.exercise_id, a.id);
     }
+    const dbBooks = ctx.db.prepare(`
+      SELECT id, title, authors, edition, publisher, kind, chapters, summary
+      FROM books WHERE (',' || courses || ',') LIKE ? ORDER BY sort_order, id
+    `).all(`%,${courseCode},%`);
+    const books = dbBooks.length
+      ? dbBooks.map((b) => ({
+        id: b.id,
+        title: b.title,
+        author: b.authors,
+        tag: b.kind || '参考书',
+        note: b.chapters || b.summary || '',
+        publisher: b.publisher,
+        edition: b.edition,
+      }))
+      : booksForCourse(courseCode);
     return {
       pack: { versionId: pack.id, versionNo: pack.version_no, label: pack.label, requiresSignoff: Boolean(pack.requires_signoff) },
-      books: booksForCourse(courseCode),
+      books,
       exercises: rows.map((row) => {
         const attemptId = attemptByExercise.get(row.id) ?? null;
         return { id: row.id, code: row.code, kind: row.kind, title: row.title, attempted: attemptId !== null, attemptId };
