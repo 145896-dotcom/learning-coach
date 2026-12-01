@@ -1553,3 +1553,29 @@ pre.summary {
   background: rgba(99, 102, 241, 0.12);
   box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.35);
 }
+
+.ai-pill.is-pending .ai-dot {
+  background: var(--warn);
+  box-shadow: 0 0 8px var(--warn);
+}
+.verify-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.verify-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.verify-icon {
+  font-weight: 700;
+  width: 18px;
+  text-align: center;
+  flex: none;
+}
+.verify-step.is-ok .verify-icon { color: var(--ok); }
+.verify-step.is-fail .verify-icon { color: var(--danger); }

@@ -7,9 +7,9 @@ import { reserveAiCall } from '../ai/budget.mjs';
 import { AI_PROVIDERS, PROVIDER_GROUPS, providerById, validateApiBaseUrl } from '../ai/providers.mjs';
 import {
   getPublicLearnerAiConfig,
-  resolveLearnerAiConfig,
   saveLearnerAiConfig,
   deleteLearnerAiConfig,
+  verifyLearnerAiConfig,
 } from '../domain/learner-ai-config.mjs';
 import {
   getOrBuildConceptGuide,
@@ -140,44 +140,9 @@ export default function registerAiTeacher(router) {
 
   router.post('/api/student/ai-config/test', async (ctx) => {
     const learner = getLearner(ctx);
-    const body = ctx.body || {};
-    const saved = resolveLearnerAiConfig(ctx.db, learner.id);
-    const providerId = String(body.provider || saved?.provider || 'deepseek').trim();
-    const provider = providerById(providerId);
-    if (!provider) throw new HttpError(400, 'invalid_provider', '不支持的 AI 供应商');
-
-    const baseUrlRaw = String(body.baseUrl ?? saved?.baseUrl ?? provider.baseUrl ?? '').trim();
-    const urlCheck = validateApiBaseUrl(baseUrlRaw, { allowLocalhost: Boolean(provider.allowLocalhost) });
-    if (!urlCheck.ok) throw new HttpError(400, 'invalid_url', urlCheck.reason);
-
-    const model = String(body.model || saved?.model || provider.models[0] || '').trim();
-    if (!model) throw new HttpError(400, 'missing_model', '请先填写模型名称');
-
-    const incomingKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const apiKey = incomingKey || saved?.apiKey || (provider.keyOptional ? 'local-no-key' : '');
-    if (!apiKey) throw new HttpError(400, 'missing_key', '请先填写 API Key 再测试连通性');
-
-    const override = {
-      provider: provider.id,
-      protocol: body.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai',
-      baseUrl: urlCheck.url,
-      model,
-      apiKey,
-    };
-    const res = await withAiContext({ db: ctx.db, purpose: 'ai_config_test', learnerId: learner.id }, () => (
-      requestCompletion({
-        system: 'You are a connectivity checker. Reply with exactly: OK',
-        user: 'ping',
-        maxTokens: 16,
-        timeoutMs: 15000,
-        override,
-      })
+    const result = await withAiContext({ db: ctx.db, purpose: 'ai_config_test', learnerId: learner.id }, () => (
+      verifyLearnerAiConfig(ctx.db, learner.id, ctx.body || {})
     ));
-    return {
-      ok: true,
-      model: res.model,
-      latencyMs: res.durationMs,
-      reply: res.content.slice(0, 60),
-    };
+    return result;
   });
 }

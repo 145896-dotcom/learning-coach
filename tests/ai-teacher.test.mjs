@@ -220,3 +220,50 @@ test('学生自配 AI API（BYOK）：主流供应商目录、SSRF 防护、AES-
   deleteLearnerAiConfig(db, learner.id);
   assert.equal(getPublicLearnerAiConfig(db, learner.id), null);
 });
+
+test('AI API 三步配置检验：缺参拦截、401 友好提示、三步通过并持久化 verifiedAt、改模型重置状态', async () => {
+  const { saveLearnerAiConfig, verifyLearnerAiConfig, getPublicLearnerAiConfig } = await import('../src/domain/learner-ai-config.mjs');
+  const learner = makeLearner('AI-VERIFY-01');
+
+  // 1. 缺少 Key 时在第 1 步拦截
+  const miss = await verifyLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-chat', apiKey: '' });
+  assert.equal(miss.ok, false);
+  assert.equal(miss.steps[0].key, 'params');
+  assert.equal(miss.steps[0].ok, false);
+
+  // 先保存一套配置
+  saveLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-chat', apiKey: 'sk-verify-123456' });
+  assert.equal(getPublicLearnerAiConfig(db, learner.id).verifiedAt, null);
+
+  // 2. 模拟 HTTP 401 鉴权失败 -> 给出友好中文提示并落库 lastTestOk = false
+  const fail401 = await verifyLearnerAiConfig(db, learner.id, {}, {
+    fetchImpl: async () => ({ ok: false, status: 401, async text() { return 'invalid api key'; } }),
+  });
+  assert.equal(fail401.ok, false);
+  assert.equal(fail401.steps.length, 3);
+  assert.equal(fail401.steps[0].ok, true);
+  assert.equal(fail401.steps[1].ok, false);
+  assert.ok(fail401.message.includes('401'));
+  assert.equal(getPublicLearnerAiConfig(db, learner.id).lastTestOk, false);
+
+  // 3. 模拟三步全部通过（返回合法 JSON）-> 持久化 verifiedAt 与 lastTestOk = true
+  const passAll = await verifyLearnerAiConfig(db, learner.id, {}, {
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return { choices: [{ message: { content: '{"status":"ok","greeting":"AI老师已就绪"}' } }], usage: { prompt_tokens: 10, completion_tokens: 10 } };
+      },
+    }),
+  });
+  assert.equal(passAll.ok, true);
+  assert.equal(passAll.fullyVerified, true);
+  assert.equal(passAll.steps.every((s) => s.ok), true);
+  const afterPass = getPublicLearnerAiConfig(db, learner.id);
+  assert.ok(afterPass.verifiedAt);
+  assert.equal(afterPass.lastTestOk, true);
+
+  // 4. 修改模型后，verifiedAt 自动重置为 null（提示重新检验）
+  saveLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-reasoner', apiKey: '' });
+  assert.equal(getPublicLearnerAiConfig(db, learner.id).verifiedAt, null);
+});

@@ -63,6 +63,10 @@ const COLUMN_ADDITIONS = [
   ['books', 'ebook_note', "TEXT NOT NULL DEFAULT ''"],
   ['pack_versions', 'content_hash', 'TEXT'],
   ['pack_versions', 'validation_json', "TEXT NOT NULL DEFAULT '{}'"],
+  ['learner_ai_configs', 'verified_at', 'TEXT'],
+  ['learner_ai_configs', 'last_test_ok', 'INTEGER'],
+  ['learner_ai_configs', 'last_test_latency_ms', 'INTEGER'],
+  ['learner_ai_configs', 'last_test_message', "TEXT NOT NULL DEFAULT ''"],
 ];
 
 function ensureColumns(db) {

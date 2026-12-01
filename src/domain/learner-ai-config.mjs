@@ -4,6 +4,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { nowIso } from '../db.mjs';
 import { ensureLearnerCookieSecret } from './learner-session.mjs';
 import { providerById, validateApiBaseUrl } from '../ai/providers.mjs';
+import { requestCompletion, extractJson } from '../ai/client.mjs';
 
 function deriveKey(db) {
   const secret = ensureLearnerCookieSecret(db);
@@ -59,6 +60,10 @@ export function getPublicLearnerAiConfig(db, learnerId) {
     hasKey: Boolean(row.api_key_enc),
     keyHint: row.key_hint || '',
     enabled: Boolean(row.enabled),
+    verifiedAt: row.verified_at || null,
+    lastTestOk: row.last_test_ok === null || row.last_test_ok === undefined ? null : Boolean(row.last_test_ok),
+    lastTestLatencyMs: row.last_test_latency_ms ?? null,
+    lastTestMessage: row.last_test_message || '',
     updatedAt: row.updated_at,
   };
 }
@@ -116,8 +121,8 @@ export function saveLearnerAiConfig(db, learnerId, input = {}) {
   const now = nowIso();
 
   db.prepare(`
-    INSERT INTO learner_ai_configs (learner_id, provider, protocol, base_url, model, api_key_enc, key_hint, enabled, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO learner_ai_configs (learner_id, provider, protocol, base_url, model, api_key_enc, key_hint, enabled, verified_at, last_test_ok, last_test_latency_ms, last_test_message, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, '', ?)
     ON CONFLICT(learner_id) DO UPDATE SET
       provider = excluded.provider,
       protocol = excluded.protocol,
@@ -126,6 +131,10 @@ export function saveLearnerAiConfig(db, learnerId, input = {}) {
       api_key_enc = excluded.api_key_enc,
       key_hint = excluded.key_hint,
       enabled = excluded.enabled,
+      verified_at = NULL,
+      last_test_ok = NULL,
+      last_test_latency_ms = NULL,
+      last_test_message = '',
       updated_at = excluded.updated_at
   `).run(learnerId, provider.id, protocol, urlCheck.url, model, apiKeyEnc, keyHint, enabled, now);
 
@@ -137,7 +146,120 @@ export function saveLearnerAiConfig(db, learnerId, input = {}) {
   return { ok: true, config: getPublicLearnerAiConfig(db, learnerId) };
 }
 
+export function recordLearnerAiTestResult(db, learnerId, { ok, latencyMs = null, message = '' }) {
+  const existing = db.prepare('SELECT learner_id FROM learner_ai_configs WHERE learner_id = ?').get(learnerId);
+  if (!existing) return null;
+  const now = nowIso();
+  db.prepare(`
+    UPDATE learner_ai_configs
+    SET verified_at = ?, last_test_ok = ?, last_test_latency_ms = ?, last_test_message = ?
+    WHERE learner_id = ?
+  `).run(ok ? now : null, ok ? 1 : 0, latencyMs ?? null, String(message || '').slice(0, 300), learnerId);
+  return getPublicLearnerAiConfig(db, learnerId);
+}
+
 export function deleteLearnerAiConfig(db, learnerId) {
   db.prepare('DELETE FROM learner_ai_configs WHERE learner_id = ?').run(learnerId);
   return { ok: true };
+}
+
+function friendlyAiError(error) {
+  const msg = String(error?.message || '连接失败');
+  const code = error?.code || '';
+  if (code === 'timeout') return '请求超时（超过 15 秒）：请检查网络连通性、代理或 Base URL 是否正确';
+  if (/401|403/.test(msg)) return '鉴权失败（HTTP 401/403）：请检查 API Key 是否正确、已激活或账户有可用余额';
+  if (/404/.test(msg)) return '接口或模型不存在（HTTP 404）：请核对 Base URL 路径与模型名称（Model ID）';
+  if (/429/.test(msg)) return '触发频率或配额限制（HTTP 429）：请稍后再试或检查供应商账户余额';
+  if (code === 'network_error') return `无法连接到接口服务器（${msg}）：若为海外平台请确认网络或改用代理 Base URL`;
+  return msg;
+}
+
+/**
+ * 三步检验学生 AI API 配置是否真正可用：
+ * 1. 参数与地址合法性（Base URL / 模型名 / Key）
+ * 2. 接口连通与鉴权（真实发起请求）
+ * 3. AI 老师 JSON 结构输出能力（确认能按陪练格式返回 JSON）
+ */
+export async function verifyLearnerAiConfig(db, learnerId, input = {}, { fetchImpl } = {}) {
+  const steps = [];
+  const saved = resolveLearnerAiConfig(db, learnerId);
+  const providerId = String(input.provider || saved?.provider || 'deepseek').trim();
+  const provider = providerById(providerId);
+  if (!provider) {
+    steps.push({ key: 'params', label: '参数与接口地址', ok: false, detail: `不支持的供应商：${providerId}` });
+    return { ok: false, steps, message: `不支持的供应商：${providerId}` };
+  }
+
+  const baseUrlRaw = String(input.baseUrl ?? saved?.baseUrl ?? provider.baseUrl ?? '').trim();
+  const urlCheck = validateApiBaseUrl(baseUrlRaw, { allowLocalhost: Boolean(provider.allowLocalhost) });
+  if (!urlCheck.ok) {
+    steps.push({ key: 'params', label: '参数与接口地址', ok: false, detail: urlCheck.reason });
+    return { ok: false, steps, message: urlCheck.reason };
+  }
+
+  const model = String(input.model || saved?.model || provider.models[0] || '').trim();
+  if (!model) {
+    steps.push({ key: 'params', label: '参数与接口地址', ok: false, detail: '未填写模型名称（Model ID）' });
+    return { ok: false, steps, message: '请先填写模型名称' };
+  }
+
+  const incomingKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
+  const apiKey = incomingKey || saved?.apiKey || (provider.keyOptional ? 'local-no-key' : '');
+  if (!apiKey) {
+    steps.push({ key: 'params', label: '参数与接口地址', ok: false, detail: `缺少 ${provider.name} 的 API Key` });
+    return { ok: false, steps, message: '请先填写 API Key 再检验' };
+  }
+
+  steps.push({ key: 'params', label: '参数与接口地址', ok: true, detail: `${provider.name} · ${model}` });
+
+  const protocol = input.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai';
+  const override = { provider: provider.id, protocol, baseUrl: urlCheck.url, model, apiKey };
+  const matchesSaved = Boolean(saved && saved.provider === provider.id && saved.baseUrl === urlCheck.url && saved.model === model);
+
+  let res;
+  try {
+    res = await requestCompletion({
+      system: '你是配置检验助手。只输出一个合法 JSON 对象，不要附加任何说明文字：{"status":"ok","greeting":"AI老师已就绪"}',
+      user: '请返回检验 JSON',
+      maxTokens: 64,
+      timeoutMs: 15000,
+      override,
+      fetchImpl,
+    });
+  } catch (error) {
+    const detail = friendlyAiError(error);
+    steps.push({ key: 'connect', label: '接口连通与鉴权', ok: false, detail });
+    steps.push({ key: 'json', label: 'AI 老师 JSON 响应', ok: false, detail: '跳过（上一步未通过）' });
+    if (matchesSaved) recordLearnerAiTestResult(db, learnerId, { ok: false, message: detail });
+    return { ok: false, steps, message: detail, config: getPublicLearnerAiConfig(db, learnerId) };
+  }
+
+  steps.push({ key: 'connect', label: '接口连通与鉴权', ok: true, detail: `连接成功，响应耗时 ${res.durationMs} ms` });
+
+  const parsed = extractJson(res.content);
+  const jsonOk = Boolean(parsed && typeof parsed === 'object');
+  steps.push({
+    key: 'json',
+    label: 'AI 老师 JSON 响应',
+    ok: jsonOk,
+    detail: jsonOk ? `JSON 解析通过（${String(parsed.greeting || parsed.status || 'ok').slice(0, 40)}）` : '接口已连通，但未返回标准 JSON（仍可对话，建议换用指令遵循更强的模型）',
+  });
+
+  const summaryMsg = jsonOk
+    ? `配置检验通过（${res.durationMs} ms）`
+    : `接口已连通（${res.durationMs} ms），但 JSON 输出偏弱`;
+  const updatedConfig = matchesSaved
+    ? recordLearnerAiTestResult(db, learnerId, { ok: true, latencyMs: res.durationMs, message: summaryMsg })
+    : getPublicLearnerAiConfig(db, learnerId);
+
+  return {
+    ok: true,
+    fullyVerified: jsonOk,
+    model: res.model,
+    latencyMs: res.durationMs,
+    reply: res.content.slice(0, 80),
+    steps,
+    message: summaryMsg,
+    config: updatedConfig,
+  };
 }

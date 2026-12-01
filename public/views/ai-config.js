@@ -1,4 +1,4 @@
-import { state, esc } from '../lib/core.js';
+import { state, esc, fmtTime } from '../lib/core.js';
 
 export function renderAiConfigView() {
   const data = state.aiConfigData;
@@ -23,6 +23,16 @@ export function renderAiConfigView() {
     : providers.filter((p) => p.group === state.aiProviderGroup);
 
   const testRes = state.aiTestResult;
+  const statusBadge = (() => {
+    if (!saved || !saved.enabled) return '<span class="badge badge-neutral">未配置个人 API · 离线规则兜底</span>';
+    if (saved.verifiedAt && saved.lastTestOk) {
+      return `<span class="badge badge-ok">已检验通过 · ${esc(saved.providerName)} / ${esc(saved.model)}${saved.lastTestLatencyMs ? ` (${saved.lastTestLatencyMs}ms)` : ''}</span>`;
+    }
+    if (saved.lastTestOk === false) {
+      return `<span class="badge badge-danger">上次检验失败 · ${esc(saved.providerName)} / ${esc(saved.model)}</span>`;
+    }
+    return `<span class="badge badge-warn">已保存 · 待检验（${esc(saved.providerName)} / ${esc(saved.model)}）</span>`;
+  })();
 
   return `
   <div class="page-header">
@@ -31,9 +41,7 @@ export function renderAiConfigView() {
       <p>自带 API Key（BYOK）：涵盖国产主流、国际主流、聚合平台与本机离线模型，密钥经 AES-256-GCM 加密保存，仅用于你本人的 AI 老师服务。</p>
     </div>
     <div class="row">
-      ${saved && saved.enabled
-        ? `<span class="badge badge-ok">已启用 · ${esc(saved.providerName)} / ${esc(saved.model)}</span>`
-        : '<span class="badge badge-neutral">未配置个人 API · 离线规则兜底</span>'}
+      ${statusBadge}
     </div>
   </div>
 
@@ -96,18 +104,37 @@ export function renderAiConfigView() {
 
     ${testRes ? `
     <div class="notice ${testRes.ok ? 'notice-ok' : 'notice-danger'}" style="margin-bottom:14px">
-      ${testRes.ok
-        ? `<strong>连通性测试成功</strong> · 模型 <span class="mono">${esc(testRes.model)}</span> · 延迟 ${testRes.latencyMs} ms · 返回「${esc(testRes.reply)}」`
-        : `<strong>连接失败</strong> · ${esc(testRes.message)}`}
-    </div>` : ''}
+      <div style="margin-bottom:8px">
+        <strong>${testRes.ok ? '✓ 配置检验成功' : '✕ 配置检验未通过'}</strong>
+        ${testRes.message ? ` · ${esc(testRes.message)}` : ''}
+      </div>
+      ${Array.isArray(testRes.steps) && testRes.steps.length ? `
+      <div class="verify-steps">
+        ${testRes.steps.map((st) => `
+          <div class="verify-step ${st.ok ? 'is-ok' : 'is-fail'}">
+            <span class="verify-icon">${st.ok ? '✓' : '✕'}</span>
+            <div>
+              <strong>${esc(st.label)}</strong>
+              <div class="tiny muted">${esc(st.detail)}</div>
+            </div>
+          </div>`).join('')}
+      </div>` : ''}
+    </div>` : (saved && saved.verifiedAt ? `
+    <div class="notice notice-ok" style="margin-bottom:14px">
+      <strong>已通过配置检验</strong> · ${fmtTime(saved.verifiedAt)} · ${esc(saved.lastTestMessage || '连接正常')}
+    </div>` : (saved && saved.lastTestOk === false ? `
+    <div class="notice notice-danger" style="margin-bottom:14px">
+      <strong>上次检验未通过</strong> · ${esc(saved.lastTestMessage || '请检查 API Key 或网络后重新检验')}
+    </div>` : ''))}
 
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
       <div>
         ${saved ? '<button class="btn btn-sm btn-danger" data-action="ai-delete">清除已保存配置</button>' : ''}
       </div>
       <div class="row tight">
-        <button class="btn" data-action="ai-test">测试连通性</button>
-        <button class="btn btn-primary" data-action="ai-save">保存并启用</button>
+        <button class="btn" data-action="ai-test">检验是否配置成功</button>
+        <button class="btn" data-action="ai-save">仅保存</button>
+        <button class="btn btn-primary" data-action="ai-save-and-test">保存并检验</button>
       </div>
     </div>
   </div>`;

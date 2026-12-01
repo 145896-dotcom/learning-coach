@@ -213,6 +213,8 @@ function renderCmdBar() {
   const unread = state.notifications?.unread || 0;
   const aiCfg = state.aiConfigData?.config;
   const aiConnected = Boolean(aiCfg && aiCfg.enabled);
+  const aiVerified = Boolean(aiConnected && aiCfg.verifiedAt && aiCfg.lastTestOk);
+  const aiPillCls = aiVerified ? 'is-on' : (aiConnected ? 'is-pending' : '');
   return `
   <header class="cmdbar">
     <button class="btn btn-icon btn-ghost mobile-menu" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
@@ -224,8 +226,8 @@ function renderCmdBar() {
       ${state.nav === 'courses' && state.subview === 'list' && state.retest?.available
         ? `<button class="btn btn-sm ${state.retest.open ? 'btn-primary' : ''}" data-action="go-nav" data-nav="retest">${state.retest.open ? '48h 复测已开放' : '复测状态'}</button>`
         : ''}
-      <button class="btn btn-sm ai-pill ${aiConnected ? 'is-on' : ''} ${state.nav === 'ai-config' ? 'active' : ''}" data-action="go-nav" data-nav="ai-config" title="配置你自己的 AI 模型与 API Key">
-        <span class="ai-dot"></span><span>${aiConnected ? esc(aiCfg.model) : '配置 AI API'}</span>
+      <button class="btn btn-sm ai-pill ${aiPillCls} ${state.nav === 'ai-config' ? 'active' : ''}" data-action="go-nav" data-nav="ai-config" title="配置并检验你自己的 AI 模型与 API Key">
+        <span class="ai-dot"></span><span>${aiVerified ? `${esc(aiCfg.model)} · 已检验` : (aiConnected ? `${esc(aiCfg.model)} · 待检验` : '配置 AI API')}</span>
       </button>
       <button class="btn btn-sm btn-ghost notif-bell ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications" aria-label="站内提醒" title="站内提醒">
         ${ICONS.bell}${unread ? `<span class="bell-badge">${unread}</span>` : ''}
@@ -571,14 +573,31 @@ root.addEventListener('click', async (event) => {
       apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
     };
     await withBusy(el, async () => {
-      try {
-        const res = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
-        state.aiTestResult = { ok: true, model: res.model, latencyMs: res.latencyMs, reply: res.reply };
-        toast(`连通成功（${res.latencyMs} ms）`);
-      } catch (err) {
-        state.aiTestResult = { ok: false, message: err.message || '连接失败' };
-        toast(err.message || '连通性测试失败', 'error');
-      }
+      const res = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
+      state.aiTestResult = res;
+      if (res.config && state.aiConfigData) state.aiConfigData.config = res.config;
+      toast(res.ok ? `检验通过（${res.latencyMs} ms）` : (res.message || '配置检验未通过'), res.ok ? '' : 'error');
+      render();
+    });
+    return;
+  }
+  if (action === 'ai-save-and-test') {
+    const payload = {
+      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
+      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
+      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
+      model: document.getElementById('ai-model')?.value.trim() || '',
+      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
+      enabled: Boolean(document.getElementById('ai-enabled')?.checked),
+    };
+    await withBusy(el, async () => {
+      const savedRes = await api('/api/student/ai-config', { method: 'PUT', body: payload });
+      if (savedRes.config?.enabled && state.learner) state.learner.consentModel = true;
+      const testRes = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
+      state.aiTestResult = testRes;
+      await loadAiConfig();
+      state.aiDraft = null;
+      toast(testRes.ok ? `已保存并检验通过（${testRes.latencyMs} ms）` : `已保存，但检验未通过：${testRes.message}`, testRes.ok ? '' : 'error');
       render();
     });
     return;
