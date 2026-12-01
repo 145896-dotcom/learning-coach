@@ -480,3 +480,17 @@ CREATE TABLE IF NOT EXISTS ai_generated_log (
   created_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_ai_gen_created ON ai_generated_log(created_at DESC);
+
+
+-- ============ 学生自配 AI API（BYOK，AES-256-GCM 加密存储密钥） ============
+CREATE TABLE IF NOT EXISTS learner_ai_configs (
+  learner_id  INTEGER PRIMARY KEY REFERENCES learners(id) ON DELETE CASCADE,
+  provider    TEXT NOT NULL DEFAULT 'deepseek',
+  protocol    TEXT NOT NULL DEFAULT 'openai',
+  base_url    TEXT NOT NULL DEFAULT '',
+  model       TEXT NOT NULL DEFAULT '',
+  api_key_enc TEXT NOT NULL DEFAULT '',
+  key_hint    TEXT NOT NULL DEFAULT '',
+  enabled     INTEGER NOT NULL DEFAULT 1,
+  updated_at  TEXT NOT NULL
+);

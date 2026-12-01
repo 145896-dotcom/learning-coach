@@ -2,6 +2,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from '../config.mjs';
+import { resolveLearnerAiConfig } from '../domain/learner-ai-config.mjs';
 
 const aiContext = new AsyncLocalStorage();
 let usageHook = null;
@@ -38,14 +39,34 @@ export class ModelUnavailable extends Error {
   }
 }
 
-export function modelStatus() {
+function resolveActiveAi(override = null) {
+  if (override && override.baseUrl && override.model) {
+    return {
+      protocol: override.protocol || 'openai',
+      baseUrl: override.baseUrl,
+      apiKey: override.apiKey || '',
+      model: override.model,
+      byok: true,
+    };
+  }
+  const store = aiContext.getStore();
+  if (store?.db && store?.learnerId) {
+    const learnerCfg = resolveLearnerAiConfig(store.db, store.learnerId);
+    if (learnerCfg) return { ...learnerCfg, byok: true };
+  }
   const { baseUrl, apiKey, model } = config.ai;
-  const configured = Boolean(baseUrl && apiKey && model);
+  return { protocol: 'openai', baseUrl, apiKey, model, byok: false };
+}
+
+export function modelStatus() {
+  const active = resolveActiveAi();
+  const configured = Boolean(active.baseUrl && active.apiKey && active.model);
   return {
     configured,
-    model: model || null,
+    byok: active.byok,
+    model: active.model || null,
     timeoutMs: config.ai.timeoutMs,
-    baseUrlHost: baseUrl ? safeHost(baseUrl) : null,
+    baseUrlHost: active.baseUrl ? safeHost(active.baseUrl) : null,
   };
 }
 
@@ -71,13 +92,15 @@ export function extractJson(text) {
 }
 
 /**
- * 调用 OpenAI 兼容的 chat/completions 接口，返回原始文本。
+ * 调用 OpenAI 兼容或 Anthropic 原生接口，返回原始文本。
+ * 优先级：显式 override > 当前学生的自配 BYOK > 服务端环境变量。
  * @returns {Promise<{content:string, model:string, durationMs:number}>}
  */
-export async function requestCompletion({ system, user, timeoutMs, fetchImpl = globalThis.fetch, maxTokens = 700 }) {
-  const { baseUrl, apiKey, model } = config.ai;
+export async function requestCompletion({ system, user, timeoutMs, fetchImpl = globalThis.fetch, maxTokens = 700, override = null }) {
+  const active = resolveActiveAi(override);
+  const { baseUrl, apiKey, model, protocol } = active;
   if (!baseUrl || !apiKey || !model) {
-    throw new ModelUnavailable('not_configured', '未配置模型接口');
+    throw new ModelUnavailable('not_configured', '未配置模型接口，请在「AI 模型配置」中填写你的 API Key');
   }
   if (typeof fetchImpl !== 'function') {
     throw new ModelUnavailable('no_fetch', '当前运行环境不支持 fetch');
@@ -87,30 +110,53 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
   const timer = setTimeout(() => controller.abort(), timeoutMs || config.ai.timeoutMs);
   const started = Date.now();
   try {
-    const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        max_tokens: maxTokens,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
-      signal: controller.signal,
-    });
+    const cleanBase = baseUrl.replace(/\/+$/, '');
+    let response;
+    if (protocol === 'anthropic') {
+      response = await fetchImpl(`${cleanBase}/messages`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          temperature: 0.2,
+          system,
+          messages: [{ role: 'user', content: user }],
+        }),
+        signal: controller.signal,
+      });
+    } else {
+      response = await fetchImpl(`${cleanBase}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          max_tokens: maxTokens,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: user },
+          ],
+        }),
+        signal: controller.signal,
+      });
+    }
 
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
       throw new ModelUnavailable('http_error', `模型接口返回 ${response.status}`, { body: String(detail).slice(0, 300) });
     }
     const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
+    const content = protocol === 'anthropic'
+      ? (Array.isArray(data?.content) ? data.content.map((b) => b?.text || '').join('') : '')
+      : data?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) {
       throw new ModelUnavailable('empty_response', '模型没有返回内容');
     }

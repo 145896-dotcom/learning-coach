@@ -162,3 +162,61 @@ test('AI 复议申诉与每周学情诊断书正常工作', async () => {
   assert.ok(typeof report.advice === 'string' && report.advice.length > 5);
   assert.equal(typeof report.stats.firstAttempts, 'number');
 });
+
+test('学生自配 AI API（BYOK）：主流供应商目录、SSRF 防护、AES-256-GCM 加密与 Anthropic 原生协议调用', async () => {
+  const { AI_PROVIDERS, validateApiBaseUrl } = await import('../src/ai/providers.mjs');
+  const { saveLearnerAiConfig, getPublicLearnerAiConfig, resolveLearnerAiConfig, deleteLearnerAiConfig } = await import('../src/domain/learner-ai-config.mjs');
+  const { withAiContext, requestCompletion } = await import('../src/ai/client.mjs');
+
+  assert.ok(AI_PROVIDERS.length >= 20, '应收录至少 20 家主流 AI 供应商');
+  assert.equal(validateApiBaseUrl('http://169.254.169.254/latest').ok, false, '必须拦截云元数据 SSRF');
+  assert.equal(validateApiBaseUrl('https://192.168.1.10/v1').ok, false, '远程供应商必须拦截内网 IP');
+  assert.equal(validateApiBaseUrl('http://api.deepseek.com/v1').ok, false, '远程接口必须强制 https');
+  assert.equal(validateApiBaseUrl('http://127.0.0.1:11434/v1', { allowLocalhost: true }).ok, true, '本机 Ollama 允许 localhost');
+
+  const learner = makeLearner('AI-BYOK-01');
+  const saved = saveLearnerAiConfig(db, learner.id, {
+    provider: 'anthropic',
+    model: 'claude-3-5-sonnet-latest',
+    apiKey: 'sk-ant-secret-key-9876',
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.config.hasKey, true);
+  assert.equal(saved.config.keyHint, 'sk-a****9876');
+  assert.ok(!JSON.stringify(saved.config).includes('sk-ant-secret-key-9876'), '对外配置绝不能暴露明文密钥');
+
+  // 留空 apiKey 更新模型时应保留原密钥
+  const updated = saveLearnerAiConfig(db, learner.id, {
+    provider: 'anthropic',
+    model: 'claude-3-5-haiku-latest',
+    apiKey: '',
+  });
+  assert.equal(updated.ok, true);
+  const resolved = resolveLearnerAiConfig(db, learner.id);
+  assert.equal(resolved.apiKey, 'sk-ant-secret-key-9876');
+  assert.equal(resolved.protocol, 'anthropic');
+
+  // 验证 withAiContext 优先使用学生 BYOK 且走 Anthropic 原生 /messages 协议
+  let capturedUrl = '';
+  let capturedHeaders = null;
+  const mockFetch = async (url, init) => {
+    capturedUrl = url;
+    capturedHeaders = init.headers;
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { content: [{ type: 'text', text: 'OK' }], usage: { input_tokens: 5, output_tokens: 2 } };
+      },
+    };
+  };
+  const reply = await withAiContext({ db, learnerId: learner.id, purpose: 'byok_test' }, () => (
+    requestCompletion({ system: 'sys', user: 'hi', fetchImpl: mockFetch })
+  ));
+  assert.equal(reply.content, 'OK');
+  assert.equal(capturedUrl, 'https://api.anthropic.com/v1/messages');
+  assert.equal(capturedHeaders['x-api-key'], 'sk-ant-secret-key-9876');
+
+  deleteLearnerAiConfig(db, learner.id);
+  assert.equal(getPublicLearnerAiConfig(db, learner.id), null);
+});

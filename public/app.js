@@ -10,6 +10,7 @@ import { renderProgressView, renderMasteryView } from './views/mastery.js';
 import {
   renderRetestView, renderFavoritesView, renderReviewView, renderNotificationsView, renderPrivacyView,
 } from './views/review.js';
+import { renderAiConfigView } from './views/ai-config.js';
 
 const root = document.getElementById('root');
 
@@ -75,6 +76,10 @@ async function loadWeeklyReport() {
   try { state.weeklyReport = await api('/api/student/ai-teacher/weekly-report'); } catch { state.weeklyReport = null; }
 }
 
+async function loadAiConfig() {
+  try { state.aiConfigData = await api('/api/student/ai-config'); } catch { state.aiConfigData = null; }
+}
+
 async function openGuide(kpId) {
   state.conceptGuide = null;
   state.conceptGuideLoading = true;
@@ -105,6 +110,7 @@ async function loadDashboardData() {
     loadNotifications(),
     loadRetest(),
     loadWeeklyReport(),
+    loadAiConfig(),
   ]);
   if (state.masteryCourse) await loadMasteryDetail(state.masteryCourse);
 }
@@ -197,14 +203,16 @@ function renderCmdBar() {
     }
   } else {
     const labels = {
-      today: '今日任务', progress: '我的进度', mastery: '掌握度', review: '复习',
-      notifications: '提醒', retest: '48h 独立复测', favorites: '自查收藏',
-      library: '电子图书馆', privacy: '隐私与同意',
+      today: 'AI 导师学习台', progress: '我的进度', mastery: '掌握度', review: '复习',
+      notifications: '提醒', retest: '48h 留存测验', favorites: '自查收藏',
+      library: '电子图书馆', 'ai-config': 'AI 模型与 API 配置', privacy: '隐私与同意',
     };
     crumbs = `<span class="crumb current">${labels[state.nav] || ''}</span>`;
   }
 
   const unread = state.notifications?.unread || 0;
+  const aiCfg = state.aiConfigData?.config;
+  const aiConnected = Boolean(aiCfg && aiCfg.enabled);
   return `
   <header class="cmdbar">
     <button class="btn btn-icon btn-ghost mobile-menu" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
@@ -216,6 +224,9 @@ function renderCmdBar() {
       ${state.nav === 'courses' && state.subview === 'list' && state.retest?.available
         ? `<button class="btn btn-sm ${state.retest.open ? 'btn-primary' : ''}" data-action="go-nav" data-nav="retest">${state.retest.open ? '48h 复测已开放' : '复测状态'}</button>`
         : ''}
+      <button class="btn btn-sm ai-pill ${aiConnected ? 'is-on' : ''} ${state.nav === 'ai-config' ? 'active' : ''}" data-action="go-nav" data-nav="ai-config" title="配置你自己的 AI 模型与 API Key">
+        <span class="ai-dot"></span><span>${aiConnected ? esc(aiCfg.model) : '配置 AI API'}</span>
+      </button>
       <button class="btn btn-sm btn-ghost notif-bell ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications" aria-label="站内提醒" title="站内提醒">
         ${ICONS.bell}${unread ? `<span class="bell-badge">${unread}</span>` : ''}
       </button>
@@ -232,6 +243,7 @@ function renderMainView() {
   if (state.nav === 'retest') return renderRetestView();
   if (state.nav === 'favorites') return renderFavoritesView();
   if (state.nav === 'library') return renderLibraryView();
+  if (state.nav === 'ai-config') return renderAiConfigView();
   if (state.nav === 'privacy') return renderPrivacyView();
   if (state.subview === 'list') {
     const course = state.courses.find((c) => c.code === state.course);
@@ -515,7 +527,91 @@ root.addEventListener('click', async (event) => {
     if (state.nav === 'review') await loadReviewQueue();
     if (state.nav === 'notifications') await loadNotifications();
     if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
+    if (state.nav === 'ai-config') { await loadAiConfig(); state.aiDraft = null; state.aiTestResult = null; }
     render();
+    return;
+  }
+  if (action === 'ai-group') {
+    state.aiProviderGroup = el.dataset.group || 'all';
+    render();
+    return;
+  }
+  if (action === 'ai-pick-provider') {
+    const p = (state.aiConfigData?.providers || []).find((item) => item.id === el.dataset.id);
+    if (p) {
+      const saved = state.aiConfigData?.config;
+      const sameAsSaved = saved && saved.provider === p.id;
+      state.aiDraft = {
+        provider: p.id,
+        protocol: p.protocol || 'openai',
+        baseUrl: sameAsSaved ? saved.baseUrl : (p.baseUrl || ''),
+        model: sameAsSaved ? saved.model : (p.models?.[0] || ''),
+        enabled: true,
+      };
+      state.aiTestResult = null;
+      render();
+    }
+    return;
+  }
+  if (action === 'ai-pick-model') {
+    const m = el.dataset.model || '';
+    const input = document.getElementById('ai-model');
+    if (input) input.value = m;
+    if (!state.aiDraft) state.aiDraft = { provider: state.aiConfigData?.config?.provider || 'deepseek', baseUrl: document.getElementById('ai-base-url')?.value || '', model: m, protocol: 'openai', enabled: true };
+    else state.aiDraft.model = m;
+    render();
+    return;
+  }
+  if (action === 'ai-test') {
+    const payload = {
+      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
+      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
+      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
+      model: document.getElementById('ai-model')?.value.trim() || '',
+      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
+    };
+    await withBusy(el, async () => {
+      try {
+        const res = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
+        state.aiTestResult = { ok: true, model: res.model, latencyMs: res.latencyMs, reply: res.reply };
+        toast(`连通成功（${res.latencyMs} ms）`);
+      } catch (err) {
+        state.aiTestResult = { ok: false, message: err.message || '连接失败' };
+        toast(err.message || '连通性测试失败', 'error');
+      }
+      render();
+    });
+    return;
+  }
+  if (action === 'ai-save') {
+    const payload = {
+      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
+      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
+      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
+      model: document.getElementById('ai-model')?.value.trim() || '',
+      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
+      enabled: Boolean(document.getElementById('ai-enabled')?.checked),
+    };
+    await withBusy(el, async () => {
+      const res = await api('/api/student/ai-config', { method: 'PUT', body: payload });
+      if (res.config?.enabled && state.learner) state.learner.consentModel = true;
+      await loadAiConfig();
+      state.aiDraft = null;
+      toast('AI API 配置已加密保存并启用');
+      render();
+    });
+    return;
+  }
+  if (action === 'ai-delete') {
+    if (!window.confirm('确认清除已保存的个人 AI API 配置与密钥？')) return;
+    await withBusy(el, async () => {
+      await api('/api/student/ai-config', { method: 'DELETE' });
+      await loadAiConfig();
+      state.aiDraft = null;
+      state.aiTestResult = null;
+      toast('已清除个人 AI API 配置');
+      render();
+    });
     return;
   }
   if (action === 'start-review') {
@@ -903,11 +999,12 @@ window.addEventListener('hashchange', async () => {
   if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
   if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
   if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
-  const simple = ['today', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'privacy'];
+  const simple = ['today', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
   if (simple.includes(seg) && state.nav !== seg) {
     state.nav = seg;
     if (seg === 'courses') state.subview = 'grid';
     if (seg === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
+    if (seg === 'ai-config') await loadAiConfig();
     if (seg === 'privacy') await loadPrivacy();
     render();
   }

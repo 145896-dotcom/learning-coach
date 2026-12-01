@@ -2,8 +2,15 @@
 
 import { HttpError } from '../http.mjs';
 import { nowIso } from '../db.mjs';
-import { withAiContext } from '../ai/client.mjs';
+import { withAiContext, requestCompletion } from '../ai/client.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
+import { AI_PROVIDERS, PROVIDER_GROUPS, providerById, validateApiBaseUrl } from '../ai/providers.mjs';
+import {
+  getPublicLearnerAiConfig,
+  resolveLearnerAiConfig,
+  saveLearnerAiConfig,
+  deleteLearnerAiConfig,
+} from '../domain/learner-ai-config.mjs';
 import {
   getOrBuildConceptGuide,
   generateWorkedExample,
@@ -102,5 +109,75 @@ export default function registerAiTeacher(router) {
   router.get('/api/student/ai-teacher/weekly-report', async (ctx) => {
     const learner = getLearner(ctx);
     return buildWeeklyReport(ctx.db, { learnerId: learner.id });
+  });
+
+  // 7. 学生自配 AI API（BYOK）：列出主流供应商目录与个人当前脱敏配置
+  router.get('/api/student/ai-config', async (ctx) => {
+    const learner = getLearner(ctx, { required: false });
+    return {
+      groups: PROVIDER_GROUPS,
+      providers: AI_PROVIDERS,
+      config: learner ? getPublicLearnerAiConfig(ctx.db, learner.id) : null,
+    };
+  });
+
+  router.put('/api/student/ai-config', async (ctx) => {
+    const learner = getLearner(ctx);
+    const result = saveLearnerAiConfig(ctx.db, learner.id, ctx.body || {});
+    if (!result.ok) throw new HttpError(400, 'invalid_ai_config', result.reason);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'student', learner.anon_code, 'save_ai_config', result.config.provider, JSON.stringify({ model: result.config.model, enabled: result.config.enabled }));
+    return { ok: true, config: result.config };
+  });
+
+  router.delete('/api/student/ai-config', async (ctx) => {
+    const learner = getLearner(ctx);
+    deleteLearnerAiConfig(ctx.db, learner.id);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'student', learner.anon_code, 'delete_ai_config', 'learner', '{}');
+    return { ok: true };
+  });
+
+  router.post('/api/student/ai-config/test', async (ctx) => {
+    const learner = getLearner(ctx);
+    const body = ctx.body || {};
+    const saved = resolveLearnerAiConfig(ctx.db, learner.id);
+    const providerId = String(body.provider || saved?.provider || 'deepseek').trim();
+    const provider = providerById(providerId);
+    if (!provider) throw new HttpError(400, 'invalid_provider', '不支持的 AI 供应商');
+
+    const baseUrlRaw = String(body.baseUrl ?? saved?.baseUrl ?? provider.baseUrl ?? '').trim();
+    const urlCheck = validateApiBaseUrl(baseUrlRaw, { allowLocalhost: Boolean(provider.allowLocalhost) });
+    if (!urlCheck.ok) throw new HttpError(400, 'invalid_url', urlCheck.reason);
+
+    const model = String(body.model || saved?.model || provider.models[0] || '').trim();
+    if (!model) throw new HttpError(400, 'missing_model', '请先填写模型名称');
+
+    const incomingKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const apiKey = incomingKey || saved?.apiKey || (provider.keyOptional ? 'local-no-key' : '');
+    if (!apiKey) throw new HttpError(400, 'missing_key', '请先填写 API Key 再测试连通性');
+
+    const override = {
+      provider: provider.id,
+      protocol: body.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai',
+      baseUrl: urlCheck.url,
+      model,
+      apiKey,
+    };
+    const res = await withAiContext({ db: ctx.db, purpose: 'ai_config_test', learnerId: learner.id }, () => (
+      requestCompletion({
+        system: 'You are a connectivity checker. Reply with exactly: OK',
+        user: 'ping',
+        maxTokens: 16,
+        timeoutMs: 15000,
+        override,
+      })
+    ));
+    return {
+      ok: true,
+      model: res.model,
+      latencyMs: res.durationMs,
+      reply: res.content.slice(0, 60),
+    };
   });
 }
