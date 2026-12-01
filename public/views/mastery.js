@@ -5,6 +5,7 @@ export function renderProgressView() {
   return `
   <div class="page-header">
     <div><h1>我的进度</h1><p>查看所有课程的首次作答、订正记录与独立复测状态。</p></div>
+    ${withData.length ? '<button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>' : ''}
   </div>
   ${withData.length ? withData.map((c) => `
     <div class="panel">
@@ -54,7 +55,7 @@ export function renderMasteryView() {
       </div>
 
       <div class="heatmap-head">
-        <span class="tiny muted">知识点状态热力图（点击卡片跳转推荐题）</span>
+        <span class="tiny muted">知识点状态热力图（点击格子直达该知识点未做题）</span>
         <span class="heatmap-legend tiny muted">
           <span class="hm-dot hm-insufficient"></span>证据不足
           <span class="hm-dot hm-learning"></span>待巩固
@@ -66,10 +67,11 @@ export function renderMasteryView() {
           const st = kp.independent.state || 'insufficient';
           const [, label] = stateLabel[st] || ['badge-neutral', '证据不足'];
           const pctStr = kp.independent.scorePct == null ? '—' : `${kp.independent.scorePct}%`;
+          const targetId = kp.nextExerciseId || '';
           return `
-          <button class="hm-tile hm-${st}" ${recommendId ? `data-action="mastery-start" data-id="${recommendId}"` : ''} title="${esc(kp.name)} · ${label}（独立 ${kp.independent.evidenceCount} 条 / 支架 ${kp.scaffold.evidenceCount} 条）">
+          <button class="hm-tile hm-${st}" ${targetId ? `data-action="mastery-start" data-id="${targetId}"` : 'disabled'} title="${esc(kp.name)} · ${label}（独立 ${kp.independent.evidenceCount} 条 / 支架 ${kp.scaffold.evidenceCount} 条）${targetId ? '' : ' · 本知识点暂无未做题'}">
             <span class="hm-name">${esc(kp.name)}</span>
-            <span class="hm-meta mono">${pctStr} · ${kp.independent.evidenceCount}/${detail.independentMinEvidence || 3}</span>
+            <span class="hm-meta mono">${pctStr} · ${kp.independent.evidenceCount}/${detail.independentMinEvidence || 3}${targetId ? '' : ' · 已练完'}</span>
           </button>`;
         }).join('')}
       </div>

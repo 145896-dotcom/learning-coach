@@ -204,3 +204,33 @@ export function verdictBadge(verdict, kind) {
   if (verdict === 'deny') return '<span class="badge badge-danger">与材料不一致</span>';
   return '<span class="badge badge-warn">还需要补充</span>';
 }
+
+/* ---------------- 本机未提交草稿暂存（sessionStorage，切号/删除即清） ---------------- */
+
+const DRAFT_PREFIX = 'lc_draft:';
+
+export function getDraft(key) {
+  if (typeof sessionStorage === 'undefined') return '';
+  try { return sessionStorage.getItem(DRAFT_PREFIX + key) || ''; } catch { return ''; }
+}
+
+export function setDraft(key, value) {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    if (value) sessionStorage.setItem(DRAFT_PREFIX + key, value);
+    else sessionStorage.removeItem(DRAFT_PREFIX + key);
+  } catch { /* ignore */ }
+}
+
+export function clearDraft(key) {
+  setDraft(key, '');
+}
+
+export function clearAllDrafts() {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    for (const k of Object.keys(sessionStorage)) {
+      if (k.startsWith(DRAFT_PREFIX)) sessionStorage.removeItem(k);
+    }
+  } catch { /* ignore */ }
+}

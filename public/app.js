@@ -1,4 +1,4 @@
-import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook } from './lib/core.js';
+import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderExerciseList, renderExerciseItems, renderExercise, renderAttempt } from './views/courses.js';
 import {
@@ -180,6 +180,7 @@ function renderCmdBar() {
     crumbs = `<span class="crumb current">${labels[state.nav] || ''}</span>`;
   }
 
+  const unread = state.notifications?.unread || 0;
   return `
   <header class="cmdbar">
     <button class="btn btn-icon btn-ghost mobile-menu" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
@@ -191,6 +192,9 @@ function renderCmdBar() {
       ${state.nav === 'courses' && state.subview === 'list' && state.retest?.available
         ? `<button class="btn btn-sm ${state.retest.open ? 'btn-primary' : ''}" data-action="go-nav" data-nav="retest">${state.retest.open ? '48h 复测已开放' : '复测状态'}</button>`
         : ''}
+      <button class="btn btn-sm btn-ghost notif-bell ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications" aria-label="站内提醒" title="站内提醒">
+        ${ICONS.bell}${unread ? `<span class="bell-badge">${unread}</span>` : ''}
+      </button>
     </div>
   </header>`;
 }
@@ -232,37 +236,35 @@ function renderShell() {
         </div>
       </div>
 
-      <div class="rail-section">工作区</div>
-      <nav class="rail-nav" aria-label="主导航">
+      <div class="rail-section">日常学习</div>
+      <nav class="rail-nav" aria-label="日常学习导航">
         <button class="nav-item ${state.nav === 'today' ? 'active' : ''}" data-action="go-nav" data-nav="today">
           ${ICONS.today}<span>今日任务</span><span class="nav-count">${dueCount || ''}</span>
         </button>
         <button class="nav-item ${state.nav === 'courses' ? 'active' : ''}" data-action="go-nav" data-nav="courses">
           ${ICONS.courses}<span>探索课程</span><span class="nav-count">${state.courses.length}</span>
         </button>
-        <button class="nav-item ${state.nav === 'progress' ? 'active' : ''}" data-action="go-nav" data-nav="progress">
-          ${ICONS.progress}<span>我的进度</span><span class="nav-count">${totalProgressCount()}</span>
-        </button>
-        <button class="nav-item ${state.nav === 'mastery' ? 'active' : ''}" data-action="go-nav" data-nav="mastery">
-          ${ICONS.mastery}<span>掌握度</span><span class="nav-count">${totalMasteredCount() || ''}</span>
-        </button>
         <button class="nav-item ${state.nav === 'review' ? 'active' : ''}" data-action="go-nav" data-nav="review">
           ${ICONS.review}<span>复习</span><span class="nav-count">${dueCount || ''}</span>
-        </button>
-        <button class="nav-item ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications">
-          ${ICONS.bell}<span>提醒</span><span class="nav-count">${state.notifications?.unread || ''}</span>
         </button>
         <button class="nav-item ${state.nav === 'retest' ? 'active' : ''}" data-action="go-nav" data-nav="retest">
           ${ICONS.retest}<span>48h 复测</span>
         </button>
-        <button class="nav-item ${state.nav === 'favorites' ? 'active' : ''}" data-action="go-nav" data-nav="favorites">
-          ${ICONS.favorites}<span>自查收藏</span><span class="nav-count">${state.favorites.length}</span>
+      </nav>
+
+      <div class="rail-section" style="margin-top:12px">复盘与书库</div>
+      <nav class="rail-nav" aria-label="复盘与书库导航">
+        <button class="nav-item ${state.nav === 'mastery' ? 'active' : ''}" data-action="go-nav" data-nav="mastery">
+          ${ICONS.mastery}<span>掌握度</span><span class="nav-count">${totalMasteredCount() || ''}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'progress' ? 'active' : ''}" data-action="go-nav" data-nav="progress">
+          ${ICONS.progress}<span>我的进度</span><span class="nav-count">${totalProgressCount()}</span>
         </button>
         <button class="nav-item ${state.nav === 'library' ? 'active' : ''}" data-action="go-nav" data-nav="library">
           ${ICONS.library}<span>教材库</span><span class="nav-count">${state.library.length || ''}</span>
         </button>
-        <button class="nav-item ${state.nav === 'privacy' ? 'active' : ''}" data-action="go-nav" data-nav="privacy">
-          ${ICONS.privacy}<span>隐私与同意</span>
+        <button class="nav-item ${state.nav === 'favorites' ? 'active' : ''}" data-action="go-nav" data-nav="favorites">
+          ${ICONS.favorites}<span>自查收藏</span><span class="nav-count">${state.favorites.length}</span>
         </button>
       </nav>
 
@@ -281,7 +283,8 @@ function renderShell() {
             <div class="id-main">${esc(state.learner.code)}</div>
             <div class="id-sub">匿名学习编号</div>
           </div>
-          <button class="btn btn-sm btn-ghost" data-action="clear-local" title="清除本机编号与草稿">切换</button>
+          <button class="btn btn-xs btn-ghost ${state.nav === 'privacy' ? 'active' : ''}" data-action="go-nav" data-nav="privacy" title="隐私与同意设置">隐私</button>
+          <button class="btn btn-xs btn-ghost" data-action="clear-local" title="清除本机编号与草稿">切换</button>
         </div>
         <a class="nav-item" href="/staff.html" style="font-size:12.5px">
           <span>进入教学控制台</span><span style="margin-left:auto">→</span>
@@ -298,6 +301,19 @@ function renderShell() {
   </div>`;
 }
 
+function syncHash() {
+  if (!state.learner) return;
+  let next = `#${state.nav}`;
+  if (state.nav === 'courses') {
+    if (state.subview === 'list' && state.course) next = `#course/${encodeURIComponent(state.course)}`;
+    else if (state.subview === 'exercise' && state.exercise) next = `#exercise/${state.exercise.id}`;
+    else if (state.subview === 'attempt' && state.attempt) next = `#attempt/${state.attempt.id}`;
+  }
+  if (window.location.hash !== next) {
+    try { history.pushState(null, '', next); } catch { /* ignore */ }
+  }
+}
+
 function render() {
   const active = document.activeElement;
   const focusId = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') ? active.id : null;
@@ -306,6 +322,7 @@ function render() {
   if (!state.learner) {
     root.innerHTML = renderEntry();
   } else {
+    syncHash();
     root.innerHTML = renderShell() + renderBookModal();
     if (state.nav === 'courses' && state.subview === 'list') renderExerciseItems();
   }
@@ -404,6 +421,7 @@ root.addEventListener('click', async (event) => {
   if (action === 'toggle-rail') { state.railOpen = !state.railOpen; render(); return; }
   if (action === 'close-rail') { state.railOpen = false; render(); return; }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
+  if (action === 'print-study-sheet') { window.print(); return; }
 
   if (action === 'open-book') { await openBook(Number(el.dataset.id)); return; }
   if (action === 'close-book') {
@@ -512,6 +530,7 @@ root.addEventListener('click', async (event) => {
       state.exercises = [];
       state.retest = null;
       try { localStorage.clear(); } catch { /* ignore */ }
+      clearAllDrafts();
       render();
       toast(data.note || '个人数据已删除');
     });
@@ -606,6 +625,7 @@ root.addEventListener('click', async (event) => {
         loadReviewQueue().catch(() => {});
       }
       state.attempt = { ...data.attempt, body: data.attempt.body ?? body };
+      clearDraft(`first:${state.exercise.id}`);
       state.assessment = data.assessment;
       state.turns = data.turns || (data.turn ? [data.turn] : []);
       state.corrections = [];
@@ -630,6 +650,7 @@ root.addEventListener('click', async (event) => {
     if (!text) { toast('请先写下你的想法', 'error'); return; }
     await withBusy(el, async () => {
       const data = await api(`/api/student/attempts/${state.attempt.id}/message`, { method: 'POST', body: { text } });
+      clearDraft(`reply:${state.attempt.id}`);
       if (data.turn) state.turns = [...state.turns, data.turn];
       if (data.assessment) {
         state.assessment = {
@@ -652,6 +673,7 @@ root.addEventListener('click', async (event) => {
     await withBusy(el, async () => {
       const elapsedSec = state.exerciseStartedAt ? Math.round((Date.now() - state.exerciseStartedAt) / 1000) : null;
       const data = await api(`/api/student/attempts/${state.attempt.id}/correction`, { method: 'POST', body: { body, elapsedSec } });
+      clearDraft(`corr:${state.attempt.id}`);
       state.corrections = [...state.corrections, data.correction];
       state.reference = data.reference || state.reference;
       toast(data.assessment.verdict === 'accept' ? '订正已满足可核对条件' : '订正已保存，参考答案已解锁');
@@ -707,6 +729,7 @@ root.addEventListener('click', async (event) => {
     await withBusy(el, async () => {
       await api('/api/student/session/clear', { method: 'POST', body: {} });
       try { localStorage.clear(); } catch { /* ignore */ }
+      clearAllDrafts();
       state.learner = null;
       state.course = null;
       state.subview = 'grid';
@@ -804,6 +827,28 @@ root.addEventListener('input', (event) => {
   if (event.target.id === 'shelf-progress-range') {
     const label = document.getElementById('shelf-progress-label');
     if (label) label.textContent = `${event.target.value}%`;
+    return;
+  }
+  if (event.target.id === 'first-body' && state.exercise) { setDraft(`first:${state.exercise.id}`, event.target.value); return; }
+  if (event.target.id === 'reply-text' && state.attempt) { setDraft(`reply:${state.attempt.id}`, event.target.value); return; }
+  if (event.target.id === 'correction-body' && state.attempt) { setDraft(`corr:${state.attempt.id}`, event.target.value); }
+});
+
+window.addEventListener('hashchange', async () => {
+  if (!state.learner) return;
+  const h = window.location.hash.replace(/^#/, '');
+  if (!h) return;
+  const [seg, arg] = h.split('/');
+  if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
+  if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
+  if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
+  const simple = ['today', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'privacy'];
+  if (simple.includes(seg) && state.nav !== seg) {
+    state.nav = seg;
+    if (seg === 'courses') state.subview = 'grid';
+    if (seg === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
+    if (seg === 'privacy') await loadPrivacy();
+    render();
   }
 });
 

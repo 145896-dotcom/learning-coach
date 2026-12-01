@@ -118,3 +118,35 @@ test('自动备份裁剪：仅清理超额的 -auto.db，不影响手动备份',
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('前端 data-action 契约扫描：模板里声明的每个按钮动作都必须有对应处理器', () => {
+  const collectActions = (files) => {
+    const names = new Set();
+    for (const f of files) {
+      const text = readFileSync(f, 'utf8');
+      for (const m of text.matchAll(/data-action="([a-z0-9-]+)"/g)) names.add(m[1]);
+    }
+    return [...names];
+  };
+  const collectHandlers = (file) => {
+    const text = readFileSync(file, 'utf8');
+    const names = new Set();
+    for (const m of text.matchAll(/action\s*===\s*'([a-z0-9-]+)'/g)) names.add(m[1]);
+    return names;
+  };
+
+  const studentFiles = [
+    join(ROOT, 'public', 'app.js'),
+    ...walkJs(join(ROOT, 'public', 'views')),
+  ];
+  const studentActions = collectActions(studentFiles);
+  const studentHandlers = collectHandlers(join(ROOT, 'public', 'app.js'));
+  const missingStudent = studentActions.filter((a) => !studentHandlers.has(a));
+  assert.deepEqual(missingStudent, [], `学生端发现未处理的 data-action：${missingStudent.join(', ')}`);
+
+  const staffFile = join(ROOT, 'public', 'staff.js');
+  const staffActions = collectActions([staffFile]);
+  const staffHandlers = collectHandlers(staffFile);
+  const missingStaff = staffActions.filter((a) => !staffHandlers.has(a));
+  assert.deepEqual(missingStaff, [], `教师端发现未处理的 data-action：${missingStaff.join(', ')}`);
+});

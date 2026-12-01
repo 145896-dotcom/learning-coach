@@ -203,15 +203,25 @@ export function studentMasteryDetail(db, learnerId, courseCode) {
     WHERE m.learner_id = ? AND k.course_id = ?
   `).all(learnerId, courseCode);
   const byKp = new Map(masteryRows.map((row) => [row.kp_id, row]));
+  const nextExStmt = db.prepare(`
+    SELECT e.id FROM exercise_kc ek
+    JOIN exercises e ON e.id = ek.exercise_id
+    JOIN pack_versions p ON p.id = e.pack_version_id
+    WHERE ek.kp_id = ? AND p.status = 'published' AND e.role = 'training'
+      AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.learner_id = ? AND a.exercise_id = e.id AND a.stage = 'first')
+    ORDER BY e.sort_order, e.id LIMIT 1
+  `);
   const items = kps.map((kp) => {
     const row = byKp.get(kp.id) || null;
     const independentCount = row?.independent_count || 0;
     const scaffoldCount = row?.scaffold_count || 0;
+    const nextEx = nextExStmt.get(kp.id, learnerId);
     return {
       id: kp.id,
       code: kp.code,
       name: kp.name,
       source: kp.source,
+      nextExerciseId: nextEx?.id || null,
       independent: {
         state: masteryState(row),
         // 没有证据时不显示“50%”这种看起来像结论的数字

@@ -1444,3 +1444,33 @@ pre.summary {
 .wizard-body strong { font-size: 13px; display: block; }
 
 .katex-display { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
+
+
+/* ---------------- 顶栏提醒铃铛 & 打印复习单 ---------------- */
+
+.notif-bell { position: relative; padding: 5px 8px; }
+.notif-bell .nav-icon { width: 16px; height: 16px; }
+.bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #18181b;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+@media print {
+  body { background: #fff !important; color: #111 !important; }
+  .rail, .cmdbar, .rail-backdrop, .toast, button, .btn, .modal-backdrop { display: none !important; }
+  .workspace { display: block !important; }
+  .stage, .canvas { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  .panel { border: 1px solid #d4d4d8 !important; background: #fff !important; color: #111 !important; box-shadow: none !important; break-inside: avoid; }
+  .badge { border: 1px solid #a1a1aa !important; color: #111 !important; background: #f4f4f5 !important; }
+}

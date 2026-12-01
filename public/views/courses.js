@@ -1,4 +1,4 @@
-import { state, PAGE_SIZE, COURSE_CATS, categoryOf, kindLabel, esc, richText, fmtTime, verdictBadge } from '../lib/core.js';
+import { state, PAGE_SIZE, COURSE_CATS, categoryOf, kindLabel, esc, richText, fmtTime, verdictBadge, getDraft } from '../lib/core.js';
 
 export function renderCourseGrid() {
   const kw = state.courseFilter.trim().toLowerCase();
@@ -165,11 +165,11 @@ export function renderExercise() {
       </div>
     </div>` : `
     <div class="field">
-      <span>写下你的第一次尝试 <span class="hint">Ctrl+Enter 提交</span></span>
+      <span>写下你的第一次尝试 <span class="hint">Ctrl+Enter 提交 · 本机自动暂存草稿</span></span>
       <textarea id="first-body" aria-label="你的首次作答" class="${ex.kind === 'program' ? 'mono' : ''}" rows="4" placeholder="${ex.kind === 'program' ? 'score >= 60'
         : ex.kind === 'numeric' ? '写出最终数值与单位'
         : ex.kind === 'open' ? '先写结论，再写关键步骤或依据'
-        : '写下你自己的句子…'}"></textarea>
+        : '写下你自己的句子…'}">${esc(getDraft(`first:${ex.id}`))}</textarea>
     </div>`}
 
     ${needsConsent ? `
@@ -273,7 +273,7 @@ export function renderAttempt() {
     ${latestQuestion ? `
     <div class="notice notice-info" style="margin-bottom:12px">正在回答：${richText(latestQuestion)}</div>
     <div class="field">
-      <textarea id="reply-text" rows="3" aria-label="回复追问" placeholder="写下你现在的想法或改写后的句子，可以连续往返；订正稿请在下面提交。"></textarea>
+      <textarea id="reply-text" rows="3" aria-label="回复追问" placeholder="写下你现在的想法或改写后的句子，可以连续往返；订正稿请在下面提交。">${esc(getDraft(`reply:${attempt.id}`))}</textarea>
     </div>
     <div class="row" style="justify-content:flex-end">
       <button class="btn btn-primary" data-action="send-message">提交想法</button>
@@ -295,7 +295,7 @@ export function renderAttempt() {
         </label>`).join('')}
     </div>` : `
     <div class="field">
-      <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。"></textarea>
+      <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。">${esc(getDraft(`corr:${attempt.id}`))}</textarea>
     </div>`}
     <div class="row" style="justify-content:flex-end">
       <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
@@ -321,10 +321,17 @@ export function renderAttempt() {
     <pre class="summary">${esc(state.summary)}</pre>
   </div>` : ''}
 
-  ${state.reference ? `
+  ${state.reference ? (() => {
+    const nextEx = (state.exercises || []).find((item) => !item.attempted && item.id !== ex.id) || null;
+    return `
   <div class="panel reference-panel">
     <div class="panel-head"><h3>参考答案</h3><span class="badge badge-ok">订正后解锁</span></div>
     ${state.reference.answerText ? `<p style="font-size:15.5px;margin-bottom:12px"><strong>${state.reference.kind === 'choice' && state.reference.answer ? `${esc(state.reference.answer)}. ` : ''}${richText(state.reference.answerText)}</strong></p>` : ''}
     ${state.reference.explain ? `<div class="material-box" style="border-left-color:var(--ok)">${richText(state.reference.explain)}</div>` : ''}
-  </div>` : ''}`;
+    <div class="row" style="justify-content:flex-end;margin-top:16px">
+      <button class="btn btn-sm" data-action="go-nav" data-nav="today">返回今日任务</button>
+      ${nextEx ? `<button class="btn btn-sm btn-primary" data-action="open-exercise" data-id="${nextEx.id}">继续下一题（${esc(nextEx.code)}）→</button>` : '<button class="btn btn-sm btn-primary" data-action="back-course">返回题单</button>'}
+    </div>
+  </div>`;
+  })() : ''}`;
 }

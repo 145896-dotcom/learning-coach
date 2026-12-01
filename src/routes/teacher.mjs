@@ -249,6 +249,32 @@ export default function register(router) {
     return { pack: packRow(ctx.db, target.id) };
   });
 
+  router.get('/api/teacher/packs/:id/exercises', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    const rows = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(pack.id);
+    const sign = signoffStatus(ctx.db, pack.id);
+    const signedSet = new Set(sign.items.filter((i) => i.signed).map((i) => i.exerciseId));
+    return {
+      pack: { id: pack.id, versionNo: pack.version_no, status: pack.status, label: pack.label, courseId: pack.course_id },
+      signoff: { signed: sign.signed, total: sign.total },
+      exercises: rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        role: r.role,
+        kind: r.kind,
+        title: r.title,
+        material: r.material || '',
+        question: r.question || '',
+        requirement: r.requirement || '',
+        commentary: r.commentary || '',
+        sortOrder: r.sort_order,
+        signed: signedSet.has(r.id),
+      })),
+    };
+  });
+
   router.patch('/api/teacher/exercises/:id', async (ctx) => {
     const user = requireUser(ctx, ['teacher', 'admin']);
     const row = ctx.db.prepare('SELECT e.*, p.status AS pack_status, p.course_id AS course_code FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?')

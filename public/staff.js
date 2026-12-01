@@ -306,7 +306,7 @@ async function loadOverview() {
     <div class="page-header">
       <div><h1>教学概览</h1><p>共 ${totalCourses} 门课程 · 点击任意卡片进入题包管理与发布向导</p></div>
       <div class="row">
-        <button class="btn btn-sm" data-action="go-tab" data-tab="review">自动判分与抽检 →</button>
+        <button class="btn btn-sm" data-tab="review">自动判分与抽检 →</button>
       </div>
     </div>
     <div class="metric-grid" style="margin-bottom:18px">
@@ -355,6 +355,16 @@ async function loadCourse() {
   if (state.courseSub === 'knowledge') {
     detail.knowledge = await api(`/api/teacher/knowledge?course=${encodeURIComponent(state.course)}`);
   }
+  if (state.courseSub === 'exercises') {
+    const targetPack = detail.packs.find((p) => p.status === 'draft' || p.status === 'paused')
+      || detail.packs.find((p) => p.status === 'published')
+      || detail.packs[0];
+    if (targetPack) {
+      detail.packExercises = await api(`/api/teacher/packs/${targetPack.id}/exercises`);
+    } else {
+      detail.packExercises = { pack: null, exercises: [], signoff: { signed: 0, total: 0 } };
+    }
+  }
   renderCoursePanel(courses, detail);
 }
 
@@ -377,7 +387,7 @@ function renderCoursePanel(courses, detail) {
       <div class="publish-wizard">
         <div class="panel-head" style="margin-bottom:10px">
           <h3>发布向导${wip ? ` · 当前处理 v${wip.version_no}（${wip.status === 'draft' ? '草稿' : '已暂停'}）` : ' · 当前已全部发布'}</h3>
-          ${!wip ? '<button class="btn btn-sm btn-primary" data-action="new-pack">新建草稿开始下一版</button>' : ''}
+          ${!wip ? '<button class="btn btn-sm btn-primary" data-action="new-version">新建草稿开始下一版</button>' : '<button class="btn btn-sm" data-action="course-sub" data-sub="exercises">查看/编辑草稿题 →</button>'}
         </div>
         <div class="wizard-steps">
           <div class="wizard-step ${step1Done ? 'is-done' : 'is-active'}">
@@ -607,6 +617,53 @@ function renderCoursePanel(courses, detail) {
           </tbody>
         </table>
       </div>`;
+  } else if (sub === 'exercises') {
+    const pe = detail.packExercises || { pack: null, exercises: [], signoff: { signed: 0, total: 0 } };
+    const isDraft = pe.pack?.status === 'draft';
+    const editing = (pe.exercises || []).find((ex) => ex.id === state.editingExerciseId) || null;
+    const editorHtml = editing ? `
+      <div class="panel" style="margin-bottom:16px;border-color:var(--accent)">
+        <div class="panel-head">
+          <h3>${isDraft ? '编辑草稿题' : '查看题目（只读）'} · <span class="mono">${esc(editing.code)}</span></h3>
+          <div class="row tight">
+            ${isDraft && !editing.signed ? `<button class="btn btn-sm" data-action="signoff-one" data-pack="${pe.pack.id}" data-id="${editing.id}">签认此题</button>` : ''}
+            <button class="btn btn-sm btn-ghost" data-action="close-ex-editor">关闭</button>
+          </div>
+        </div>
+        ${!isDraft ? '<div class="notice notice-warn" style="margin-bottom:12px">当前版本不是草稿，无法直接修改；请点右上角「新建草稿」后再编辑。</div>' : ''}
+        <div class="field"><span>标题</span><input type="text" id="ex-edit-title" value="${esc(editing.title)}" ${isDraft ? '' : 'disabled'}></div>
+        <div class="field"><span>材料 / 题面背景</span><textarea id="ex-edit-material" rows="3" ${isDraft ? '' : 'disabled'}>${esc(editing.material)}</textarea></div>
+        <div class="field"><span>问题</span><textarea id="ex-edit-question" rows="2" ${isDraft ? '' : 'disabled'}>${esc(editing.question)}</textarea></div>
+        <div class="field"><span>作答要求</span><input type="text" id="ex-edit-requirement" value="${esc(editing.requirement)}" ${isDraft ? '' : 'disabled'}></div>
+        <div class="field"><span>讲评 / 参考解析</span><textarea id="ex-edit-commentary" rows="3" ${isDraft ? '' : 'disabled'}>${esc(editing.commentary)}</textarea></div>
+        ${isDraft ? `<div class="row" style="justify-content:flex-end">
+          <button class="btn btn-primary" data-action="save-exercise" data-id="${editing.id}">保存修改</button>
+        </div>` : ''}
+      </div>` : '';
+    tableHtml = `
+      ${pe.pack ? `<div class="notice ${isDraft ? 'notice-info' : 'notice-warn'}" style="margin-bottom:12px">
+        当前查看 <strong>v${pe.pack.versionNo}</strong>（${pe.pack.status === 'draft' ? '草稿，可直接编辑' : '非草稿，只读'}）· 已签认 ${pe.signoff.signed}/${pe.signoff.total} 题
+      </div>` : ''}
+      ${editorHtml}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>题号</th><th>标题</th><th>角色 / 类型</th><th>签认</th><th>操作</th></tr></thead>
+          <tbody>
+            ${(pe.exercises || []).slice(0, 80).map((ex) => `
+              <tr>
+                <td class="mono">${esc(ex.code)}</td>
+                <td class="small">${esc(ex.title)}</td>
+                <td class="tiny muted">${ex.role === 'retest' ? '<span class="badge badge-info">复测</span>' : '训练'} · ${esc(ex.kind)}</td>
+                <td>${ex.signed ? '<span class="badge badge-ok">已签认</span>' : '<span class="badge badge-neutral">待签认</span>'}</td>
+                <td class="nowrap">
+                  <button class="btn btn-sm" data-action="edit-exercise" data-id="${ex.id}">${isDraft ? '编辑' : '查看'}</button>
+                  ${isDraft && !ex.signed ? `<button class="btn btn-sm btn-ghost" data-action="signoff-one" data-pack="${pe.pack.id}" data-id="${ex.id}">签认</button>` : ''}
+                </td>
+              </tr>`).join('') || '<tr><td colspan="5" class="empty">当前题包还没有题目</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+      ${(pe.exercises || []).length > 80 ? `<p class="tiny muted" style="margin-top:8px">仅展示前 80 题（共 ${pe.exercises.length} 题）。</p>` : ''}`;
   } else {
     tableHtml = `
       <div class="table-wrap">
@@ -638,6 +695,7 @@ function renderCoursePanel(courses, detail) {
       </div>
       <div class="seg-group">
         <button class="seg-btn ${sub === 'packs' ? 'active' : ''}" data-action="course-sub" data-sub="packs">题包 (${detail.packs.length})</button>
+        <button class="seg-btn ${sub === 'exercises' ? 'active' : ''}" data-action="course-sub" data-sub="exercises">题目与编辑</button>
         <button class="seg-btn ${sub === 'participants' ? 'active' : ''}" data-action="course-sub" data-sub="participants">受试者 (${detail.participants.length})</button>
         <button class="seg-btn ${sub === 'samples' ? 'active' : ''}" data-action="course-sub" data-sub="samples">样例 (${detail.samples.length})</button>
         <button class="seg-btn ${sub === 'insights' ? 'active' : ''}" data-action="course-sub" data-sub="insights">训练卡点</button>
@@ -645,6 +703,9 @@ function renderCoursePanel(courses, detail) {
         <button class="seg-btn ${sub === 'knowledge' ? 'active' : ''}" data-action="course-sub" data-sub="knowledge">知识点</button>
       </div>
     </div>
+    ${detail.review?.counts?.blocked > 0 ? `<div class="notice notice-warn" style="margin-bottom:14px">
+      <strong>复习题池告急</strong>：有 ${detail.review.counts.blocked} 项学生复习因同知识点无未做新题而被顺延（涉及：${(detail.review.blockedSample || []).slice(0, 4).map((b) => esc(b.kpName)).join('、')}），建议新建草稿补充训练题。
+    </div>` : ''}
     ${detail.review ? `<div class="metric-grid" style="margin-bottom:16px">
       <div class="metric-card"><div class="label">复习到期</div><div class="val">${detail.review.counts.due}<small> 项 / ${detail.review.learnersDue} 人</small></div></div>
       <div class="metric-card"><div class="label">近期复习</div><div class="val">${detail.review.counts.upcoming}</div></div>
@@ -858,8 +919,45 @@ root.addEventListener('click', async (event) => {
   if (action === 'course-sub') {
     state.courseSub = el.dataset.sub;
     state.insightsExercise = null;
-    if (['insights', 'mastery', 'knowledge'].includes(state.courseSub)) { await loadCourse(); return; }
+    state.editingExerciseId = null;
+    if (['insights', 'mastery', 'knowledge', 'exercises'].includes(state.courseSub)) { await loadCourse(); return; }
     if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'edit-exercise') {
+    state.editingExerciseId = Number(el.dataset.id);
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'close-ex-editor') {
+    state.editingExerciseId = null;
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'save-exercise') {
+    const id = Number(el.dataset.id);
+    const payload = {
+      title: document.getElementById('ex-edit-title')?.value ?? '',
+      material: document.getElementById('ex-edit-material')?.value ?? '',
+      question: document.getElementById('ex-edit-question')?.value ?? '',
+      requirement: document.getElementById('ex-edit-requirement')?.value ?? '',
+      commentary: document.getElementById('ex-edit-commentary')?.value ?? '',
+    };
+    try {
+      await api(`/api/teacher/exercises/${id}`, { method: 'PATCH', body: payload });
+      toast('题目已保存（签认状态将自动更新）');
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'signoff-one') {
+    const packId = Number(el.dataset.pack);
+    const exId = Number(el.dataset.id);
+    try {
+      const d = await api(`/api/teacher/packs/${packId}/signoff`, { method: 'POST', body: { exerciseIds: [exId] } });
+      toast(`已签认此题（总计 ${d.signoff?.signed ?? ''}/${d.signoff?.total ?? ''}）`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'insights-exercise') { state.insightsExercise = Number(el.dataset.id); await loadCourse(); return; }

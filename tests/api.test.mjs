@@ -1799,3 +1799,21 @@ test('学生导出数据只包含已锁定的复测判分，未锁定评阅记�
   assert.equal(afterLock.scores.length, 1, '锁定后的判分允许随个人数据导出');
   assert.equal(afterLock.scores[0].verdict, 'pass');
 });
+
+test('教师端可按题包读取题目列表与单题签认状态，学生掌握度按知识点返回各自 nextExerciseId', async () => {
+  const pack = db.prepare("SELECT * FROM pack_versions WHERE course_id = 'english' ORDER BY version_no DESC LIMIT 1").get();
+  const res = await teacherEn('GET', `/api/teacher/packs/${pack.id}/exercises`);
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.json.exercises) && res.json.exercises.length > 0);
+  assert.equal(typeof res.json.exercises[0].signed, 'boolean');
+  assert.equal(typeof res.json.exercises[0].question, 'string');
+  // 跨课程教师应被 403 拒绝
+  const forbidden = await teacherPg('GET', `/api/teacher/packs/${pack.id}/exercises`);
+  assert.equal(forbidden.status, 403);
+
+  const student = makeClient();
+  await student('POST', '/api/student/session', {});
+  const mastery = await student('GET', '/api/student/mastery?course=english');
+  assert.equal(mastery.status, 200);
+  assert.ok(mastery.json.kps.some((kp) => typeof kp.nextExerciseId === 'number' && kp.nextExerciseId > 0), '至少应有知识点返回各自的 nextExerciseId');
+});
