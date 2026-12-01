@@ -231,6 +231,14 @@ export default function register(router) {
     if (!['archived', 'paused'].includes(target.status)) {
       throw new HttpError(409, 'invalid_rollback_target', '只能回滚到历史已发布或已暂停的版本，草稿请走发布流程');
     }
+    if (target.status === 'paused' && target.requires_signoff === 1) {
+      const status = signoffStatus(ctx.db, target.id);
+      if (!target.signed_off_by || (ctx.config.mode === 'pilot' && status.signed < status.total)) {
+        throw new HttpError(409, 'signoff_required', `暂停期间内容或知识点标签已变更，需重新签认后才能恢复发布（已签认 ${status.signed}/${status.total}）`, {
+          signed: status.signed, total: status.total,
+        });
+      }
+    }
     transaction(ctx.db, (db) => {
       db.prepare("UPDATE pack_versions SET status = 'archived' WHERE course_id = ? AND status IN ('published','paused')").run(target.course_id);
       db.prepare("UPDATE pack_versions SET status = 'published', published_at = ?, published_by = ? WHERE id = ?")

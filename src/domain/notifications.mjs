@@ -126,11 +126,12 @@ export async function dispatchNotifications(db, { fetchImpl = globalThis.fetch, 
   for (const row of rows) {
     try {
       if (channels.wecom && typeof fetchImpl === 'function') {
-        await fetchImpl(config.notify.wecomWebhook, {
+        const res = await fetchImpl(config.notify.wecomWebhook, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ msgtype: 'text', text: { content: `【学习陪练】${row.title}\n${row.body}` } }),
         });
+        if (res && res.ok === false) throw new Error(`WeCom HTTP ${res.status}`);
         db.prepare("UPDATE notifications SET channel = 'wecom', sent_at = ? WHERE id = ?").run(nowIso(), row.id);
       } else if (channels.smtp) {
         await smtpSend({ ...config.notify.smtp, subject: `【学习陪练】${row.title}`, text: row.body });

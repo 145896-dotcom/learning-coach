@@ -97,10 +97,12 @@ export default function register(router) {
   // ---- 书架（必须排在 /:id 之前，否则 "shelf" 会被当成 id）----
   router.get('/api/books/shelf', async (ctx) => {
     const learner = getLearner(ctx, { required: false });
-    if (!learner) return { items: [], counts: { want: 0, reading: 0, done: 0 }, notes: 0, loans: 0 };
+    if (!learner) return { items: [], counts: { want: 0, reading: 0, done: 0 }, notes: 0, loans: [] };
     const rows = ctx.db.prepare(`
-      SELECT s.*, b.title, b.authors, b.edition, b.publisher, b.year, b.isbn, b.category, b.kind,
-             b.courses, b.chapters, b.summary, b.link, b.sort_order, b.updated_at
+      SELECT s.book_id, s.status, s.progress, s.updated_at AS shelf_updated_at,
+             b.id, b.title, b.subtitle, b.authors, b.edition, b.publisher, b.year, b.isbn,
+             b.category, b.kind, b.courses, b.chapters, b.summary, b.link, b.sort_order,
+             b.ebook_status, b.ebook_note, b.updated_at
       FROM book_shelf s JOIN books b ON b.id = s.book_id
       WHERE s.learner_id = ? ORDER BY s.updated_at DESC
     `).all(learner.id);
@@ -116,7 +118,7 @@ export default function register(router) {
         book: rowToBook(row, names),
         status: row.status,
         progress: row.progress,
-        updatedAt: row.updated_at,
+        updatedAt: row.shelf_updated_at,
         noteCount: notesByBook.get(row.book_id) || 0,
         loan: openLoan(ctx.db, learner.id, row.book_id),
       };
@@ -182,10 +184,11 @@ export default function register(router) {
     if (!row) throw new HttpError(404, 'book_not_found', '没有这本书');
     const learner = getLearner(ctx, { required: false });
     const book = rowToBook(row, courseNameMap(ctx.db));
+    const { access, links } = buildAccess(book);
     return {
       book,
-      access: buildAccess(book).access,
-      links: buildAccess(book).links,
+      access,
+      links,
       shelf: shelfFor(ctx.db, learner?.id, book.id),
       loan: openLoan(ctx.db, learner?.id, book.id),
       notes: notesFor(ctx.db, learner?.id, book.id),
@@ -200,7 +203,8 @@ export default function register(router) {
       throw new HttpError(404, 'book_not_found', '没有这本书');
     }
     const status = SHELF_STATUS.includes(ctx.body?.status) ? ctx.body.status : 'want';
-    const progress = Math.max(0, Math.min(100, Number(ctx.body?.progress ?? (status === 'done' ? 100 : 0))));
+    const rawProgress = Number(ctx.body?.progress ?? (status === 'done' ? 100 : 0));
+    const progress = Number.isFinite(rawProgress) ? Math.max(0, Math.min(100, Math.round(rawProgress))) : (status === 'done' ? 100 : 0);
     const now = nowIso();
     ctx.db.prepare(`
       INSERT INTO book_shelf (learner_id, book_id, status, progress, updated_at)

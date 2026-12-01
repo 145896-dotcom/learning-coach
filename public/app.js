@@ -731,7 +731,6 @@ function renderBookModal() {
         </p>
         ${renderAccessSection(detail.access)}
       </div>
-      </div>
 
       <div class="book-modal-section">
         <div class="section-label">阅读笔记 ${notes.length ? `· ${notes.length} 条` : ''}</div>
@@ -1507,7 +1506,7 @@ function renderNotificationsView() {
             ${item.readAt ? '<span class="badge badge-neutral">已读</span>' : '<span class="badge badge-warn">未读</span>'}
           </div>
           <div class="small" style="margin-top:4px">${esc(item.body)}</div>
-          <div class="tiny muted" style="margin-top:4px">${fmtTime(item.createdAt)}${item.sentAt ? ` · 已外发 ${fmtTime(item.sentAt)}` : ''}</div>
+          <div class="tiny muted" style="margin-top:4px">${fmtTime(item.createdAt)}${item.channel !== 'inapp' && item.sentAt ? ` · 已外发 ${fmtTime(item.sentAt)}` : ''}</div>
         </div>
         ${item.readAt ? '' : `<button class="btn btn-sm" data-action="read-notification" data-id="${item.id}">标为已读</button>`}
       </div>`).join('') : '<div class="empty">还没有提醒。复测到时间后会在这里出现。</div>'}

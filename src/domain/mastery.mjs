@@ -281,8 +281,10 @@ export function teacherMastery(db, courseCode) {
     agg.learners += 1;
     agg.independentEvidence += row.independent_count || 0;
     agg.scaffoldEvidence += row.scaffold_count || 0;
-    agg.thetaSum += row.independent_theta || 0;
-    agg.thetaCount += 1;
+    if ((row.independent_count || 0) > 0) {
+      agg.thetaSum += row.independent_theta || 0;
+      agg.thetaCount += 1;
+    }
     if (row.independently_mastered) agg.mastered += 1;
     const group = learnerGroup.get(row.learner_id);
     if (group === 'coach' || group === 'commentary') {
@@ -348,7 +350,7 @@ export function syncExerciseKcEvidence(db, exerciseId) {
   const deleteIndependent = db.prepare("DELETE FROM mastery_events WHERE attempt_id = ? AND kind = 'independent'");
 
   for (const attempt of attempts) {
-    const existing = db.prepare('SELECT id, kp_id FROM mastery_events WHERE attempt_id = ?').all(attempt.id);
+    const existing = db.prepare('SELECT id, learner_id, kp_id FROM mastery_events WHERE attempt_id = ?').all(attempt.id);
     for (const event of existing) {
       if (!kpIds.includes(event.kp_id)) {
         db.prepare('DELETE FROM mastery_events WHERE id = ?').run(event.id);

@@ -13,7 +13,8 @@ export function exportLearnerData(db, learnerId) {
   if (!learner) return null;
   const attempts = db.prepare('SELECT * FROM attempts WHERE learner_id = ? ORDER BY id').all(learnerId);
   const scores = db.prepare(`
-    SELECT s.* FROM scores s JOIN attempts a ON a.id = s.attempt_id WHERE a.learner_id = ? ORDER BY s.id
+    SELECT s.* FROM scores s JOIN attempts a ON a.id = s.attempt_id
+    WHERE a.learner_id = ? AND s.locked_at IS NOT NULL ORDER BY s.id
   `).all(learnerId);
   const turns = db.prepare(`
     SELECT t.* FROM coach_turns t JOIN attempts a ON a.id = t.attempt_id WHERE a.learner_id = ? ORDER BY t.id

@@ -1717,3 +1717,85 @@ test('教师端等效复测卷与复习到期视图可读', async () => {
   assert.equal(course.status, 200);
   assert.ok(course.json.review && typeof course.json.review.counts.due === 'number');
 });
+
+test('书架返回真实 book.id、未登录 loans 为数组且非法进度不崩溃', async () => {
+  const anon = makeClient();
+  const anonShelf = await anon('GET', '/api/books/shelf');
+  assert.equal(anonShelf.status, 200);
+  assert.ok(Array.isArray(anonShelf.json.loans));
+
+  const client = makeClient();
+  await client('POST', '/api/student/session', {});
+  const list = await client('GET', '/api/books');
+  const targetBook = list.json.books[list.json.books.length - 1];
+  assert.ok(targetBook.id > 1, '选一本 id > 1 的书以验证不会被 book_shelf.id 覆盖');
+
+  const putRes = await client('PUT', `/api/books/${targetBook.id}/shelf`, { status: 'reading', progress: 'not-a-number' });
+  assert.equal(putRes.status, 200);
+  assert.equal(putRes.json.shelf.progress, 0);
+
+  const shelf = await client('GET', '/api/books/shelf');
+  assert.equal(shelf.status, 200);
+  assert.equal(shelf.json.items.length, 1);
+  assert.equal(shelf.json.items[0].book.id, targetBook.id, '书架项的 book.id 必须是 books.id 而非 book_shelf.id');
+  assert.equal(shelf.json.items[0].book.title, targetBook.title);
+});
+
+test('移除已有作答练习的知识点标签后 syncExerciseKcEvidence 正常定向重算且暂停改标签后不能直接 rollback 绕过签认', async () => {
+  const { syncExerciseKcEvidence } = await import('../src/domain/mastery.mjs');
+  const student = makeClient();
+  await student('POST', '/api/student/session', {});
+  await student('POST', '/api/student/consent', { share: true, model: false });
+
+  const exRes = await student('GET', '/api/student/exercises?course=english');
+  const ex = exRes.json.exercises[0];
+  await student('POST', '/api/student/attempts', { exerciseId: ex.id, body: '这是一个用于测试知识点重算的首答尝试' });
+
+  const kpsBefore = db.prepare('SELECT kp_id FROM exercise_kc WHERE exercise_id = ?').all(ex.id).map((r) => r.kp_id);
+  assert.ok(kpsBefore.length > 0, '试点课程首题应有知识点标签');
+
+  // 暂停当前已发布题包，移除该题的知识点标签并触发定向重算
+  const pack = db.prepare("SELECT * FROM pack_versions WHERE course_id = 'english' AND status = 'published' ORDER BY version_no DESC LIMIT 1").get();
+  const paused = await teacherEn('POST', `/api/teacher/packs/${pack.id}/pause`, { reason: '回归测试' });
+  assert.equal(paused.status, 200);
+
+  const untag = await teacherEn('PATCH', `/api/teacher/exercises/${ex.id}/knowledge`, { kpIds: [] });
+  assert.equal(untag.status, 200, '移除已有作答的题目标签不应因缺少 learner_id 抛 500');
+  assert.ok(untag.json.masterySync.deletedEvents >= 1);
+
+  // 暂停期间改标签已清空 signed_off_by，不能用 rollback 直接恢复发布绕过签认
+  const bypass = await teacherEn('POST', `/api/teacher/packs/${pack.id}/rollback`, {});
+  assert.equal(bypass.status, 409);
+  assert.equal(bypass.json.error.code, 'signoff_required');
+
+  // 恢复标签并重新签认后，才能恢复发布（不影响后续状态）
+  const retag = await teacherEn('PATCH', `/api/teacher/exercises/${ex.id}/knowledge`, { kpIds: kpsBefore });
+  assert.equal(retag.status, 200);
+  const reSign = await teacherEn('POST', `/api/teacher/packs/${pack.id}/signoff`, {});
+  assert.equal(reSign.status, 200);
+  const restored = await teacherEn('POST', `/api/teacher/packs/${pack.id}/rollback`, {});
+  assert.equal(restored.status, 200);
+  assert.equal(restored.json.pack.status, 'published');
+  assert.ok(typeof syncExerciseKcEvidence === 'function');
+});
+
+test('学生导出数据只包含已锁定的复测判分，未锁定评阅记录不提前暴露', async () => {
+  const { exportLearnerData } = await import('../src/domain/privacy.mjs');
+  const student = makeClient();
+  const s = await student('POST', '/api/student/session', {});
+  const learner = db.prepare('SELECT id FROM learners WHERE anon_code = ?').get(s.json.learner.code);
+  const ex = db.prepare("SELECT id, pack_version_id FROM exercises WHERE role = 'retest' LIMIT 1").get();
+  const now = new Date().toISOString();
+  const a1 = Number(db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, created_at)
+                                VALUES (?, 'english', ?, ?, 'retest_first', 'unlocked answer', 'rule', 0, ?)`).run(learner.id, ex.pack_version_id, ex.id, now).lastInsertRowid);
+  db.prepare(`INSERT INTO scores (attempt_id, blind_code, verdict, evidence, source, locked_at, created_at)
+              VALUES (?, ?, 'pass', 'draft-only', 'human', NULL, ?)`).run(a1, `B-UNLOCKED-${a1}`, now);
+
+  const beforeLock = exportLearnerData(db, learner.id);
+  assert.equal(beforeLock.scores.length, 0, '未锁定的判分不应出现在学生导出里');
+
+  db.prepare('UPDATE scores SET locked_at = ? WHERE attempt_id = ?').run(now, a1);
+  const afterLock = exportLearnerData(db, learner.id);
+  assert.equal(afterLock.scores.length, 1, '锁定后的判分允许随个人数据导出');
+  assert.equal(afterLock.scores[0].verdict, 'pass');
+});
