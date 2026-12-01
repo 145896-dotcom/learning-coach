@@ -2,7 +2,7 @@
 // 无法判定时返回 null，由调用方标记为“待人工”，绝不猜。
 
 import { config } from '../config.mjs';
-import { ModelUnavailable, requestJson } from './client.mjs';
+import { ModelUnavailable, requestJson, modelStatus } from './client.mjs';
 
 export const GRADER_SYSTEM = `你是一名严格的课程评分员。你只根据【题目材料】【题目要求】【评分标准】判断学生的作答是否满足每一项。
 
@@ -91,9 +91,11 @@ function validate(payload, rubric, { body, explanation } = {}) {
 }
 
 export function graderStatus() {
+  const st = modelStatus();
   return {
-    configured: Boolean(config.ai.baseUrl && config.ai.apiKey && config.ai.model),
-    model: config.ai.model || null,
+    configured: st.configured,
+    byok: st.byok,
+    model: st.model,
   };
 }
 

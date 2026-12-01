@@ -41,11 +41,11 @@ export function renderRetestView() {
       <div class="notice notice-info" style="margin-bottom:12px">
         <label class="row" style="align-items:flex-start;gap:8px;flex-wrap:nowrap">
           <input type="checkbox" id="retest-consent-share" style="margin-top:4px;flex:none">
-          <span>同意把这次匿名复测作答计入试点记录（不可覆盖）。</span>
+          <span>同意保存本次 48 小时独立留存测验记录（不可覆盖，用于计算独立掌握度）。</span>
         </label>
         <label class="row" style="align-items:flex-start;gap:8px;margin-top:8px;flex-wrap:nowrap">
           <input type="checkbox" id="retest-consent-model" style="margin-top:4px;flex:none">
-          <span>可选：允许这次复测由外部 AI 模型参与判分；不勾选则只做规则判定，其余由老师人工复核。</span>
+          <span>可选：允许使用我的 AI 模型参与开放题判分；不勾选则只做本地客观规则判定。</span>
         </label>
         <div class="tiny muted" style="margin-top:8px">同意文本版本 ${esc(state.consentTextVersion || '')} · 可在「隐私与同意」页撤回</div>
       </div>` : '';
@@ -227,8 +227,20 @@ export function renderPrivacyView() {
       <a class="btn" href="/api/student/export" target="_blank" rel="noopener">下载 JSON</a>
     </div>
     <div class="row" style="justify-content:space-between">
-      <div><div class="small"><strong>删除我的数据</strong></div><div class="tiny muted">永久删除你的匿名编号与全部作答/掌握度/复习记录；受试者席位会匿名化。不可恢复。</div></div>
+      <div><div class="small"><strong>删除我的数据</strong></div><div class="tiny muted">永久删除你的通行码与全部作答/掌握度/复习/个人 AI API 配置记录。不可恢复。</div></div>
       <button class="btn btn-danger" data-action="delete-data">删除我的数据</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h3>通行码保护口令（防他人盗刷你的 AI API）</h3>
+      <span class="badge ${state.learner?.hasPin ? 'badge-ok' : 'badge-warn'}">${state.learner?.hasPin ? '已开启口令保护' : '未设置口令'}</span>
+    </div>
+    <p class="tiny muted" style="margin:0 0 12px">如果你保存了自己的付费 AI API Key，强烈建议设置 4–20 位保护口令；跨设备输入你的通行码时必须核对口令才能进入。</p>
+    <div class="row">
+      <input id="pin-input" type="password" class="grow" placeholder="${state.learner?.hasPin ? '输入新口令以修改（留空并点清除可关闭）' : '输入 4–20 位保护口令'}" autocomplete="new-password">
+      <button class="btn btn-primary" data-action="save-pin">${state.learner?.hasPin ? '更新口令' : '开启保护'}</button>
+      ${state.learner?.hasPin ? '<button class="btn btn-sm btn-ghost" data-action="clear-pin">关闭保护</button>' : ''}
     </div>
   </div>
   ${history.length ? `

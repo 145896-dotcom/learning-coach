@@ -129,6 +129,7 @@ export function publicLearner(learner, db) {  if (!learner) return null;
     consentShare: Boolean(learner.consent_share),
     consentModel: Boolean(learner.consent_model),
     consentAt: learner.consent_at,
+    hasPin: Boolean(learner.pin_hash),
     participant,
     isDemo: Boolean(learner.is_demo),
   };

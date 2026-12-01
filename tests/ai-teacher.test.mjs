@@ -267,3 +267,60 @@ test('AI API 三步配置检验：缺参拦截、401 友好提示、三步通过
   saveLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-reasoner', apiKey: '' });
   assert.equal(getPublicLearnerAiConfig(db, learner.id).verifiedAt, null);
 });
+
+test('推理模型自动省略 temperature 并放宽 max_tokens；自主里程碑生成 48h 站内提醒；拉取模型列表与个人账本', async () => {
+  const { isReasoningModel, requestCompletion, withAiContext } = await import('../src/ai/client.mjs');
+  const { saveLearnerAiConfig, fetchAvailableModels, learnerAiUsageSummary } = await import('../src/domain/learner-ai-config.mjs');
+  const { generateNotifications } = await import('../src/domain/notifications.mjs');
+
+  assert.equal(isReasoningModel('deepseek-reasoner'), true);
+  assert.equal(isReasoningModel('o3-mini'), true);
+  assert.equal(isReasoningModel('deepseek-chat'), false);
+
+  const learner = makeLearner('AI-REASON-01');
+  saveLearnerAiConfig(db, learner.id, { provider: 'deepseek', model: 'deepseek-reasoner', apiKey: 'sk-reason-999' });
+
+  let sentBody = null;
+  const mockFetch = async (_url, init) => {
+    sentBody = JSON.parse(init.body);
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          choices: [{ message: { content: 'OK', reasoning_content: 'step-by-step' } }],
+          usage: { prompt_tokens: 12, completion_tokens: 34 },
+        };
+      },
+    };
+  };
+  const res = await withAiContext({ db, learnerId: learner.id, purpose: 'reason_test' }, () => (
+    requestCompletion({ system: 'sys', user: 'hi', maxTokens: 500, fetchImpl: mockFetch })
+  ));
+  assert.equal(res.reasoning, 'step-by-step');
+  assert.equal(sentBody.temperature, undefined, '推理模型不应传 temperature');
+  assert.ok(sentBody.max_tokens >= 2048, '推理模型 max_tokens 应放宽至 >= 2048');
+
+  // 拉取 /models 列表
+  const modelsRes = await fetchAvailableModels(db, learner.id, {}, {
+    fetchImpl: async () => ({ ok: true, status: 200, async json() { return { data: [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }] }; } }),
+  });
+  assert.equal(modelsRes.ok, true);
+  assert.deepEqual(modelsRes.models, ['deepseek-chat', 'deepseek-reasoner']);
+
+  // 个人用量小账本
+  const usage = learnerAiUsageSummary(db, learner.id, { days: 7 });
+  assert.equal(typeof usage.calls, 'number');
+
+  // 自主里程碑满 48h 自动触发站内提醒
+  const past = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
+  const due = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+  db.prepare(`
+    INSERT INTO course_milestones (learner_id, course_id, completed_count, completed_at, retest_due_at, updated_at)
+    VALUES (?, 'english', 2, ?, ?, ?)
+  `).run(learner.id, past, due, past);
+  const notifRes = generateNotifications(db, new Date());
+  assert.ok(notifRes.created >= 1);
+  const rows = db.prepare('SELECT * FROM notifications WHERE learner_id = ?').all(learner.id);
+  assert.ok(rows.some((r) => r.kind === 'retest_due' && r.title.includes('48 小时')));
+});

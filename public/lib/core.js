@@ -45,6 +45,14 @@ export const state = {
   aiProviderGroup: 'all',
   aiDraft: null,
   aiTestResult: null,
+  aiFetchedModels: [],
+  aiKeyVisible: false,
+  allBookNotes: [],
+  allNotesQuery: '',
+  customQuestions: [],
+  activeCustomId: null,
+  pinNeeded: false,
+  pinValue: '',
   privacy: null,
   consentTextVersion: '',
   reviewQueue: null,
@@ -108,6 +116,7 @@ export const ICONS = {
   review: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12a8 8 0 1 0 2.34-5.66" stroke-linecap="round"/><path d="M4 4v4h4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l3 2" stroke-linecap="round"/></svg>',
   bell: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z" stroke-linejoin="round"/><path d="M10 19a2 2 0 0 0 4 0" stroke-linecap="round"/></svg>',
   ai: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke-linecap="round"/><circle cx="12" cy="12" r="3.5"/></svg>',
+  ask: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 5h16v11H7l-3 3V5z" stroke-linejoin="round"/><path d="M9.5 9.5a2.5 2.5 0 014.5 1.5c0 1.5-2 1.8-2 3" stroke-linecap="round"/><circle cx="12" cy="16.5" r=".5" fill="currentColor"/></svg>',
   menu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
 };
 

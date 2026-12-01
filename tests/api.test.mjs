@@ -1817,3 +1817,56 @@ test('教师端可按题包读取题目列表与单题签认状态，学生掌�
   assert.equal(mastery.status, 200);
   assert.ok(mastery.json.kps.some((kp) => typeof kp.nextExerciseId === 'number' && kp.nextExerciseId > 0), '至少应有知识点返回各自的 nextExerciseId');
 });
+
+test('通行码 PIN 保护、自带题目苏格拉底陪练、全局读书笔记检索与复测识别 BYOK', async () => {
+  const s1 = makeClient();
+  const enterRes = await s1('POST', '/api/student/session', {});
+  const code = enterRes.json.learner.code;
+
+  // 1. 设置保护口令后，新设备无口令被 403 pin_required 拒绝，带正确口令放行
+  const setPin = await s1('POST', '/api/student/pin', { pin: '2468' });
+  assert.equal(setPin.status, 200);
+  assert.equal(setPin.json.hasPin, true);
+
+  const otherDevice = makeClient();
+  const blocked = await otherDevice('POST', '/api/student/session', { code });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.json.error.code, 'pin_required');
+
+  const allowed = await otherDevice('POST', '/api/student/session', { code, pin: '2468' });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.json.learner.code, code);
+
+  // 2. 自带题目陪练：缺初步尝试 400，带尝试 200 -> 追问 -> 解决
+  const badAsk = await s1('POST', '/api/student/custom-questions', { prompt: '求极限 lim x->0 sin(x)/x', firstTry: '' });
+  assert.equal(badAsk.status, 400);
+  const created = await s1('POST', '/api/student/custom-questions', { prompt: '求极限 lim x->0 sin(x)/x', firstTry: '我直接代入 0/0 算不出来' });
+  assert.equal(created.status, 200);
+  assert.ok(created.json.item.turns.length === 1);
+  const msg = await s1('POST', `/api/student/custom-questions/${created.json.item.id}/message`, { text: '可以用洛必达法则吗？' });
+  assert.equal(msg.status, 200);
+  assert.equal(msg.json.turns.length, 2);
+  const resolved = await s1('POST', `/api/student/custom-questions/${created.json.item.id}/resolve`, { correction: '用重要极限或洛必达得 1' });
+  assert.equal(resolved.status, 200);
+
+  // 3. 全局读书笔记检索
+  const books = await s1('GET', '/api/books');
+  const bookId = books.json.books[0].id;
+  await s1('POST', `/api/books/${bookId}/notes`, { chapter: '第2章', body: '独一无二的检索关键词XYZ' });
+  const allNotes = await s1('GET', '/api/books/notes?q=XYZ');
+  assert.equal(allNotes.status, 200);
+  assert.equal(allNotes.json.total, 1);
+  assert.equal(allNotes.json.notes[0].bookId, bookId);
+
+  // 4. 学生自配 BYOK 后，复测接口识别 grading.byok === true（即使服务端 .env 未配全局模型）
+  await s1('PUT', '/api/student/ai-config', { provider: 'ollama', model: 'qwen2.5:7b', enabled: true });
+  const learnerRow = db.prepare('SELECT id FROM learners WHERE anon_code = ?').get(code);
+  const past = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
+  db.prepare(`INSERT INTO course_milestones (learner_id, course_id, completed_count, completed_at, retest_due_at, updated_at)
+              VALUES (?, 'english', 2, ?, ?, ?)`).run(learnerRow.id, past, past, past);
+  const retest = await s1('GET', '/api/student/retest?course=english');
+  assert.equal(retest.status, 200);
+  assert.equal(retest.json.available, true);
+  assert.equal(retest.json.grading.modelConfigured, true);
+  assert.equal(retest.json.grading.byok, true);
+});

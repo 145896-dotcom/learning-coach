@@ -2,7 +2,7 @@ import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clea
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderExerciseList, renderExerciseItems, renderExercise, renderAttempt, renderGuideModal } from './views/courses.js';
 import {
-  renderLibraryView, renderBookModal, loadLibrary, loadShelf,
+  renderLibraryView, renderBookModal, loadLibrary, loadShelf, loadAllBookNotes,
   openBook, closeBook, setShelfStatus, setShelfProgress, removeFromShelf,
   borrowBook, returnBook, addBookNote, deleteBookNote, refreshLibraryResults,
 } from './views/library.js';
@@ -11,6 +11,7 @@ import {
   renderRetestView, renderFavoritesView, renderReviewView, renderNotificationsView, renderPrivacyView,
 } from './views/review.js';
 import { renderAiConfigView } from './views/ai-config.js';
+import { renderAskView } from './views/ask.js';
 
 const root = document.getElementById('root');
 
@@ -80,6 +81,10 @@ async function loadAiConfig() {
   try { state.aiConfigData = await api('/api/student/ai-config'); } catch { state.aiConfigData = null; }
 }
 
+async function loadCustomQuestions() {
+  try { state.customQuestions = (await api('/api/student/custom-questions')).items || []; } catch { state.customQuestions = []; }
+}
+
 async function openGuide(kpId) {
   state.conceptGuide = null;
   state.conceptGuideLoading = true;
@@ -147,6 +152,7 @@ async function boot() {
 
 function renderEntry() {
   const showClaim = state.claimNeeded || Boolean(state.claimValue);
+  const showPin = state.pinNeeded || Boolean(state.pinValue);
   return `
   <div class="auth-stage">
     <div class="auth-panel">
@@ -175,9 +181,14 @@ function renderEntry() {
         <span>受试者激活码 <span class="hint">助教在分配受试者编号时一并给你的 6 位字符</span></span>
         <input id="entry-claim" type="text" placeholder="例如 A3B9K2" value="${esc(state.claimValue)}" autocomplete="off">
       </div>` : ''}
+      ${showPin ? `
+      <div class="field">
+        <span>通行码保护口令 <span class="hint">你为该通行码设置的 4–20 位保护口令</span></span>
+        <input id="entry-pin" type="password" placeholder="输入保护口令" value="${esc(state.pinValue)}" autocomplete="current-password">
+      </div>` : ''}
 
       <div class="auth-actions">
-        <button class="btn btn-primary btn-block" data-action="enter">${showClaim ? '核对激活码并进入' : '进入工作台'}</button>
+        <button class="btn btn-primary btn-block" data-action="enter">${showPin ? '核对口令并进入' : showClaim ? '核对激活码并进入' : '进入工作台'}</button>
         <button class="btn btn-block" data-action="new-code">生成新编号</button>
       </div>
 
@@ -203,7 +214,7 @@ function renderCmdBar() {
     }
   } else {
     const labels = {
-      today: 'AI 导师学习台', progress: '我的进度', mastery: '掌握度', review: '复习',
+      today: 'AI 导师学习台', ask: '问自己的一道题', progress: '我的进度', mastery: '掌握度', review: '复习',
       notifications: '提醒', retest: '48h 留存测验', favorites: '自查收藏',
       library: '电子图书馆', 'ai-config': 'AI 模型与 API 配置', privacy: '隐私与同意',
     };
@@ -238,6 +249,7 @@ function renderCmdBar() {
 
 function renderMainView() {
   if (state.nav === 'today') return renderTodayView();
+  if (state.nav === 'ask') return renderAskView();
   if (state.nav === 'progress') return renderProgressView();
   if (state.nav === 'mastery') return renderMasteryView();
   if (state.nav === 'review') return renderReviewView();
@@ -281,6 +293,9 @@ function renderShell() {
         </button>
         <button class="nav-item ${state.nav === 'courses' ? 'active' : ''}" data-action="go-nav" data-nav="courses">
           ${ICONS.courses}<span>探索课程</span><span class="nav-count">${state.courses.length}</span>
+        </button>
+        <button class="nav-item ${state.nav === 'ask' ? 'active' : ''}" data-action="go-nav" data-nav="ask">
+          ${ICONS.ask}<span>问自己的题</span>
         </button>
         <button class="nav-item ${state.nav === 'review' ? 'active' : ''}" data-action="go-nav" data-nav="review">
           ${ICONS.review}<span>复习</span><span class="nav-count">${dueCount || ''}</span>
@@ -385,11 +400,17 @@ async function withBusy(btn, fn) {
   finally { state.pending = false; if (btn && btn.isConnected) btn.disabled = false; }
 }
 
-async function enter(code, claim = '') {
-  const data = await api('/api/student/session', { method: 'POST', body: claim ? { code, claim } : (code ? { code } : {}) });
+async function enter(code, claim = '', pin = '') {
+  const payload = {};
+  if (code) payload.code = code;
+  if (claim) payload.claim = claim;
+  if (pin) payload.pin = pin;
+  const data = await api('/api/student/session', { method: 'POST', body: payload });
   state.learner = data.learner;
   state.entryError = '';
   state.claimNeeded = false;
+  state.pinNeeded = false;
+  state.pinValue = '';
   const bootData = await api('/api/student/bootstrap');
   state.courses = bootData.courses;
   state.retestCourse = state.learner.participant?.courseId || state.courses[0]?.code || 'english';
@@ -503,8 +524,9 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'lib-tab') {
-    state.libraryTab = el.dataset.tab === 'shelf' ? 'shelf' : 'search';
+    state.libraryTab = el.dataset.tab === 'shelf' ? 'shelf' : el.dataset.tab === 'notes' ? 'notes' : 'search';
     if (state.libraryTab === 'shelf' && !state.shelf) await loadShelf();
+    if (state.libraryTab === 'notes') await loadAllBookNotes();
     render();
     return;
   }
@@ -520,6 +542,7 @@ root.addEventListener('click', async (event) => {
     state.railOpen = false;
     state.focusMode = false;
     if (state.nav === 'today') await loadDashboardData();
+    if (state.nav === 'ask') await loadCustomQuestions();
     if (state.nav === 'courses' && state.subview !== 'grid' && !state.course) state.subview = 'grid';
     if (state.nav === 'progress') await loadProgress();
     if (state.nav === 'mastery') { await loadMasteryOverview(); await loadMasteryDetail(); }
@@ -529,8 +552,90 @@ root.addEventListener('click', async (event) => {
     if (state.nav === 'review') await loadReviewQueue();
     if (state.nav === 'notifications') await loadNotifications();
     if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
-    if (state.nav === 'ai-config') { await loadAiConfig(); state.aiDraft = null; state.aiTestResult = null; }
+    if (state.nav === 'ai-config') { await loadAiConfig(); state.aiDraft = null; state.aiTestResult = null; state.aiFetchedModels = []; }
     render();
+    return;
+  }
+  if (action === 'ai-toggle-key') {
+    state.aiKeyVisible = !state.aiKeyVisible;
+    render();
+    return;
+  }
+  if (action === 'ai-fetch-models') {
+    const payload = {
+      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
+      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
+      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
+      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
+    };
+    await withBusy(el, async () => {
+      const res = await api('/api/student/ai-config/models', { method: 'POST', body: payload });
+      if (res.ok && Array.isArray(res.models)) {
+        state.aiFetchedModels = res.models;
+        toast(`已拉取 ${res.models.length} 个可用模型`);
+      } else {
+        toast(res.reason || '拉取模型列表失败', 'error');
+      }
+      render();
+    });
+    return;
+  }
+  if (action === 'save-pin') {
+    const pin = document.getElementById('pin-input')?.value.trim() || '';
+    if (pin.length < 4) { toast('保护口令至少需要 4 位字符', 'error'); return; }
+    await withBusy(el, async () => {
+      const res = await api('/api/student/pin', { method: 'POST', body: { pin } });
+      state.learner = res.learner;
+      toast('保护口令已开启');
+      render();
+    });
+    return;
+  }
+  if (action === 'clear-pin') {
+    await withBusy(el, async () => {
+      const res = await api('/api/student/pin', { method: 'POST', body: { pin: '' } });
+      state.learner = res.learner;
+      toast('已关闭保护口令');
+      render();
+    });
+    return;
+  }
+  if (action === 'ask-new') { state.activeCustomId = null; render(); return; }
+  if (action === 'ask-open') { state.activeCustomId = Number(el.dataset.id); render(); return; }
+  if (action === 'ask-create') {
+    const prompt = document.getElementById('ask-prompt')?.value.trim() || '';
+    const firstTry = document.getElementById('ask-first-try')?.value.trim() || '';
+    const courseId = document.getElementById('ask-course')?.value || '';
+    if (prompt.length < 5) { toast('请先粘贴完整题目内容', 'error'); return; }
+    if (firstTry.length < 2) { toast('请先写下你的初步思路或卡点', 'error'); return; }
+    await withBusy(el, async () => {
+      const res = await api('/api/student/custom-questions', { method: 'POST', body: { prompt, firstTry, courseId } });
+      await loadCustomQuestions();
+      state.activeCustomId = res.item.id;
+      toast('AI 老师已给出第一步引导');
+      render();
+    });
+    return;
+  }
+  if (action === 'ask-send') {
+    const text = document.getElementById('ask-reply')?.value.trim() || '';
+    if (!text) { toast('请先写下你的回复', 'error'); return; }
+    await withBusy(el, async () => {
+      await api(`/api/student/custom-questions/${el.dataset.id}/message`, { method: 'POST', body: { text } });
+      await loadCustomQuestions();
+      render();
+    });
+    return;
+  }
+  if (action === 'ask-resolve') {
+    const correction = document.getElementById('ask-correction')?.value.trim() || '';
+    if (!correction) { toast('请写下你最终想通的解法或总结', 'error'); return; }
+    await withBusy(el, async () => {
+      await api(`/api/student/custom-questions/${el.dataset.id}/resolve`, { method: 'POST', body: { correction } });
+      await loadCustomQuestions();
+      toast('太棒了！已归档为已独立解决');
+      render();
+    });
     return;
   }
   if (action === 'ai-group') {
@@ -729,12 +834,21 @@ root.addEventListener('click', async (event) => {
   if (action === 'enter') {
     const code = document.getElementById('entry-code')?.value.trim() || '';
     const claim = document.getElementById('entry-claim')?.value.trim() || '';
+    const pin = document.getElementById('entry-pin')?.value.trim() || '';
     state.entryCode = code;
     state.claimValue = claim;
+    state.pinValue = pin;
     await withBusy(el, async () => {
       try {
-        await enter(code, claim);
+        await enter(code, claim, pin);
       } catch (error) {
+        if (error?.code === 'pin_required') {
+          state.pinNeeded = true;
+          state.entryError = error.message;
+          render();
+          document.getElementById('entry-pin')?.focus();
+          return;
+        }
         if (error?.code === 'claim_required' || error?.code === 'claim_not_issued') {
           state.claimNeeded = true;
           state.entryError = error.message;
@@ -834,7 +948,7 @@ root.addEventListener('click', async (event) => {
           findings: data.assessment.findings || [],
         };
       }
-      if (data.suggestSummary) toast('已经连续几轮了，可以点“生成求助摘要”整理给助教');
+      if (data.suggestSummary) toast('连续几轮还没思路？可以点「看同构例题」让 AI 老师分步拆解');
       render();
     });
     return;
@@ -999,6 +1113,7 @@ root.addEventListener('input', (event) => {
   if (event.target.id === 'entry-code') { state.entryCode = event.target.value; return; }
   if (event.target.id === 'course-filter') { state.courseFilter = event.target.value; render(); return; }
   if (event.target.id === 'lib-q') { state.libraryQuery = event.target.value; refreshLibraryResults(); return; }
+  if (event.target.id === 'all-notes-q') { state.allNotesQuery = event.target.value; loadAllBookNotes().then(() => render()); return; }
   if (event.target.id === 'exercise-filter') { state.exerciseFilter = event.target.value; state.exerciseLimit = PAGE_SIZE; renderExerciseItems(); return; }
   if (event.target.id === 'shelf-progress-range') {
     const label = document.getElementById('shelf-progress-label');
@@ -1018,10 +1133,11 @@ window.addEventListener('hashchange', async () => {
   if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
   if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
   if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
-  const simple = ['today', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
+  const simple = ['today', 'ask', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
   if (simple.includes(seg) && state.nav !== seg) {
     state.nav = seg;
     if (seg === 'courses') state.subview = 'grid';
+    if (seg === 'ask') await loadCustomQuestions();
     if (seg === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
     if (seg === 'ai-config') await loadAiConfig();
     if (seg === 'privacy') await loadPrivacy();

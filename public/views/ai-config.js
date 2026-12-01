@@ -83,18 +83,29 @@ export function renderAiConfigView() {
     </div>
 
     <div class="field">
-      <span>模型名称（Model ID）<span class="hint">点下方推荐模型快选，也可手动输入任意模型名</span></span>
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <span style="margin:0">模型名称（Model ID）<span class="hint">点下方快选，或从接口实时拉取</span></span>
+        <button type="button" class="btn btn-xs" data-action="ai-fetch-models">拉取模型列表</button>
+      </div>
       <input id="ai-model" type="text" class="mono" value="${esc(draft.model)}" placeholder="例如 deepseek-chat / gpt-4o-mini / claude-3-5-sonnet-latest" autocomplete="off">
-      ${(currentProvider.models || []).length ? `
+      ${(() => {
+        const fetched = state.aiFetchedModels || [];
+        const list = fetched.length ? fetched : (currentProvider.models || []);
+        if (!list.length) return '';
+        return `
       <div class="row tight" style="margin-top:8px;flex-wrap:wrap">
-        <span class="tiny muted">推荐模型：</span>
-        ${currentProvider.models.map((m) => `<button type="button" class="chip chip-btn ${draft.model === m ? 'chip-shelf' : ''}" data-action="ai-pick-model" data-model="${esc(m)}">${esc(m)}</button>`).join('')}
-      </div>` : ''}
+        <span class="tiny muted">${fetched.length ? `已从接口拉取 ${fetched.length} 个模型：` : '推荐模型：'}</span>
+        ${list.slice(0, 16).map((m) => `<button type="button" class="chip chip-btn ${draft.model === m ? 'chip-shelf' : ''}" data-action="ai-pick-model" data-model="${esc(m)}">${esc(m)}</button>`).join('')}
+      </div>`;
+      })()}
     </div>
 
     <div class="field">
-      <span>API Key <span class="hint">${saved && saved.hasKey && saved.provider === draft.provider ? `已加密保存（${esc(saved.keyHint)}），留空则沿用原密钥` : (currentProvider.keyOptional ? '本机模型无需密钥，可留空' : '仅加密保存在服务端，绝不回传明文')}</span></span>
-      <input id="ai-api-key" type="password" class="mono" value="" placeholder="${esc(currentProvider.keyPlaceholder || 'sk-...')}" autocomplete="new-password">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <span style="margin:0">API Key <span class="hint">${saved && saved.hasKey && saved.provider === draft.provider ? `已加密保存（${esc(saved.keyHint)}），留空则沿用原密钥` : (currentProvider.keyOptional ? '本机模型无需密钥，可留空' : '仅加密保存在服务端，绝不回传明文')}</span></span>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="ai-toggle-key">${state.aiKeyVisible ? '隐藏密钥' : '显示密钥'}</button>
+      </div>
+      <input id="ai-api-key" type="${state.aiKeyVisible ? 'text' : 'password'}" class="mono" value="" placeholder="${esc(currentProvider.keyPlaceholder || 'sk-...')}" autocomplete="new-password">
     </div>
 
     <label class="row" style="align-items:center;gap:8px;margin-bottom:16px">
@@ -137,5 +148,16 @@ export function renderAiConfigView() {
         <button class="btn btn-primary" data-action="ai-save-and-test">保存并检验</button>
       </div>
     </div>
-  </div>`;
+  </div>
+
+  ${data.usage ? `
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-head"><h3>我的 API 用量小账本</h3><span class="tiny muted">近 ${data.usage.days || 7} 天</span></div>
+    <div class="metric-grid">
+      <div class="metric-card"><div class="label">调用次数</div><div class="val">${data.usage.calls}</div></div>
+      <div class="metric-card"><div class="label">输入 Token</div><div class="val">${data.usage.promptTokens}</div></div>
+      <div class="metric-card"><div class="label">输出 Token</div><div class="val">${data.usage.completionTokens}</div></div>
+      <div class="metric-card"><div class="label">平均响应</div><div class="val">${data.usage.avgLatencyMs ? `${data.usage.avgLatencyMs}ms` : '—'}</div></div>
+    </div>
+  </div>` : ''}`;
 }

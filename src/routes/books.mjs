@@ -94,6 +94,32 @@ function notesFor(db, learnerId, bookId) {
 }
 
 export default function register(router) {
+  // ---- 全部个人阅读笔记（必须在 /:id 之前）----
+  router.get('/api/books/notes', async (ctx) => {
+    const learner = getLearner(ctx, { required: false });
+    if (!learner) return { notes: [], total: 0 };
+    const q = String(ctx.query.get('q') || '').trim().toLowerCase();
+    const rows = ctx.db.prepare(`
+      SELECT n.id, n.book_id, n.chapter, n.body, n.created_at, b.title AS book_title, b.authors AS book_authors
+      FROM book_notes n JOIN books b ON b.id = n.book_id
+      WHERE n.learner_id = ?
+      ORDER BY n.id DESC
+    `).all(learner.id);
+    let notes = rows.map((r) => ({
+      id: r.id,
+      bookId: r.book_id,
+      bookTitle: r.book_title,
+      bookAuthors: r.book_authors,
+      chapter: r.chapter,
+      body: r.body,
+      createdAt: r.created_at,
+    }));
+    if (q) {
+      notes = notes.filter((n) => `${n.bookTitle} ${n.chapter} ${n.body}`.toLowerCase().includes(q));
+    }
+    return { notes, total: notes.length };
+  });
+
   // ---- 书架（必须排在 /:id 之前，否则 "shelf" 会被当成 id）----
   router.get('/api/books/shelf', async (ctx) => {
     const learner = getLearner(ctx, { required: false });

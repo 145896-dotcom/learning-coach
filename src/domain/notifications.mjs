@@ -72,7 +72,47 @@ export function generateNotifications(db, now = new Date()) {
     const dedupeKey = `retest:${kind}:${row.participant_id}:${gate.dueAt}`;
     if (insertNotification(db, { learnerId: row.learner_id, kind, dedupeKey, title, body })) created += 1;
   }
-  return { created, skippedOptOut, scanned: rows.length };
+
+  // 同时扫描自主学习里程碑（course_milestones），让所有自学学生满 48h 也能收到站内提醒
+  const hasMilestones = Boolean(db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'course_milestones'").get());
+  let milestoneScanned = 0;
+  if (hasMilestones) {
+    const msRows = db.prepare(`
+      SELECT cm.id, cm.learner_id, cm.course_id, cm.completed_at, l.notify_opt_out
+      FROM course_milestones cm
+      JOIN learners l ON l.id = cm.learner_id
+      WHERE cm.completed_at IS NOT NULL AND cm.retest_attempt_id IS NULL
+    `).all();
+    milestoneScanned = msRows.length;
+    for (const row of msRows) {
+      if (row.notify_opt_out) { skippedOptOut += 1; continue; }
+      const gate = retestGate({ trainingEndAt: row.completed_at, now });
+      if (!gate.dueAt) continue;
+      const exists = db.prepare("SELECT 1 AS ok FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'")
+        .get(row.learner_id, row.course_id);
+      if (exists) continue;
+      const nowMs = now.getTime();
+      const dueMs = new Date(gate.dueAt).getTime();
+      const lateUntilMs = new Date(gate.lateUntil).getTime();
+      const onTimeUntilMs = new Date(gate.onTimeUntil).getTime();
+      if (nowMs < dueMs) continue;
+      let kind = 'retest_due';
+      let title = '48 小时留存测验已自动开放';
+      let body = `你在《${row.course_id}》的独立留存测验已到时间，按时提交截至 ${gate.onTimeUntil}。`;
+      if (nowMs > lateUntilMs) {
+        kind = 'retest_missing';
+        title = '本次留存测验窗口已过';
+        body = `你在《${row.course_id}》的 48 小时留存测验已超过迟测窗口，可继续在课程中刷题巩固。`;
+      } else if (nowMs > onTimeUntilMs) {
+        kind = 'retest_late';
+        title = '留存测验已进入迟测窗口';
+        body = `你在《${row.course_id}》的留存测验已过按时窗口，现在仍可提交（迟测截止 ${gate.lateUntil}）。`;
+      }
+      const dedupeKey = `milestone:${kind}:${row.learner_id}:${row.course_id}:${gate.dueAt}`;
+      if (insertNotification(db, { learnerId: row.learner_id, kind, dedupeKey, title, body })) created += 1;
+    }
+  }
+  return { created, skippedOptOut, scanned: rows.length + milestoneScanned };
 }
 
 function smtpSend({ host, port, user, pass, to, subject, text }) {

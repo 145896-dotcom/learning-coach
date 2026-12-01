@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { HttpError, clearCookie, setCookie } from '../http.mjs';
 import { nowIso } from '../db.mjs';
 import { anonymousLearnerCode } from '../auth.mjs';
@@ -43,6 +44,20 @@ function clearClaimFailures(ctx) {
   claimAttempts.delete(claimKey(ctx));
 }
 
+function hashPin(pin) {
+  const salt = randomBytes(16).toString('base64url');
+  const key = scryptSync(String(pin), salt, 32).toString('base64url');
+  return `${salt}.${key}`;
+}
+
+function verifyPin(pin, stored) {
+  const parts = String(stored || '').split('.');
+  if (parts.length !== 2) return false;
+  const actual = scryptSync(String(pin), parts[0], 32);
+  const expected = Buffer.from(parts[1], 'base64url');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 function createLearner(db, code, participantId) {
   const info = db.prepare(`INSERT INTO learners (anon_code, participant_id, consent_share, consent_model, is_demo, created_at, last_seen_at)
                            VALUES (?, ?, 0, 0, ?, ?, ?)`)
@@ -58,12 +73,26 @@ export default function registerSession(router) {
   router.post('/api/student/session', async (ctx) => {
     const wanted = typeof ctx.body?.code === 'string' ? ctx.body.code.trim().toUpperCase() : '';
     const claim = typeof ctx.body?.claim === 'string' ? ctx.body.claim.trim().toUpperCase() : '';
+    const pin = typeof ctx.body?.pin === 'string' ? ctx.body.pin.trim() : '';
     let learner = null;
 
     if (wanted) {
       learner = ctx.db.prepare('SELECT * FROM learners WHERE UPPER(anon_code) = ?').get(wanted) || null;
 
       if (learner) {
+        // 已设置保护口令（PIN）的通行码：跨设备或未持有有效 cookie 时必须校验 PIN，防他人盗刷 BYOK API Key
+        if (learner.pin_hash && (!ctx.learner || ctx.learner.id !== learner.id)) {
+          if (isClaimLocked(ctx)) {
+            throw new HttpError(429, 'too_many_attempts', '口令尝试次数过多，请 10 分钟后再试。');
+          }
+          if (!pin || !verifyPin(pin, learner.pin_hash)) {
+            const tooMany = recordClaimFailure(ctx);
+            throw new HttpError(tooMany ? 429 : 403, tooMany ? 'too_many_attempts' : 'pin_required', tooMany
+              ? '口令尝试次数过多，请 10 分钟后再试。'
+              : '该学习通行码已开启保护口令，请输入口令后再进入。');
+          }
+          clearClaimFailures(ctx);
+        }
         // 已绑定受试者的编号：只有本机（cookie 对得上）或带激活码才能进，
         // 否则光输入编号就能冒用别人的记录和复测权限。
         if (learner.participant_id && (!ctx.learner || ctx.learner.id !== learner.id)) {
@@ -198,5 +227,22 @@ export default function registerSession(router) {
       .run(at, 'student', learner.anon_code, 'consent', 'learner', JSON.stringify({ share, model, notify, textVersion }));
     const fresh = ctx.db.prepare('SELECT * FROM learners WHERE id = ?').get(learner.id);
     return { learner: publicLearner(fresh, ctx.db), consent: consentSnapshot(fresh) };
+  });
+
+  // 设置或清除通行码保护口令（PIN），防止他人凭通行码盗刷个人 AI API Key
+  router.post('/api/student/pin', async (ctx) => {
+    const learner = getLearner(ctx);
+    const pin = typeof ctx.body?.pin === 'string' ? ctx.body.pin.trim() : '';
+    if (!pin) {
+      ctx.db.prepare("UPDATE learners SET pin_hash = '' WHERE id = ?").run(learner.id);
+      const fresh = ctx.db.prepare('SELECT * FROM learners WHERE id = ?').get(learner.id);
+      return { ok: true, hasPin: false, learner: publicLearner(fresh, ctx.db) };
+    }
+    if (pin.length < 4 || pin.length > 20) {
+      throw new HttpError(400, 'invalid_pin', '保护口令长度请设为 4–20 位字符');
+    }
+    ctx.db.prepare('UPDATE learners SET pin_hash = ? WHERE id = ?').run(hashPin(pin), learner.id);
+    const fresh = ctx.db.prepare('SELECT * FROM learners WHERE id = ?').get(learner.id);
+    return { ok: true, hasPin: true, learner: publicLearner(fresh, ctx.db) };
   });
 }

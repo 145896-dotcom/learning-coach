@@ -263,3 +263,69 @@ export async function verifyLearnerAiConfig(db, learnerId, input = {}, { fetchIm
     config: updatedConfig,
   };
 }
+
+/** 从供应商 OpenAI 兼容端点 GET /models 拉取可用模型列表（带 SSRF 防护）。 */
+export async function fetchAvailableModels(db, learnerId, input = {}, { fetchImpl = globalThis.fetch } = {}) {
+  const saved = resolveLearnerAiConfig(db, learnerId);
+  const providerId = String(input.provider || saved?.provider || 'deepseek').trim();
+  const provider = providerById(providerId);
+  if (!provider) return { ok: false, reason: '不支持的供应商' };
+  const baseUrlRaw = String(input.baseUrl ?? saved?.baseUrl ?? provider.baseUrl ?? '').trim();
+  const urlCheck = validateApiBaseUrl(baseUrlRaw, { allowLocalhost: Boolean(provider.allowLocalhost) });
+  if (!urlCheck.ok) return { ok: false, reason: urlCheck.reason };
+
+  const incomingKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
+  const apiKey = incomingKey || saved?.apiKey || (provider.keyOptional ? 'local-no-key' : '');
+  const protocol = input.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai';
+  if (protocol === 'anthropic') {
+    return { ok: true, models: provider.models || [], note: 'Anthropic 官方推荐模型列表' };
+  }
+  if (!apiKey) return { ok: false, reason: '请先填写 API Key 再拉取模型列表' };
+  if (typeof fetchImpl !== 'function') return { ok: false, reason: '当前环境不支持 fetch' };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetchImpl(`${urlCheck.url}/models`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${apiKey}` },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { ok: false, reason: `拉取模型列表失败（HTTP ${res.status}），部分平台不支持 /models 接口，请直接手动输入模型名` };
+    }
+    const data = await res.json();
+    const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []);
+    const ids = [...new Set(list.map((m) => String(m?.id || m?.name || '').trim()).filter(Boolean))].sort().slice(0, 80);
+    if (!ids.length) return { ok: false, reason: '接口返回了空的模型列表，请手动输入模型名' };
+    return { ok: true, models: ids };
+  } catch (error) {
+    return { ok: false, reason: `拉取失败：${error.name === 'AbortError' ? '请求超时' : error.message}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 学生个人的近 N 天 AI Token 用量小账本。 */
+export function learnerAiUsageSummary(db, learnerId, { days = 7 } = {}) {
+  if (!learnerId) return { days, calls: 0, promptTokens: 0, completionTokens: 0, avgLatencyMs: 0 };
+  const since = new Date(Date.now() - Math.max(1, days) * 24 * 3600 * 1000).toISOString();
+  try {
+    const row = db.prepare(`
+      SELECT COUNT(*) AS calls,
+             COALESCE(SUM(prompt_tokens), 0) AS promptTokens,
+             COALESCE(SUM(completion_tokens), 0) AS completionTokens,
+             COALESCE(AVG(latency_ms), 0) AS avgLatencyMs
+      FROM ai_usage WHERE learner_id = ? AND at >= ?
+    `).get(learnerId, since);
+    return {
+      days,
+      calls: Number(row?.calls) || 0,
+      promptTokens: Number(row?.promptTokens) || 0,
+      completionTokens: Number(row?.completionTokens) || 0,
+      avgLatencyMs: Math.round(Number(row?.avgLatencyMs) || 0),
+    };
+  } catch {
+    return { days, calls: 0, promptTokens: 0, completionTokens: 0, avgLatencyMs: 0 };
+  }
+}

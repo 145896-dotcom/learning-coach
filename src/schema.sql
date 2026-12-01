@@ -498,3 +498,19 @@ CREATE TABLE IF NOT EXISTS learner_ai_configs (
   last_test_message    TEXT NOT NULL DEFAULT '',
   updated_at           TEXT NOT NULL
 );
+
+
+-- ============ 自带题目苏格拉底陪练 ============
+CREATE TABLE IF NOT EXISTS custom_questions (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id  INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  course_id   TEXT NOT NULL DEFAULT '',
+  prompt      TEXT NOT NULL,
+  first_try   TEXT NOT NULL,
+  turns_json  TEXT NOT NULL DEFAULT '[]',
+  correction  TEXT NOT NULL DEFAULT '',
+  resolved    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_custom_questions_learner ON custom_questions(learner_id, id DESC);

@@ -146,26 +146,65 @@ function renderShelfBoard() {
     </div>`).join('');
 }
 
+export async function loadAllBookNotes() {
+  try {
+    const q = state.allNotesQuery ? `?q=${encodeURIComponent(state.allNotesQuery)}` : '';
+    const data = await api(`/api/books/notes${q}`);
+    state.allBookNotes = data.notes || [];
+  } catch {
+    state.allBookNotes = [];
+  }
+}
+
+function renderAllNotesBoard() {
+  const notes = state.allBookNotes || [];
+  return `
+  <div class="lib-bar" style="margin-bottom:14px">
+    <div class="search-box grow">
+      <input type="text" id="all-notes-q" aria-label="检索全部读书笔记" placeholder="按书名、章节或笔记关键词检索…" value="${esc(state.allNotesQuery || '')}">
+      <span class="search-kbd">/</span>
+    </div>
+    <button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>
+  </div>
+  ${notes.length ? `
+  <div class="stack">
+    ${notes.map((n) => `
+      <div class="panel" style="padding:14px 16px">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <div class="row tight">
+            <button class="chip chip-btn" data-action="open-book" data-id="${n.bookId}">《${esc(n.bookTitle)}》↗</button>
+            ${n.chapter ? `<span class="chip">${esc(n.chapter)}</span>` : ''}
+          </div>
+          <span class="tiny muted">${fmtTime(n.createdAt)}</span>
+        </div>
+        <div class="small" style="white-space:pre-wrap">${esc(n.body)}</div>
+      </div>`).join('')}
+  </div>` : '<div class="empty">还没有写过任何读书笔记。点开任意一本教材即可记录笔记。</div>'}`;
+}
+
 export function renderLibraryView() {
   const { categories = [], kinds = [], courses = [] } = state.libraryFacets;
   const shelfCount = state.shelf ? (state.shelf.items?.length || 0) : 0;
+  const notesCount = state.shelf ? (state.shelf.notes || 0) : 0;
   const isShelf = state.libraryTab === 'shelf';
+  const isNotes = state.libraryTab === 'notes';
 
   return `
   <div class="page-header">
     <div>
       <h1>电子图书馆</h1>
-      <p>大一课程对应的标准教材、408 参考书与经典读物。只收书目元数据与合法阅读入口，支持个人书架、阅读进度与笔记。</p>
+      <p>大一课程对应的标准教材、408 参考书与经典读物。只收书目元数据与合法阅读入口，支持个人书架、阅读进度与跨书笔记检索。</p>
     </div>
     <div class="seg-tabs" role="tablist">
-      <button class="seg-tab ${!isShelf ? 'active' : ''}" data-action="lib-tab" data-tab="search" role="tab">馆藏检索 <span class="mono tiny">${state.library.length}</span></button>
+      <button class="seg-tab ${!isShelf && !isNotes ? 'active' : ''}" data-action="lib-tab" data-tab="search" role="tab">馆藏检索 <span class="mono tiny">${state.library.length}</span></button>
       <button class="seg-tab ${isShelf ? 'active' : ''}" data-action="lib-tab" data-tab="shelf" role="tab">我的书架 <span class="mono tiny">${shelfCount}</span></button>
+      <button class="seg-tab ${isNotes ? 'active' : ''}" data-action="lib-tab" data-tab="notes" role="tab">全部笔记 <span class="mono tiny">${notesCount}</span></button>
     </div>
   </div>
 
   ${renderLibraryAlerts()}
 
-  ${isShelf ? renderShelfBoard() : `
+  ${isShelf ? renderShelfBoard() : isNotes ? renderAllNotesBoard() : `
   <div class="lib-bar">
     <div class="search-box grow">
       <input type="text" id="lib-q" aria-label="检索教材" placeholder="搜书名、作者、出版社、ISBN 或章节关键词…" value="${esc(state.libraryQuery)}">

@@ -8,6 +8,7 @@ import { recordCourseMilestone } from '../domain/ai-teacher.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
 import { withAiContext } from '../ai/client.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
+import { resolveLearnerAiConfig } from '../domain/learner-ai-config.mjs';
 import { appendTurn, getLearner, listTurns, parseExercise, activePack, revealFor } from './shared.mjs';
 import { booksForCourse } from '../seed/books.mjs';
 
@@ -237,9 +238,10 @@ export default function registerTraining(router) {
     } else if (assessment.verdict === 'deny') {
       ensureReviewItems(ctx.db, { learnerId: learner.id, exerciseId, reason: 'first_deny' });
     }
-    // 公开演示时限额度：仅在真正需要调用模型时扣减额度；额度用完退回到规则追问
+    // 学生自配 BYOK 豁免服务端公用免费限额；仅使用服务端公用 Key 时扣减额度
     const wantsModel = ctx.body?.mode === 'model' && Boolean(learner.consent_model);
-    const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
+    const hasByok = Boolean(resolveLearnerAiConfig(ctx.db, learner.id));
+    const budget = wantsModel ? (hasByok ? { ok: true } : reserveAiCall(ctx.ipHash)) : { ok: false };
     const useModel = wantsModel && budget.ok;
     const turn = await withAiContext({ db: ctx.db, purpose: 'coach_reply', learnerId: learner.id }, () => coachReply({
       exercise,
@@ -332,7 +334,8 @@ export default function registerTraining(router) {
       ? { verdict: 'ask', kind: 'choice', findings: [], detail: {}, reflection: true }
       : assess(exercise, text);
     const wantsModel = attempt.mode === 'model' && Boolean(ctx.learner.consent_model);
-    const budget = wantsModel ? reserveAiCall(ctx.ipHash) : { ok: false };
+    const hasByok = Boolean(resolveLearnerAiConfig(ctx.db, ctx.learner.id));
+    const budget = wantsModel ? (hasByok ? { ok: true } : reserveAiCall(ctx.ipHash)) : { ok: false };
     const mode = wantsModel && budget.ok ? 'model' : 'rule';
     const turn = await withAiContext({ db: ctx.db, purpose: 'coach_reply', learnerId: attempt.learner_id }, () => coachReply({
       exercise,

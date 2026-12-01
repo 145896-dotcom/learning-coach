@@ -11,6 +11,7 @@ import { getCourseMilestone, AUTO_MILESTONE_THRESHOLD } from '../domain/ai-teach
 import { withAiContext } from '../ai/client.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
+import { resolveLearnerAiConfig } from '../domain/learner-ai-config.mjs';
 import { getLearner, parseExercise, activePack } from './shared.mjs';
 import { config } from '../config.mjs';
 
@@ -86,12 +87,16 @@ export default function registerRetest(router) {
         onTimeUntil: gate.onTimeUntil,
         lateUntil: gate.lateUntil,
       },
-      // 复测是否会把作答发给外部模型：由学生自己的同意开关决定，页面上要写清楚
-      grading: {
-        consentModel: Boolean(learner.consent_model),
-        modelConfigured: graderStatus().configured,
-        usesModel: Boolean(learner.consent_model) && graderStatus().configured,
-      },
+      // 复测是否会把作答发给外部模型：识别学生自配 BYOK 或服务端全局配置
+      grading: (() => {
+        const st = withAiContext({ db: ctx.db, learnerId: learner.id }, () => graderStatus());
+        return {
+          consentModel: Boolean(learner.consent_model),
+          modelConfigured: st.configured,
+          byok: Boolean(st.byok),
+          usesModel: Boolean(learner.consent_model) && st.configured,
+        };
+      })(),
       exercise: gate.open && !existing && exercise
         ? {
           id: exercise.id,
@@ -212,17 +217,18 @@ export default function registerRetest(router) {
       .run(nowIso(), 'student', learner.anon_code, 'retest_submit', String(attemptId), JSON.stringify({
         courseCode, early: classification.early, late: classification.late, dueAt: gate.dueAt,
       }));
-    const graderReady = graderStatus().configured;
+    const hasByok = Boolean(resolveLearnerAiConfig(ctx.db, learner.id));
+    const graderReady = withAiContext({ db: ctx.db, learnerId: learner.id }, () => graderStatus().configured);
     const consentModel = Boolean(learner.consent_model);
     let allowModel = consentModel && graderReady;
     let modelNote = null;
     if (!consentModel) {
-      modelNote = '你未同意把作答交给外部模型：本次复测只自动判客观项，其余转人工复核。';
+      modelNote = '你未开启 AI 模型判分：本次测验只自动判客观项。';
     } else if (!graderReady) {
-      modelNote = '服务端未配置模型：本次复测只自动判客观项，其余转人工复核。';
-    } else if (!reserveAiCall(ctx.ipHash).ok) {
+      modelNote = '尚未配置 AI 模型接口：本次测验只自动判客观项，请在「配置 AI API」中接入你的模型。';
+    } else if (!hasByok && !reserveAiCall(ctx.ipHash).ok) {
       allowModel = false;
-      modelNote = '模型调用额度已用完：本次复测转人工复核。';
+      modelNote = '公用模型调用额度已用完：请配置你自己的 AI API Key 以不受限使用。';
     }
     let autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote };
     try {

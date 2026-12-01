@@ -91,6 +91,10 @@ export function extractJson(text) {
   return null;
 }
 
+export function isReasoningModel(model) {
+  return /(reasoner|\br1\b|qwq|^o1\b|^o3\b|o1-|o3-)/i.test(String(model || ''));
+}
+
 /**
  * 调用 OpenAI 兼容或 Anthropic 原生接口，返回原始文本。
  * 优先级：显式 override > 当前学生的自配 BYOK > 服务端环境变量。
@@ -106,13 +110,22 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
     throw new ModelUnavailable('no_fetch', '当前运行环境不支持 fetch');
   }
 
+  const reasoningMode = isReasoningModel(model);
+  const effectiveMaxTokens = reasoningMode ? Math.max(maxTokens, 2048) : maxTokens;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs || config.ai.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs || (reasoningMode ? Math.max(config.ai.timeoutMs, 45000) : config.ai.timeoutMs));
   const started = Date.now();
   try {
     const cleanBase = baseUrl.replace(/\/+$/, '');
     let response;
     if (protocol === 'anthropic') {
+      const payload = {
+        model,
+        max_tokens: effectiveMaxTokens,
+        system,
+        messages: [{ role: 'user', content: user }],
+      };
+      if (!reasoningMode) payload.temperature = 0.2;
       response = await fetchImpl(`${cleanBase}/messages`, {
         method: 'POST',
         headers: {
@@ -120,31 +133,26 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
           'x-api-key': apiKey,
           'anthropic-version': '2023-06-01',
         },
-        body: JSON.stringify({
-          model,
-          max_tokens: maxTokens,
-          temperature: 0.2,
-          system,
-          messages: [{ role: 'user', content: user }],
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
     } else {
+      const payload = {
+        model,
+        max_tokens: effectiveMaxTokens,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      };
+      if (!reasoningMode) payload.temperature = 0.2;
       response = await fetchImpl(`${cleanBase}/chat/completions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          max_tokens: maxTokens,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user },
-          ],
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
     }
@@ -154,14 +162,16 @@ export async function requestCompletion({ system, user, timeoutMs, fetchImpl = g
       throw new ModelUnavailable('http_error', `模型接口返回 ${response.status}`, { body: String(detail).slice(0, 300) });
     }
     const data = await response.json();
+    const msg = data?.choices?.[0]?.message;
     const content = protocol === 'anthropic'
       ? (Array.isArray(data?.content) ? data.content.map((b) => b?.text || '').join('') : '')
-      : data?.choices?.[0]?.message?.content;
+      : msg?.content;
+    const reasoning = protocol === 'anthropic' ? null : (typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : null);
     if (typeof content !== 'string' || !content.trim()) {
       throw new ModelUnavailable('empty_response', '模型没有返回内容');
     }
     emitUsage({ model, usage: data?.usage, durationMs: Date.now() - started });
-    return { content, model, durationMs: Date.now() - started, usage: data?.usage || null };
+    return { content, reasoning, model, durationMs: Date.now() - started, usage: data?.usage || null };
   } catch (error) {
     if (error instanceof ModelUnavailable) throw error;
     if (error && error.name === 'AbortError') {
