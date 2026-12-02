@@ -1,0 +1,127 @@
+/* ==========================================================================
+   Paper & Ink Design Tokens (Radix Slate + Iris Scale)
+   浅色优先（Paper Light）+ 柔和石墨深色（Graphite Dark）
+   ========================================================================== */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* 表面层级（8pt 静谧留白） */
+  --bg: #f8f9fb;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f4f7;
+  --surface-hover: #eceef3;
+  --rail: #f3f4f7;
+  --cmdbar-bg: rgba(248, 249, 251, 0.86);
+
+  /* 墨色层级（WCAG AA+ 对比度） */
+  --ink: #111318;
+  --ink-2: #353a46;
+  --muted: #606776;
+  --dim: #8f96a6;
+
+  /* 细线与轮廓 */
+  --border: rgba(17, 19, 24, 0.085);
+  --border-strong: rgba(17, 19, 24, 0.16);
+  --border-glow: rgba(91, 91, 214, 0.32);
+
+  /* 单一强调色：Radix Iris */
+  --accent: #5b5bd6;
+  --accent-solid: #5151cd;
+  --accent-bright: #4747b8;
+  --accent-soft: #f0f0ff;
+  --accent-soft-hover: #e4e5ff;
+  --accent-ink: #ffffff;
+
+  /* 克制状态色（低饱和、高可读） */
+  --ok: #18794e;
+  --ok-soft: #eaf8ef;
+  --warn: #ad5700;
+  --warn-soft: #fff5db;
+  --danger: #c62a2f;
+  --danger-soft: #ffedef;
+  --cyan: #0b6bcb;
+  --cyan-soft: #eaf3ff;
+  --rose: #c42b62;
+  --rose-soft: #ffedf4;
+
+  /* 自然层级阴影 */
+  --shadow-xs: 0 1px 2px rgba(17, 19, 24, 0.04);
+  --shadow-sm: 0 1px 3px rgba(17, 19, 24, 0.06), 0 1px 2px rgba(17, 19, 24, 0.04);
+  --shadow-md: 0 6px 20px rgba(17, 19, 24, 0.07), 0 2px 6px rgba(17, 19, 24, 0.04);
+  --shadow-lg: 0 18px 44px rgba(17, 19, 24, 0.12), 0 4px 12px rgba(17, 19, 24, 0.05);
+
+  /* 空间与圆角 */
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius: 13px;
+  --radius-lg: 18px;
+  --rail-w: 244px;
+  --rail-w-collapsed: 68px;
+
+  /* 动效与字体 */
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* 英雄卡与特殊表面 */
+  --hero-bg: linear-gradient(135deg, #ffffff 0%, #f4f4ff 100%);
+  --hero-border: rgba(91, 91, 214, 0.18);
+  --spotlight: rgba(91, 91, 214, 0.055);
+  --code-bg: #f3f4f8;
+  --backdrop: rgba(17, 19, 24, 0.38);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 柔和石墨（Graphite Dark），告别纯黑死板感 */
+  --bg: #111216;
+  --bg-elevated: #16181e;
+  --surface: #181a21;
+  --surface-2: #1f222b;
+  --surface-hover: #262a35;
+  --rail: #0e1014;
+  --cmdbar-bg: rgba(17, 18, 22, 0.84);
+
+  --ink: #f1f2f6;
+  --ink-2: #c9cdd8;
+  --muted: #8c92a4;
+  --dim: #5d6374;
+
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --border-glow: rgba(124, 126, 242, 0.38);
+
+  --accent: #7c7ef2;
+  --accent-solid: #6e6ade;
+  --accent-bright: #b1b3ff;
+  --accent-soft: rgba(110, 106, 222, 0.16);
+  --accent-soft-hover: rgba(110, 106, 222, 0.24);
+  --accent-ink: #ffffff;
+
+  --ok: #3dd68c;
+  --ok-soft: rgba(48, 164, 108, 0.16);
+  --warn: #f5b942;
+  --warn-soft: rgba(245, 185, 66, 0.15);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.15);
+  --cyan: #52a9ff;
+  --cyan-soft: rgba(82, 169, 255, 0.15);
+  --rose: #f778a1;
+  --rose-soft: rgba(247, 120, 161, 0.15);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.5);
+
+  --hero-bg: linear-gradient(135deg, #1b1d28 0%, #171822 100%);
+  --hero-border: rgba(124, 126, 242, 0.26);
+  --spotlight: rgba(124, 126, 242, 0.08);
+  --code-bg: #13151b;
+  --backdrop: rgba(0, 0, 0, 0.56);
+}

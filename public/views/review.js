@@ -51,7 +51,7 @@ export function renderRetestView() {
   } else if (!r.open && existingItems.length) {
     cardBody = `
       <div class="notice notice-ok"><strong>已提交并锁定（共 ${existingItems.length} 题）</strong> · ${esc(r.reason || '本轮复测已锁定')}</div>
-      ${r.dueAt && !r.open ? `<div class="tiny muted" style="margin-top:8px">下一轮滚动 48h 留存测验解锁时刻：${fmtTime(r.dueAt)}</div>` : ''}
+      ${r.nextRollingAt ? `<div class="tiny muted" style="margin-top:8px">下一轮开放时间 ${fmtTime(r.nextRollingAt)}</div>` : ''}
       ${renderExistingRetestItems(existingItems)}`;
   } else if (!r.open) {
     cardBody = `

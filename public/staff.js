@@ -1,3 +1,6 @@
+import { ICONS } from './lib/icons.js';
+import { themeToggleButton } from './lib/theme.js';
+
 const root = document.getElementById('root');
 const toastEl = document.getElementById('toast');
 
@@ -35,11 +38,11 @@ const TABS = {
 };
 
 const TAB_ICONS = {
-  overview: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
-  course: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M8 9h8M8 13h5" stroke-linecap="round"/></svg>',
-  review: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>',
-  pilot: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5" stroke-linecap="round"/><path d="M16 11h5M18.5 8.5v5" stroke-linecap="round"/></svg>',
-  system: '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg>',
+  overview: ICONS.overview,
+  course: ICONS.pack,
+  review: ICONS.checkCircle,
+  pilot: ICONS.users,
+  system: ICONS.server,
 };
 
 class ApiError extends Error {
@@ -158,7 +161,11 @@ function renderLogin() {
         </span>
         <strong style="font-size:14.5px">教学控制台</strong>
       </div>
-      <a class="btn btn-sm btn-ghost" href="/">← 返回学生端</a>
+      <div class="row tight">
+        ${themeToggleButton()}
+        <a class="btn btn-sm btn-ghost" href="/ops.html">运维台</a>
+        <a class="btn btn-sm btn-ghost" href="/">← 返回学生端</a>
+      </div>
     </div>
 
     <div class="auth-hero">
@@ -211,7 +218,7 @@ function renderShell() {
         </span>
         <div>
           <strong>教学控制台</strong>
-          <span>Obsidian Studio</span>
+          <span>Paper &amp; Ink</span>
         </div>
       </div>
 
@@ -236,6 +243,7 @@ function renderShell() {
           </div>
           <button class="btn btn-sm btn-ghost" data-action="logout">退出</button>
         </div>
+        <a class="nav-item" href="/ops.html" style="font-size:12.5px"><span>系统运维台</span><span style="margin-left:auto">→</span></a>
         <a class="nav-item" href="/" style="font-size:12.5px"><span>进入学生端</span><span style="margin-left:auto">→</span></a>
       </div>
     </aside>
@@ -244,11 +252,14 @@ function renderShell() {
       <header class="cmdbar">
         <div class="cmdbar-left">
           <button class="btn btn-sm btn-ghost mobile-menu-btn" data-action="toggle-rail" aria-label="菜单">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            ${ICONS.menu}
           </button>
           <span class="crumb"><span class="curr">${esc(currentTab?.label || '控制台')}</span></span>
         </div>
-        <div class="cmdbar-right" id="cmd-actions"></div>
+        <div class="cmdbar-right row tight">
+          <div id="cmd-actions" class="row tight"></div>
+          ${themeToggleButton()}
+        </div>
       </header>
       <main class="canvas" id="panel"><div class="empty">正在加载…</div></main>
     </div>

@@ -62,7 +62,7 @@ export function renderMasteryView() {
           <div class="tiny muted">本课程知识点</div>
           <div class="mono" style="font-size:20px;font-weight:700">${detail.masteredCount} / ${detail.kpCount}<span class="tiny muted" style="font-weight:400;margin-left:6px">已独立掌握</span></div>
         </div>
-        <div class="tiny muted" style="max-width:520px">独立轨只统计“按时、非提前、已锁定的复测”证据；训练首答与订正进入支架轨。两个进度条分开显示，避免把“在提示下做对”当成掌握。</div>
+        <div class="tiny muted" style="max-width:520px">独立复测统计按时完成且判分已锁定的记录。练习进度根据首答和订正计算。</div>
       </div>
 
       <div class="heatmap-head">
@@ -93,6 +93,9 @@ export function renderMasteryView() {
         ${detail.kps.map((kp) => {
           const [badgeCls, badgeLabel] = stateLabel[kp.independent.state] || ['badge-neutral', '证据不足'];
           const remaining = Math.max(0, (detail.independentMinEvidence || 3) - kp.independent.evidenceCount);
+          const independent = kp.independent.latest;
+          const practice = kp.scaffold.latest;
+          const practiceLabel = practice?.stage === 'correction' ? '最近一次订正' : '最近一次练习';
           return `
           <div class="kp-row">
             <div class="kp-head">
@@ -100,14 +103,19 @@ export function renderMasteryView() {
               <span class="badge ${badgeCls}">${badgeLabel}</span>
             </div>
             <div class="kp-bars">
-              <span class="tiny muted">独立轨</span>
+              <span class="tiny muted">独立复测</span>
               <div class="kp-track"><div class="kp-fill" style="width:${kp.independent.scorePct == null ? 0 : Math.max(3, kp.independent.scorePct)}%"></div></div>
               <span class="tiny mono muted">${kp.independent.evidenceCount} 条 · ${kp.independent.scorePct == null ? '—' : `${kp.independent.scorePct}%`}</span>
-              <span class="tiny muted">支架轨</span>
+              <span class="tiny muted">练习与订正</span>
               <div class="kp-track"><div class="kp-fill scaffold" style="width:${kp.scaffold.scorePct == null ? 0 : Math.max(3, kp.scaffold.scorePct)}%"></div></div>
               <span class="tiny mono muted">${kp.scaffold.evidenceCount} 条 · ${kp.scaffold.scorePct == null ? '—' : `${kp.scaffold.scorePct}%`}</span>
             </div>
+            ${independent || practice ? `<div class="small">
+              ${practice ? `${practiceLabel}${practice.score === 1 ? '达到本知识点要求' : '还需巩固'}。` : ''}
+              ${independent ? `最近一次独立复测${independent.score === 1 ? '达到本知识点要求' : '还需巩固'}。` : '暂无独立复测证据。'}
+            </div>` : ''}
             ${kp.independent.state === 'insufficient' && remaining > 0 ? `<div class="tiny muted">还差 ${remaining} 条独立复测证据才显示是否掌握。</div>` : ''}
+            ${kp.nextExerciseId && independent?.score === 0 ? `<button class="btn btn-xs" data-action="mastery-start" data-id="${kp.nextExerciseId}">再练一道同知识点题</button>` : ''}
           </div>`;
         }).join('')}
       </div>

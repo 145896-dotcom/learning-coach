@@ -1,25 +1,60 @@
 import { api, esc, toast, fmtTime } from './lib/core.js';
+import { ICONS } from './lib/icons.js';
+import { themeToggleButton } from './lib/theme.js';
 
 const root = document.getElementById('root');
 const state = { user: null, system: null, error: '' };
 
+function renderSparkline(values) {
+  const pts = values.length ? values : [0, 0, 0, 0, 0, 0, 0];
+  const max = Math.max(1, ...pts);
+  const w = 260;
+  const h = 50;
+  const step = pts.length > 1 ? w / (pts.length - 1) : w;
+  const coords = pts.map((v, i) => [Math.round(i * step), Math.round(h - 6 - (v / max) * (h - 14))]);
+  const line = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+  const area = `${line} L${coords[coords.length - 1][0]} ${h} L0 ${h} Z`;
+  return `
+  <svg class="sparkline-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="opsSparkFill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24"/>
+        <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <path d="${area}" fill="url(#opsSparkFill)"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    ${coords.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.5" fill="var(--accent)"/>`).join('')}
+  </svg>`;
+}
+
 function renderLogin() {
   root.innerHTML = `
   <div class="auth-stage">
-    <div class="auth-panel">
-      <div class="auth-brand">
-        <span class="brand-gem staff" aria-hidden="true">AI</span>
-        <div><strong>系统运维台</strong><span>AI 导师学习系统</span></div>
-        <div class="spacer"></div>
-        <a class="btn btn-sm btn-ghost" href="/">← 返回学生端</a>
+    <div class="auth-topbar">
+      <div class="row tight">
+        <span class="brand-gem" aria-hidden="true">${ICONS.cpu}</span>
+        <strong style="font-size:14.5px">系统运维台</strong>
       </div>
-      <h1>系统运维登录</h1>
-      <p class="auth-lead">仅用于查看 AI 调用账单、Maker-Checker 自动命题验算状态与数据库备份。日常教学全由 AI 老师自主完成。</p>
+      <div class="row tight">
+        ${themeToggleButton()}
+        <a class="btn btn-sm btn-ghost" href="/staff.html">教学端</a>
+        <a class="btn btn-sm btn-ghost" href="/">返回学生端</a>
+      </div>
+    </div>
+
+    <div class="auth-hero">
+      <div class="auth-eyebrow">Paper &amp; Ink · Operations</div>
+      <h1>AI 教学系统运维台</h1>
+      <p>查看 7 天 AI 调用账单、Maker-Checker 自动命题验算状态与数据库备份。</p>
+    </div>
+
+    <div class="auth-panel">
       ${state.error ? `<div class="notice notice-danger" style="margin-bottom:14px">${esc(state.error)}</div>` : ''}
       <form id="ops-login-form">
         <div class="field"><span>管理员账号</span><input id="ops-user" type="text" value="admin" required></div>
-        <div class="field"><span>口令</span><input id="ops-pass" type="password" required></div>
-        <button class="btn btn-primary btn-block" type="submit">登录运维台</button>
+        <div class="field"><span>口令</span><input id="ops-pass" type="password" required placeholder="输入管理员口令"></div>
+        <button class="btn btn-primary btn-block" type="submit">登录运维台 →</button>
       </form>
     </div>
   </div>`;
@@ -29,38 +64,101 @@ function renderDashboard() {
   const s = state.system;
   if (!s) { root.innerHTML = '<div class="empty">正在加载系统指标…</div>'; return; }
   const ai = s.aiUsage?.totals || { calls: 0, promptTokens: 0, completionTokens: 0, cost: 0 };
+  const byPurpose = s.aiUsage?.byPurpose || [];
   const t = s.aiTeacher || { conceptGuides: 0, milestones: 0, generatedAccepted: 0, generatedRejected: 0, recentGenerated: [] };
   const totalGen = t.generatedAccepted + t.generatedRejected;
-  const passRate = totalGen ? `${Math.round((t.generatedAccepted / totalGen) * 100)}%` : '—';
+  const passNum = totalGen ? Math.round((t.generatedAccepted / totalGen) * 100) : null;
+  const passRate = passNum != null ? `${passNum}%` : '—';
+  const maxCalls = Math.max(1, ...byPurpose.map((r) => r.calls || 0));
+  const sparkData = byPurpose.length ? byPurpose.map((r) => r.calls || 0) : [0, 0, 0, 0];
 
   root.innerHTML = `
-  <div class="canvas" style="max-width:1100px;margin:0 auto;padding:28px 20px">
+  <div class="canvas" style="max-width:1120px;margin:0 auto">
     <div class="page-header">
       <div>
-        <h1>AI 教学系统 · 极简运维台</h1>
+        <h1>AI 教学系统 · 系统运维台</h1>
         <p>运行模式：${esc(s.mode)} · 模型：${s.model?.configured ? esc(s.model.model) : '离线规则兜底模式'} · 刷新于 ${fmtTime(s.now)}</p>
       </div>
-      <div class="row">
-        <button class="btn btn-sm" data-action="ops-refresh">刷新</button>
-        <button class="btn btn-sm btn-primary" data-action="ops-backup">立即备份</button>
+      <div class="row tight">
+        ${themeToggleButton()}
+        <button class="btn btn-sm" data-action="ops-refresh">${ICONS.refresh} 刷新</button>
+        <button class="btn btn-sm btn-primary" data-action="ops-backup">${ICONS.database} 立即备份</button>
+        <a class="btn btn-sm btn-ghost" href="/staff.html">教学端</a>
         <a class="btn btn-sm btn-ghost" href="/">学生端</a>
-        <button class="btn btn-sm btn-ghost" data-action="ops-logout">退出</button>
+        <button class="btn btn-sm btn-ghost" data-action="ops-logout">${ICONS.logout} 退出</button>
       </div>
     </div>
 
-    <div class="metric-grid" style="margin-bottom:16px">
-      <div class="metric-card"><div class="label">7 天 AI 调用</div><div class="val">${ai.calls || 0}</div><div class="tiny muted">Token ${(ai.promptTokens || 0) + (ai.completionTokens || 0)} · 估算 ¥${(ai.cost || 0).toFixed(3)}</div></div>
-      <div class="metric-card"><div class="label">AI 自动命题验算率</div><div class="val">${passRate}</div><div class="tiny muted">通过 ${t.generatedAccepted} / 拦截 ${t.generatedRejected}</div></div>
-      <div class="metric-card"><div class="label">微讲义 / 自动复测里程碑</div><div class="val">${t.conceptGuides} / ${t.milestones}</div><div class="tiny muted">已缓存知识点讲义与排期</div></div>
-      <div class="metric-card"><div class="label">课程 / 题库 / 学员</div><div class="val">${s.counts?.courses || 0} / ${s.counts?.exercises || 0}</div><div class="tiny muted">累计学习者 ${s.counts?.learners || 0} · 作答 ${s.counts?.attempts || 0}</div></div>
+    <div class="metric-grid" style="margin-bottom:18px">
+      <div class="metric-card">
+        <div class="label">7 天 AI 调用</div>
+        <div class="val">${ai.calls || 0}</div>
+        <div class="tiny muted mono">Token ${(ai.promptTokens || 0) + (ai.completionTokens || 0)} · 估算 ¥${(ai.cost || 0).toFixed(3)}</div>
+      </div>
+      <div class="metric-card">
+        <div class="label">Maker-Checker 验算率</div>
+        <div class="val">${passRate}</div>
+        <div class="tiny muted">通过 ${t.generatedAccepted} / 拦截 ${t.generatedRejected}</div>
+      </div>
+      <div class="metric-card">
+        <div class="label">微讲义 / 复测里程碑</div>
+        <div class="val">${t.conceptGuides} / ${t.milestones}</div>
+        <div class="tiny muted">已缓存知识点讲义与自动排期</div>
+      </div>
+      <div class="metric-card">
+        <div class="label">课程 / 题库 / 学员</div>
+        <div class="val">${s.counts?.courses || 0} / ${s.counts?.exercises || 0}</div>
+        <div class="tiny muted">累计学习者 ${s.counts?.learners || 0} · 作答 ${s.counts?.attempts || 0}</div>
+      </div>
     </div>
 
-    <div class="panel" style="margin-bottom:16px">
-      <div class="panel-head"><h3>AI 用量按用途分布（近 7 天）</h3><span class="tiny muted">不含学生作答正文</span></div>
+    <div class="ops-chart-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>用途分布趋势</h3>
+          <span class="tiny muted mono">${byPurpose.length} 类用途</span>
+        </div>
+        ${renderSparkline(sparkData)}
+        <div style="margin-top:14px">
+          ${byPurpose.length ? byPurpose.slice(0, 5).map((row) => `
+            <div class="ops-bar-row">
+              <span class="mono tiny" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(row.purpose || '未标注')}</span>
+              <div class="ops-bar-track"><div class="ops-bar-fill" style="width:${Math.max(6, Math.round(((row.calls || 0) / maxCalls) * 100))}%"></div></div>
+              <span class="mono tiny muted" style="text-align:right">${row.calls} 次</span>
+            </div>`).join('') : '<div class="tiny muted">近 7 天暂无外部模型调用记录</div>'}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>自动命题质量与覆盖</h3>
+          <span class="badge ${passNum == null ? 'badge-neutral' : (passNum >= 80 ? 'badge-ok' : 'badge-warn')}">${passRate}</span>
+        </div>
+        <div class="ops-bar-row">
+          <span class="tiny muted">验算通过率</span>
+          <div class="ops-bar-track"><div class="ops-bar-fill" style="width:${passNum || 0}%;background:var(--ok)"></div></div>
+          <span class="mono tiny">${passRate}</span>
+        </div>
+        <div class="ops-bar-row">
+          <span class="tiny muted">已通过题数</span>
+          <div class="ops-bar-track"><div class="ops-bar-fill" style="width:${totalGen ? Math.round((t.generatedAccepted / totalGen) * 100) : 0}%"></div></div>
+          <span class="mono tiny">${t.generatedAccepted}</span>
+        </div>
+        <div class="ops-bar-row">
+          <span class="tiny muted">拦截修正数</span>
+          <div class="ops-bar-track"><div class="ops-bar-fill" style="width:${totalGen ? Math.round((t.generatedRejected / totalGen) * 100) : 0}%;background:var(--warn)"></div></div>
+          <span class="mono tiny">${t.generatedRejected}</span>
+        </div>
+        <p class="tiny muted" style="margin-top:14px">所有自动生成的变式题均经过独立求解校验器双盲验算，未通过项不会发布到题库。</p>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:18px">
+      <div class="panel-head"><h3>AI 用量明细（近 7 天）</h3><span class="tiny muted">不含学生作答正文</span></div>
       <div class="table-wrap"><table>
         <thead><tr><th>用途</th><th>调用次数</th><th>输入 Token</th><th>输出 Token</th><th>平均延迟</th></tr></thead>
         <tbody>
-          ${(s.aiUsage?.byPurpose || []).map((row) => `
+          ${byPurpose.map((row) => `
             <tr>
               <td class="mono">${esc(row.purpose || '未标注')}</td>
               <td class="mono">${row.calls}</td>
@@ -72,7 +170,7 @@ function renderDashboard() {
       </table></div>
     </div>
 
-    <div class="panel" style="margin-bottom:16px">
+    <div class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h3>Maker-Checker 自动命题验算日志</h3><span class="tiny muted">最近 10 条</span></div>
       <div class="table-wrap"><table>
         <thead><tr><th>时间</th><th>课程</th><th>结果</th><th>说明</th></tr></thead>
@@ -89,7 +187,7 @@ function renderDashboard() {
     </div>
 
     <div class="panel">
-      <div class="panel-head"><h3>最近数据库备份（含每日自动备份）</h3><a class="btn btn-sm" href="/api/admin/export">匿名导出 JSON</a></div>
+      <div class="panel-head"><h3>最近数据库备份（含每日自动备份）</h3><a class="btn btn-sm" href="/api/admin/export">${ICONS.download} 匿名导出 JSON</a></div>
       <div class="table-wrap"><table>
         <thead><tr><th>文件名</th><th>大小</th><th>时间</th></tr></thead>
         <tbody>

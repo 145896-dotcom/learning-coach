@@ -1,48 +1,7 @@
 /* ==========================================================================
-   Learning Coach — Obsidian Studio (Linear / Raycast Dark Workspace)
-   彻底重构：纯黑曜石底 · 左侧固定导航轨 · 全宽沉浸画布 · 微光玻璃描边
-   零外部依赖 · 完全离线可用
+   Learning Coach — Base Layout & Functional Styles
+   色彩与主题由 /styles/tokens.css + /styles/paper-ink.css 统一驱动
    ========================================================================== */
-
-:root {
-  --bg: #09090b;
-  --bg-elevated: #101014;
-  --surface: #131318;
-  --surface-2: #191920;
-  --surface-hover: #1e1e27;
-  --rail: #0c0c10;
-
-  --ink: #f4f4f5;
-  --ink-2: #d4d4d8;
-  --muted: #8b8b96;
-  --dim: #52525b;
-
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --border-glow: rgba(129, 140, 248, 0.42);
-
-  --accent: #818cf8;
-  --accent-solid: #6366f1;
-  --accent-bright: #a5b4fc;
-  --accent-soft: rgba(99, 102, 241, 0.14);
-
-  --ok: #34d399;
-  --ok-soft: rgba(16, 185, 129, 0.14);
-  --warn: #fbbf24;
-  --warn-soft: rgba(245, 158, 11, 0.14);
-  --danger: #f87171;
-  --danger-soft: rgba(239, 68, 68, 0.14);
-  --cyan: #38bdf8;
-  --cyan-soft: rgba(56, 189, 248, 0.14);
-  --rose: #fb7185;
-  --rose-soft: rgba(244, 63, 94, 0.14);
-
-  --radius: 14px;
-  --radius-sm: 9px;
-  --radius-xs: 6px;
-  --spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-}
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -53,15 +12,15 @@ html, body {
   min-height: 100vh;
   background-color: var(--bg);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
   font-size: 14.5px;
   line-height: 1.6;
-  color-scheme: dark;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 a { color: var(--accent-bright); text-decoration: none; }
-a:hover { color: #c7d2fe; text-decoration: none; }
+a:hover { color: var(--accent); text-decoration: none; }
 
 h1, h2, h3, h4 {
   margin: 0;
@@ -188,6 +147,70 @@ p:last-child { margin-bottom: 0; }
   inset: 0;
   background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgba(129, 140, 248, 0.14), transparent 65%);
   pointer-events: none;
+}
+
+.student-entry {
+  min-height: 100dvh;
+  padding: 24px 16px;
+  background: var(--bg);
+}
+.student-entry .auth-panel {
+  max-width: 384px;
+  padding: clamp(20px, 5vw, 32px);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: none;
+  backdrop-filter: none;
+  animation: none;
+}
+.student-entry .auth-panel::before { content: none; }
+.entry-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.entry-header .brand-gem {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  box-shadow: none;
+}
+.entry-form {
+  display: grid;
+  gap: 16px;
+}
+.entry-form p { margin: 0; }
+.entry-field {
+  display: grid;
+  gap: 6px;
+}
+.entry-field label {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.entry-field input,
+.entry-form .btn { min-height: 44px; }
+.entry-field input { font-size: 16px; }
+.entry-field input::placeholder { color: var(--muted); }
+.entry-field p,
+.entry-demo { font-size: 13px; }
+.entry-field p { color: var(--muted); }
+.entry-form .btn-primary {
+  background: var(--accent-bright);
+  color: var(--bg);
+  border-color: transparent;
+  box-shadow: none;
+}
+.entry-form .btn-primary:hover { background: #c7d2fe; }
+.entry-form .btn-primary:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 3px;
+}
+.entry-demo {
+  border-top: 1px solid var(--border);
+  margin: 16px 0 0;
+  padding-top: 12px;
+  color: var(--muted);
 }
 
 .auth-pillars {

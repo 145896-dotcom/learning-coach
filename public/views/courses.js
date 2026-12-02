@@ -24,7 +24,7 @@ export function renderCourseCards() {
         </div>
         <h3>${esc(c.name)}</h3>
         <p>${esc(c.summary)}</p>
-        ${done > 0 ? `<div class="shelf-progress" style="margin:6px 0"><div class="shelf-progress-bar" style="width:${Math.max(4, pct)}%"></div></div>` : ''}
+        ${hasPack ? `<div class="course-progress-bar"><i style="width:${pct}%"></i></div>` : ''}
         <div class="bento-foot">
           <span class="mono">${hasPack ? `${c.trainingCount} 道题` : '暂未开放'}</span>
           <span class="go">${hasPack ? '进入 →' : '敬请期待'}</span>
@@ -476,11 +476,12 @@ export function renderExamView() {
     <div class="page-header">
       <div>
         <h1>限时自测成绩单 · ${esc(course?.name || exam.course)}</h1>
-        <p>共作答 ${r.total} 题，答对 ${r.correct} 题（正确率 ${r.accuracyPct}%），用时 ${Math.floor((r.elapsedSec || 0) / 60)} 分 ${(r.elapsedSec || 0) % 60} 秒。错题已自动加入错题复习队列，点击下方按钮进入苏格拉底订正解锁解析。</p>
+        <p>整卷 ${r.total} 题，答对 ${r.correct} 题，答错 ${r.answered - r.correct} 题，未答 ${r.unanswered} 题。整卷得分率 ${r.accuracyPct}%，用时 ${Math.floor(r.elapsedSec / 60)} 分 ${r.elapsedSec % 60} 秒。${r.timedOut ? '已按截止前保存的答案判分。' : ''}</p>
+        ${r.reviewQueued ? `<p>${r.reviewQueued} 道错题的相关知识点已加入或更新复习队列。</p>` : ''}
       </div>
       <div class="row">
         <button class="btn btn-sm" data-action="back-course">返回题单</button>
-        <button class="btn btn-sm btn-primary" data-action="start-exam" data-course="${esc(exam.course)}">再测一轮</button>
+        <button class="btn btn-sm btn-primary" data-action="start-exam" data-course="${esc(exam.course)}" data-restart="1">再测一轮</button>
       </div>
     </div>
     <div class="panel">
@@ -491,8 +492,8 @@ export function renderExamView() {
             <span class="issue-title">${esc(item.title)}</span>
             ${item.verdict === 'accept'
               ? '<span class="badge badge-ok">答对</span>'
-              : '<span class="badge badge-danger">待订正</span>'}
-            ${item.attemptId && item.verdict !== 'accept'
+              : item.verdict === 'unanswered' ? '<span class="badge badge-neutral">未答</span>' : '<span class="badge badge-danger">答错</span>'}
+            ${item.attemptId && item.firstAttemptThisRound && item.verdict !== 'accept'
               ? `<button class="btn btn-xs btn-primary" data-action="resume-attempt" data-id="${item.attemptId}">去订正解锁解析 →</button>`
               : ''}
           </div>`).join('')}
@@ -500,20 +501,23 @@ export function renderExamView() {
     </div>`;
   }
 
+  const answeredCount = Object.values(exam.drafts || {}).filter((v) => String(v || '').trim()).length;
   return `
-  <div class="page-header">
+  <div class="exam-sticky-bar row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
     <div>
-      <h1>⏱️ 限时摸底自测 · ${esc(course?.name || exam.course)}</h1>
-      <p>共 ${exam.items.length} 道客观题 · 独立作答无提示，交卷后自动判分并将错题加入复习队列。</p>
+      <strong style="font-size:15.5px;color:var(--ink)">限时摸底自测 · ${esc(course?.name || exam.course)}</strong>
+      <div class="tiny muted mono">已答 ${answeredCount} / ${exam.items.length} 题 · 作答自动保存</div>
     </div>
-    <div class="row">
-      <span class="badge badge-warn mono" id="exam-timer" style="font-size:13px;padding:5px 12px">${mins}:${secs}</span>
-      <button class="btn btn-sm btn-ghost" data-action="back-course">退出自测</button>
+    <div class="row tight">
+      <span class="badge badge-warn mono" id="exam-timer" style="font-size:14px;padding:5px 14px">${mins}:${secs}</span>
+      <button class="btn btn-sm btn-ghost" data-action="back-course">返回题单</button>
     </div>
   </div>
   <div class="stack">
     ${exam.items.map((item, idx) => {
       const isChoice = Array.isArray(item.options) && item.options.length > 0;
+      const draft = exam.drafts[item.id] || '';
+      const disabled = exam.timerLeftSec === 0 ? 'disabled' : '';
       return `
       <div class="panel exam-q-card" data-exam-ex-id="${item.id}" data-exam-choice="${isChoice ? '1' : '0'}">
         <div class="tiny mono muted" style="margin-bottom:6px">第 ${idx + 1} / ${exam.items.length} 题 · ${esc(item.code)} · ${esc(kindLabel(item.kind))}</div>
@@ -524,13 +528,13 @@ export function renderExamView() {
         <div class="stack">
           ${item.options.map((o) => `
             <label class="choice-row">
-              <input type="radio" name="exam-choice-${item.id}" value="${esc(o.id)}">
+              <input type="radio" name="exam-choice-${item.id}" value="${esc(o.id)}" ${draft === o.id ? 'checked' : ''} ${disabled}>
               <span class="choice-key">${esc(o.id)}</span>
               <span>${richText(o.text)}</span>
             </label>`).join('')}
         </div>` : `
         <div class="field" style="margin-bottom:0">
-          <input type="text" id="exam-input-${item.id}" class="mono" placeholder="${item.kind === 'numeric' ? '输入最终数值与单位…' : '输入比较条件表达式…'}" autocomplete="off">
+          <input type="text" id="exam-input-${item.id}" class="mono" placeholder="${item.kind === 'numeric' ? '输入最终数值与单位…' : '输入比较条件表达式…'}" aria-label="第 ${idx + 1} 题作答" value="${esc(draft)}" maxlength="4000" autocomplete="off" ${disabled}>
         </div>`}
       </div>`;
     }).join('')}

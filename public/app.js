@@ -1,4 +1,5 @@
 import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
+import { themeToggleButton } from './lib/theme.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
 import {
@@ -128,20 +129,45 @@ function startExamTimer() {
   stopExamTimer();
   examTick = setInterval(() => {
     const ex = state.examSession;
-    if (!ex || ex.result) { stopExamTimer(); return; }
-    const elapsed = Math.floor((Date.now() - ex.startedAt) / 1000);
-    ex.timerLeftSec = Math.max(0, ex.durationSec - elapsed);
+    if (!ex || ex.result || state.nav !== 'courses' || state.subview !== 'exam') { stopExamTimer(); return; }
+    ex.timerLeftSec = Math.max(0, Math.ceil((ex.deadline - performance.now()) / 1000));
     const el = document.getElementById('exam-timer');
     if (el) {
       const m = String(Math.floor(ex.timerLeftSec / 60)).padStart(2, '0');
       const s = String(ex.timerLeftSec % 60).padStart(2, '0');
       el.textContent = `${m}:${s}`;
     }
-    if (ex.timerLeftSec === 0) {
+    if (ex.timerLeftSec === 0 && !state.pending) {
       stopExamTimer();
-      toast('15 分钟限时已到，请尽快交卷查看成绩单');
+      render();
+      void submitExam();
     }
-  }, 1000);
+  }, 250);
+}
+
+function examAnswers(drafts) {
+  return Object.entries(drafts).map(([exerciseId, body]) => ({ exerciseId: Number(exerciseId), body }));
+}
+
+async function submitExam(button) {
+  const exam = state.examSession;
+  if (!exam || exam.result || state.pending) return;
+  const expired = performance.now() >= exam.deadline;
+  const answered = Object.values(exam.drafts).filter((body) => body.trim()).length;
+  if (!expired && answered < exam.items.length && !window.confirm(`还有 ${exam.items.length - answered} 题未作答，确认交卷吗？`)) return;
+  await withBusy(button, async () => {
+    const result = await api('/api/student/exam', {
+      method: 'POST',
+      body: { examId: exam.id, ...(expired ? {} : { answers: examAnswers(exam.drafts) }) },
+    });
+    exam.result = result;
+    if (state.examSession !== exam) return;
+    stopExamTimer();
+    render();
+    await Promise.allSettled([loadProgress(), loadReviewQueue(), loadWeeklyReport(), api('/api/student/bootstrap').then((data) => {
+      if (data.courses) state.courses = data.courses;
+    })]);
+  });
 }
 
 async function restoreFromHash() {
@@ -199,51 +225,51 @@ function renderEntry() {
   const showClaim = state.claimNeeded || Boolean(state.claimValue);
   const showPin = state.pinNeeded || Boolean(state.pinValue);
   return `
-  <div class="auth-stage">
-    <div class="auth-panel">
-      <div class="auth-brand">
+  <main class="auth-stage student-entry">
+    <div class="auth-topbar">
+      <div class="row tight">
+        <span class="brand-gem" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17L12 5l7 12"/><path d="M8.5 14h7"/></svg>
+        </span>
+        <strong style="font-size:14px">学习陪练</strong>
+      </div>
+      <div class="row tight">
+        ${themeToggleButton()}
+        <a class="btn btn-sm btn-ghost" href="/ops.html">运维台</a>
+        <a class="btn btn-sm btn-ghost" href="/staff.html">教学端</a>
+      </div>
+    </div>
+    <section class="auth-panel" aria-labelledby="entry-title">
+      <header class="entry-header">
         <span class="brand-gem" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17L12 5l7 12"/><path d="M8.5 14h7"/></svg>
         </span>
-        <div>
-          <strong>学习陪练</strong>
-          <span>AI 导师学习系统</span>
+        <h1 id="entry-title">学习陪练</h1>
+      </header>
+
+      <form class="entry-form">
+        ${state.entryError ? `<p class="notice notice-danger" role="alert">${esc(state.entryError)}</p>` : ''}
+        <div class="entry-field">
+          <label for="entry-code">匿名学习编号</label>
+          <input id="entry-code" type="text" placeholder="例如 L-394021" value="${esc(state.entryCode)}" autocomplete="off" aria-describedby="entry-help">
+          <p id="entry-help">已有编号可续用，首次进入请留空。</p>
         </div>
-      </div>
+        ${showClaim ? `
+        <div class="entry-field">
+          <label for="entry-claim">激活码</label>
+          <input id="entry-claim" type="text" placeholder="助教提供的 6 位激活码" value="${esc(state.claimValue)}" autocomplete="off">
+        </div>` : ''}
+        ${showPin ? `
+        <div class="entry-field">
+          <label for="entry-pin">保护口令</label>
+          <input id="entry-pin" type="password" value="${esc(state.pinValue)}" autocomplete="current-password">
+        </div>` : ''}
+        <button type="submit" class="btn btn-primary btn-block" data-action="enter">${showPin || showClaim ? '验证并进入' : '进入学习台'}</button>
+      </form>
 
-      <h1>带着你的尝试进来，<br>AI 老师一步步带你改对。</h1>
-      <p class="auth-lead">先看 3 分钟考点微讲义，再提交你的独立尝试；AI 老师每次只问一个直击误差的问题，卡住时用同构例题带你破局，订正后解锁解析，满 48 小时自动检测长期留存。</p>
-
-      ${state.demo ? `<div class="notice notice-warn" style="margin-bottom:18px">当前为演示环境${state.publicDemo ? '（公网预览，数据随时重置）' : ''}，请勿填写任何个人真实信息。</div>` : ''}
-      ${state.entryError ? `<div class="notice notice-danger" style="margin-bottom:14px">${esc(state.entryError)}</div>` : ''}
-
-      <div class="field">
-        <span>匿名学习编号 <span class="hint">已有编号直接续用，首次留空自动生成</span></span>
-        <input id="entry-code" type="text" placeholder="例如 L-394021（可留空）" value="${esc(state.entryCode)}" autocomplete="off">
-      </div>
-      ${showClaim ? `
-      <div class="field">
-        <span>受试者激活码 <span class="hint">助教在分配受试者编号时一并给你的 6 位字符</span></span>
-        <input id="entry-claim" type="text" placeholder="例如 A3B9K2" value="${esc(state.claimValue)}" autocomplete="off">
-      </div>` : ''}
-      ${showPin ? `
-      <div class="field">
-        <span>通行码保护口令 <span class="hint">你为该通行码设置的 4–20 位保护口令</span></span>
-        <input id="entry-pin" type="password" placeholder="输入保护口令" value="${esc(state.pinValue)}" autocomplete="current-password">
-      </div>` : ''}
-
-      <div class="auth-actions">
-        <button class="btn btn-primary btn-block" data-action="enter">${showPin ? '核对口令并进入' : showClaim ? '核对激活码并进入' : '进入工作台'}</button>
-        <button class="btn btn-block" data-action="new-code">生成新编号</button>
-      </div>
-
-      <div class="auth-foot">
-        <span>覆盖 ${state.courses.length} 门大一核心课程</span>
-        <span>·</span>
-        <span>匿名编号本机保存</span>
-      </div>
-    </div>
-  </div>`;
+      ${state.demo ? `<p class="entry-demo">${state.publicDemo ? '公网演示，数据可能重置。' : '演示模式。'}请勿填写真实个人信息。</p>` : ''}
+    </section>
+  </main>`;
 }
 
 function renderCmdBar() {
@@ -288,6 +314,7 @@ function renderCmdBar() {
       <button class="btn btn-sm btn-ghost notif-bell ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications" aria-label="站内提醒" title="站内提醒">
         ${ICONS.bell}${unread ? `<span class="bell-badge">${unread}</span>` : ''}
       </button>
+      ${themeToggleButton()}
     </div>
   </header>`;
 }
@@ -319,17 +346,18 @@ function renderShell() {
   const focusCls = isExerciseView && state.focusMode ? 'focus-mode' : '';
   const dueCount = state.reviewQueue?.counts?.due || 0;
   return `
-  <div class="workspace ${state.railOpen ? 'rail-open' : ''} ${focusCls}">
+  <div class="workspace ${state.railOpen ? 'rail-open' : ''} ${state.railCollapsed ? 'rail-collapsed' : ''} ${focusCls}">
     <div class="rail-backdrop" data-action="close-rail"></div>
     <aside class="rail">
       <div class="rail-brand">
-        <span class="brand-gem" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17L12 5l7 12"/><path d="M8.5 14h7"/></svg>
-        </span>
+        <button type="button" class="brand-gem" data-action="toggle-collapse" title="${state.railCollapsed ? '展开侧边栏' : '折叠侧边栏'}" aria-label="切换侧边栏宽度">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17L12 5l7 12"/><path d="M8.5 14h7"/></svg>
+        </button>
         <div>
           <strong>学习陪练</strong>
-          <span>AI 导师系统</span>
+          <span>Paper &amp; Ink</span>
         </div>
+        <button type="button" class="btn btn-icon btn-ghost rail-collapse-btn" data-action="toggle-collapse" title="折叠侧边栏" aria-label="折叠侧边栏">${ICONS.sidebar}</button>
       </div>
 
       <div class="rail-section">日常学习</div>
@@ -394,6 +422,13 @@ function renderShell() {
         ${renderMainView()}
       </main>
     </div>
+    <nav class="mobile-tabbar" aria-label="移动端主导航">
+      <button type="button" class="mobile-tab ${state.nav === 'today' ? 'active' : ''}" data-action="go-nav" data-nav="today">${ICONS.today}<span>今日</span></button>
+      <button type="button" class="mobile-tab ${state.nav === 'courses' ? 'active' : ''}" data-action="go-nav" data-nav="courses">${ICONS.courses}<span>课程</span></button>
+      <button type="button" class="mobile-tab ${state.nav === 'review' ? 'active' : ''}" data-action="go-nav" data-nav="review">${ICONS.review}<span>复习</span></button>
+      <button type="button" class="mobile-tab ${state.nav === 'mastery' ? 'active' : ''}" data-action="go-nav" data-nav="mastery">${ICONS.mastery}<span>掌握</span></button>
+      <button type="button" class="mobile-tab ${state.nav === 'library' ? 'active' : ''}" data-action="go-nav" data-nav="library">${ICONS.library}<span>书库</span></button>
+    </nav>
   </div>`;
 }
 
@@ -543,6 +578,12 @@ root.addEventListener('click', async (event) => {
 
   if (action === 'toggle-rail') { state.railOpen = !state.railOpen; render(); return; }
   if (action === 'close-rail') { state.railOpen = false; render(); return; }
+  if (action === 'toggle-collapse') {
+    state.railCollapsed = !state.railCollapsed;
+    try { localStorage.setItem('lc_rail_collapsed', state.railCollapsed ? '1' : '0'); } catch { /* ignore */ }
+    render();
+    return;
+  }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
   if (action === 'print-study-sheet') { window.print(); return; }
   if (action === 'open-guide') { await openGuide(Number(el.dataset.kp)); return; }
@@ -935,6 +976,7 @@ root.addEventListener('click', async (event) => {
   }
 
   if (action === 'enter') {
+    event.preventDefault();
     const code = document.getElementById('entry-code')?.value.trim() || '';
     const claim = document.getElementById('entry-claim')?.value.trim() || '';
     const pin = document.getElementById('entry-pin')?.value.trim() || '';
@@ -964,7 +1006,6 @@ root.addEventListener('click', async (event) => {
     });
     return;
   }
-  if (action === 'new-code') { state.entryCode = ''; await withBusy(el, () => enter('')); return; }
   if (action === 'filter-cat') { state.courseCategory = el.dataset.cat || 'all'; render(); return; }
   if (action === 'filter-ex-kp') { state.exerciseKpFilter = Number(el.dataset.kp) || 0; state.exerciseLimit = PAGE_SIZE; render(); return; }
   if (action === 'filter-ex-status') { state.exerciseStatusFilter = el.dataset.status || 'all'; state.exerciseLimit = PAGE_SIZE; render(); return; }
@@ -998,56 +1039,37 @@ root.addEventListener('click', async (event) => {
     const courseCode = el.dataset.course || state.course;
     if (!courseCode) return;
     await withBusy(el, async () => {
-      const data = await api(`/api/student/exam?course=${encodeURIComponent(courseCode)}&count=10`);
+      if (!state.learner.consentShare) {
+        const accepted = window.confirm('同意后，系统会保存匿名作答、自测成绩、订正与复测记录，用于生成掌握度、错题复习和周报。你可以在「隐私与同意」中撤回、导出或删除记录。是否同意保存学习记录并开始自测？');
+        if (!accepted) return;
+        const saved = await api('/api/student/consent', {
+          method: 'POST', body: { share: true, textVersion: state.consentTextVersion || undefined },
+        });
+        state.learner = saved.learner;
+      }
+      const data = await api('/api/student/exam/start', {
+        method: 'POST', body: { course: courseCode, count: 10, restart: el.dataset.restart === '1' },
+      });
       state.course = courseCode;
       state.nav = 'courses';
       state.subview = 'exam';
       state.examSession = {
+        id: data.examId,
         course: courseCode,
         items: data.items || [],
-        startedAt: Date.now(),
-        durationSec: (data.durationMinutes || 15) * 60,
-        timerLeftSec: (data.durationMinutes || 15) * 60,
-        result: null,
+        deadline: performance.now() + data.remainingMs,
+        timerLeftSec: Math.ceil(data.remainingMs / 1000),
+        drafts: data.drafts,
+        pendingDrafts: {},
+        result: data.result,
       };
-      startExamTimer();
+      if (!data.result) startExamTimer();
       render();
     });
     return;
   }
   if (action === 'submit-exam') {
-    const exam = state.examSession;
-    if (!exam) return;
-    const cards = [...document.querySelectorAll('.exam-q-card')];
-    const answers = [];
-    for (const card of cards) {
-      const exId = Number(card.dataset.examExId);
-      const isChoice = card.dataset.examChoice === '1';
-      const body = isChoice
-        ? (card.querySelector(`input[name="exam-choice-${exId}"]:checked`)?.value || '')
-        : (document.getElementById(`exam-input-${exId}`)?.value || '');
-      if (body.trim()) answers.push({ exerciseId: exId, body: body.trim() });
-    }
-    if (!answers.length) { toast('请至少作答 1 道题后再交卷', 'error'); return; }
-    if (answers.length < cards.length && !window.confirm(`还有 ${cards.length - answers.length} 题未作答，确认现在交卷吗？`)) return;
-    await withBusy(el, async () => {
-      if (!state.learner.consentShare) {
-        await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(state.learner.consentModel) } });
-        state.learner.consentShare = true;
-      }
-      const elapsedSec = Math.round((Date.now() - exam.startedAt) / 1000);
-      const res = await api('/api/student/exam', {
-        method: 'POST',
-        body: { course: exam.course, elapsedSec, answers },
-      });
-      stopExamTimer();
-      state.examSession.result = res;
-      toast(`交卷完成：答对 ${res.correct}/${res.total} 题（${res.accuracyPct}%）`);
-      await Promise.all([loadProgress(), loadReviewQueue(), loadWeeklyReport()]);
-      const bootData = await api('/api/student/bootstrap').catch(() => null);
-      if (bootData?.courses) state.courses = bootData.courses;
-      render();
-    });
+    await submitExam(el);
     return;
   }
   if (action === 'back-home') { stopExamTimer(); state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; render(); return; }
@@ -1392,6 +1414,40 @@ window.addEventListener('hashchange', async () => {
     if (seg === 'ai-config') await loadAiConfig();
     if (seg === 'privacy') await loadPrivacy();
     render();
+  }
+});
+
+async function saveExamDrafts(exam) {
+  if (exam.saving || exam.result || performance.now() >= exam.deadline) return;
+  exam.saving = true;
+  const updates = exam.pendingDrafts;
+  exam.pendingDrafts = {};
+  try {
+    await api('/api/student/exam', { method: 'PATCH', body: { examId: exam.id, answers: examAnswers(updates) } });
+  } catch (error) {
+    exam.pendingDrafts = { ...updates, ...exam.pendingDrafts };
+    if (!exam.result && error.code !== 'exam_closed') toast('作答暂未保存。请保持页面打开，或直接交卷保存。', 'error');
+    return;
+  } finally {
+    exam.saving = false;
+  }
+  if (Object.keys(exam.pendingDrafts).length) void saveExamDrafts(exam);
+}
+
+root.addEventListener('input', (event) => {
+  const card = event.target.closest('.exam-q-card');
+  const exam = state.examSession;
+  if (!card || !exam || exam.result || performance.now() >= exam.deadline) return;
+  const id = card.dataset.examExId;
+  exam.drafts[id] = event.target.value;
+  exam.pendingDrafts[id] = event.target.value;
+  clearTimeout(exam.saveDelay);
+  if (event.target.type === 'radio' || exam.deadline - performance.now() < 1000) {
+    void saveExamDrafts(exam);
+  } else {
+    exam.saveDelay = setTimeout(() => {
+      if (Object.keys(exam.pendingDrafts).length) void saveExamDrafts(exam);
+    }, 300);
   }
 });
 

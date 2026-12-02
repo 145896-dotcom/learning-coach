@@ -1,4 +1,25 @@
-import { state, esc, fmtTime } from '../lib/core.js';
+import { state, ICONS, esc, fmtTime } from '../lib/core.js';
+
+function renderRing(pct, label, sub) {
+  const safe = Math.max(0, Math.min(100, Math.round(pct || 0)));
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - safe / 100);
+  return `
+  <div class="ring-widget" aria-label="${esc(label)} ${safe}%">
+    <div class="ring-wrap">
+      <svg class="ring-svg" viewBox="0 0 76 76" aria-hidden="true">
+        <circle class="ring-track" cx="38" cy="38" r="${r}"/>
+        <circle class="ring-fill" cx="38" cy="38" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+      </svg>
+      <span class="ring-val">${safe}%</span>
+    </div>
+    <div class="ring-cap">
+      <strong style="color:var(--ink);display:block;font-weight:620">${esc(label)}</strong>
+      <span>${esc(sub)}</span>
+    </div>
+  </div>`;
+}
 
 export function renderTodayView() {
   const dueReviews = state.reviewQueue?.due || [];
@@ -10,7 +31,17 @@ export function renderTodayView() {
   const recommend = state.masteryDetail?.recommend || null;
   const totalPracticed = state.progress.reduce((sum, c) => sum + c.items.filter((i) => i.first).length, 0);
 
-  // 今日核心待办计数：跨全部课程开放中的 48h 复测 + 到期复习 + 推荐下一题
+  // 计算知识点掌握环形进度
+  const masteryCourses = state.masteryOverview || [];
+  const totalKps = masteryCourses.reduce((s, c) => s + (c.totalKps || 0), 0);
+  const masteredKps = masteryCourses.reduce((s, c) => s + (c.masteredCount || 0), 0);
+  const weeklyGoal = 10;
+  const weeklyDone = report?.stats?.firstAttempts || 0;
+  const ringPct = totalKps > 0 && masteredKps > 0 ? (masteredKps / totalKps) * 100 : Math.min(100, (weeklyDone / weeklyGoal) * 100);
+  const ringLabel = totalKps > 0 && masteredKps > 0 ? '独立掌握' : '本周进度';
+  const ringSub = totalKps > 0 && masteredKps > 0 ? `${masteredKps} / ${totalKps} 考点` : `${weeklyDone} / ${weeklyGoal} 题`;
+
+  // 今日核心待办清单
   const tasks = [];
   if (openAlerts.length > 0) {
     for (const alert of openAlerts.slice(0, 3)) {
@@ -54,7 +85,14 @@ export function renderTodayView() {
     });
   }
 
-  // 最近活跃课程或优先课程
+  // 提炼「今日一件事」英雄聚焦任务
+  const primaryTask = tasks[0] || {
+    tag: '今日一件事',
+    title: '挑一门课，专注完成 2 道新题',
+    desc: '先看微讲义再独立作答，订正后解锁完整解析，满 48 小时自动开启留存复测。',
+    actionHtml: '<button class="btn btn-primary" data-action="go-nav" data-nav="courses">探索全部课程 →</button>',
+  };
+
   const activeCourses = state.courses
     .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
     .slice(0, 4);
@@ -62,28 +100,41 @@ export function renderTodayView() {
   return `
   <div class="page-header">
     <div>
-      <h1>AI 导师学习台</h1>
-      <p>你好，${esc(state.learner?.code || '')}。AI 老师全程陪练：先看微讲义再尝试，订正后解锁解析，满 48 小时自动测留存。</p>
+      <h1>今日学习台</h1>
+      <p>你好，${esc(state.learner?.code || '')} · 静心练习，稳步留存。</p>
     </div>
     <div class="row">
-      <button class="btn btn-sm" data-action="go-nav" data-nav="courses">全部课程 →</button>
-      <button class="btn btn-sm" data-action="go-nav" data-nav="library">教材库</button>
+      <button class="btn btn-sm" data-action="go-nav" data-nav="courses">全部课程 ${ICONS.arrowRight}</button>
+      <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="library">教材库</button>
     </div>
   </div>
 
+  <section class="hero-focus-card" aria-label="今日聚焦任务">
+    <div>
+      <div class="hero-focus-eyebrow">${ICONS.sparkles}<span>今日聚焦 · ${esc(primaryTask.tag)}</span></div>
+      <h2 class="hero-focus-title">${esc(primaryTask.title)}</h2>
+      <p class="hero-focus-desc">${esc(primaryTask.desc)}</p>
+      <div class="hero-focus-actions">
+        ${primaryTask.actionHtml}
+        <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="ask">问自己的一道题</button>
+      </div>
+    </div>
+    ${renderRing(ringPct, ringLabel, ringSub)}
+  </section>
+
   ${report ? `
-  <div class="panel mentor-banner" style="margin-bottom:16px">
+  <div class="panel mentor-banner" style="margin-bottom:18px">
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
       <div style="flex:1;min-width:0">
         <div class="row tight" style="margin-bottom:6px">
           <span class="badge badge-info">AI 导师诊断</span>
-          <span class="tiny muted">近 7 天：首答 ${report.stats.firstAttempts} 题 · 订正 ${report.stats.corrections} 次 · 独立掌握 ${report.stats.totalMastered} 项</span>
+          <span class="tiny muted mono">近 7 天：首答 ${report.stats.firstAttempts} 题 · 订正 ${report.stats.corrections} 次 · 独立掌握 ${report.stats.totalMastered} 项</span>
         </div>
         <p class="small" style="margin:0;color:var(--ink)">${esc(report.advice)}</p>
         ${(report.illusionWarnings || []).length ? `
         <div class="row tight" style="margin-top:10px;flex-wrap:wrap">
           <span class="badge badge-warn">假性掌握预警</span>
-          ${report.illusionWarnings.slice(0, 2).map((w) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${w.kpId}">📖 ${esc(w.kpName)} · 看微讲义</button>`).join('')}
+          ${report.illusionWarnings.slice(0, 2).map((w) => `<button class="chip chip-btn" data-action="open-guide" data-kp="${w.kpId}">${ICONS.bookOpen} ${esc(w.kpName)} · 微讲义</button>`).join('')}
         </div>` : ''}
         ${(report.errorBreakdown || []).length ? `
         <div class="row tight" style="margin-top:8px;flex-wrap:wrap">
@@ -102,7 +153,7 @@ export function renderTodayView() {
     </button>
     <button class="metric-card metric-btn" ${openAlerts.length ? `data-action="open-retest-course" data-course="${esc(openAlerts[0].courseCode)}"` : 'data-action="go-nav" data-nav="retest"'}>
       <div class="label">48h 留存测验</div>
-      <div class="val" style="font-size:18px">${openAlerts.length ? `${openAlerts.length} 科已开放` : (retestAlerts.length ? '倒计时中' : (retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '待解锁'))}</div>
+      <div class="val" style="font-size:19px">${openAlerts.length ? `${openAlerts.length} 科已开放` : (retestAlerts.length ? '倒计时中' : (retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '待解锁'))}</div>
       <div class="tiny muted">${openAlerts.length ? `优先：${esc(openAlerts[0].courseName)}` : (retestAlerts[0]?.dueAt ? `${esc(retestAlerts[0].courseName)} · ${fmtTime(retestAlerts[0].dueAt)}` : (retest?.available && retest.dueAt ? fmtTime(retest.dueAt) : '完成 2 道训练题自动开启'))}</div>
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="notifications">
@@ -117,12 +168,12 @@ export function renderTodayView() {
     </button>
   </div>
 
-  <div class="panel" style="margin-top:16px">
+  ${tasks.length > 1 ? `
+  <div class="panel" style="margin-top:18px">
     <div class="panel-head">
-      <h3>现在最值得做</h3>
-      <span class="tiny muted">${tasks.length ? `共 ${tasks.length} 项建议行动` : '今天没有强制待办'}</span>
+      <h3>接下来值得做</h3>
+      <span class="tiny muted">共 ${tasks.length} 项建议行动</span>
     </div>
-    ${tasks.length ? `
     <div class="issue-list">
       ${tasks.map((t) => `
         <div class="issue-row" style="cursor:default;align-items:center">
@@ -135,15 +186,11 @@ export function renderTodayView() {
           </div>
           <div class="nowrap">${t.actionHtml}</div>
         </div>`).join('')}
-    </div>` : `
-    <div class="empty">
-      今天没有到期复习或待办复测，可以挑一门课做 1–2 道新题。
-      <div style="margin-top:12px"><button class="btn btn-sm btn-primary" data-action="go-nav" data-nav="courses">去探索课程</button></div>
-    </div>`}
-  </div>
+    </div>
+  </div>` : ''}
 
   ${unreadNotifs.length ? `
-  <div class="panel" style="margin-top:16px">
+  <div class="panel" style="margin-top:18px">
     <div class="panel-head">
       <h3>最新提醒</h3>
       <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="notifications">查看全部</button>
@@ -160,21 +207,26 @@ export function renderTodayView() {
     </div>
   </div>` : ''}
 
-  <div class="panel" style="margin-top:16px">
+  <div class="panel" style="margin-top:18px">
     <div class="panel-head">
       <h3>快速开始练习</h3>
       <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="courses">查看全部 ${state.courses.length} 门课</button>
     </div>
     <div class="bento-grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">
-      ${activeCourses.map((c) => `
+      ${activeCourses.map((c) => {
+        const done = c.attemptedCount || 0;
+        const pct = c.trainingCount ? Math.min(100, Math.round((done / c.trainingCount) * 100)) : 0;
+        return `
         <button class="bento-card" data-action="pick-course" data-code="${esc(c.code)}">
           <div class="bento-top">
             <span class="badge badge-info">${esc(c.pack.label || `v${c.pack.versionNo}`)}</span>
-            <span class="mono tiny muted">${c.trainingCount} 题</span>
+            <span class="mono tiny muted">${done}/${c.trainingCount} 题</span>
           </div>
           <h3 style="margin-top:8px">${esc(c.name)}</h3>
           <p class="tiny muted">${esc(c.summary || '')}</p>
-        </button>`).join('')}
+          <div class="course-progress-bar"><i style="width:${pct}%"></i></div>
+        </button>`;
+      }).join('')}
     </div>
   </div>`;
 }
