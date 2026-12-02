@@ -127,6 +127,9 @@ try {
   await wait('#scratchpad-body');
   const focusMaxW = await run(`getComputedStyle(document.querySelector('.canvas.canvas-focus')).maxWidth`);
   assert.equal(focusMaxW, '840px', '做题专注宽度应为 840px');
+  const crumbsBox = await run(`(() => { const el = document.querySelector('.crumbs'); const btn = document.querySelector('button.crumb'); return { h: el?.getBoundingClientRect().height || 0, bg: btn ? getComputedStyle(btn).backgroundColor : '' }; })()`);
+  assert.ok(crumbsBox.h > 0 && crumbsBox.h <= 40, `顶栏面包屑应为单行且不溢出，当前高度：${crumbsBox.h}px`);
+  assert.equal(crumbsBox.bg, 'rgba(0, 0, 0, 0)', '面包屑按钮不应带原生灰色背景');
 
   // 2. 手机视口（375×812）：底部导航可见，点“更多”能展开完整侧栏抽屉
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
