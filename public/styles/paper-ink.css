@@ -299,7 +299,7 @@ h3 {
   .btn.mobile-menu-btn {
     display: none;
   }
-  .workspace.rail-collapsed {
+  .workspace.rail-collapsed:not(.focus-mode) {
     grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
   }
   .workspace.rail-collapsed .rail {
@@ -427,6 +427,32 @@ button.crumb:hover {
 
 .canvas.canvas-focus:has(.attempt-studio) {
   max-width: 1220px;
+}
+
+/* 专注模式：无论侧边栏是否折叠，主舞台始终独占整行居中 */
+.workspace.focus-mode {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace.focus-mode .rail,
+.workspace.focus-mode .rail-backdrop,
+.workspace.focus-mode .mobile-tabbar {
+  display: none;
+}
+
+.workspace.focus-mode .stage {
+  margin-left: 0;
+  width: 100%;
+}
+
+.workspace.focus-mode .canvas.canvas-focus {
+  max-width: 840px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.workspace.focus-mode .canvas.canvas-focus:has(.attempt-studio) {
+  max-width: 1180px;
 }
 
 @keyframes pageFadeIn {

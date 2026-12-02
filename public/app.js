@@ -396,6 +396,9 @@ function renderCmdBar() {
     <button class="btn btn-icon btn-ghost mobile-menu-btn" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
     <div class="crumbs">${crumbs}</div>
     <div class="cmd-actions">
+      ${state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt') && state.focusMode
+        ? '<button class="btn btn-sm btn-primary" data-action="toggle-focus" title="按 Esc 也可退出专注模式">退出专注</button>'
+        : ''}
       ${state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt')
         ? '<button class="btn btn-sm" data-action="back-course">← 返回题单</button>'
         : ''}
@@ -441,9 +444,10 @@ function renderMainView() {
 function renderShell() {
   const isExerciseView = state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt');
   const focusCls = isExerciseView && state.focusMode ? 'focus-mode' : '';
+  const railCollapsedCls = state.railCollapsed && !focusCls ? 'rail-collapsed' : '';
   const dueCount = state.reviewQueue?.counts?.due || 0;
   return `
-  <div class="workspace ${state.railOpen ? 'rail-open' : ''} ${state.railCollapsed ? 'rail-collapsed' : ''} ${focusCls}">
+  <div class="workspace ${state.railOpen ? 'rail-open' : ''} ${railCollapsedCls} ${focusCls}">
     <div class="rail-backdrop" data-action="close-rail"></div>
     <aside class="rail">
       <div class="rail-brand">

@@ -156,6 +156,19 @@ try {
   assert.equal(labInfo.p1, '75', '拖动参数滑块应实时更新读数');
   assert.notEqual(labInfo.pillBg, 'rgb(239, 239, 239)', '沙盒模式按钮不应退化为原生灰底');
 
+  // 折叠侧边栏后再开启专注模式：主舞台与画布不得被挤压为 68px 窄条
+  await run(`document.querySelector('[data-action="toggle-collapse"]').click(); true`);
+  await run(`document.querySelector('[data-action="toggle-focus"]').click(); true`);
+  const focusRect = await run(`(() => {
+    const st = document.querySelector('.stage').getBoundingClientRect();
+    const cv = document.querySelector('.canvas.canvas-focus').getBoundingClientRect();
+    return { stageW: st.width, canvasW: cv.width };
+  })()`);
+  assert.ok(focusRect.stageW >= 1200, `专注模式主舞台应占满整宽，当前：${focusRect.stageW}px`);
+  assert.ok(focusRect.canvasW >= 760, `专注模式画布宽度应正常居中，当前：${focusRect.canvasW}px`);
+  await run(`document.querySelector('[data-action="toggle-focus"]').click(); true`);
+  await run(`document.querySelector('[data-action="toggle-collapse"]').click(); true`);
+
   // 2. 手机视口（375×812）：底部导航可见，点“更多”能展开完整侧栏抽屉
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
   await wait('.mobile-tabbar');
