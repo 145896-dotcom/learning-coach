@@ -126,8 +126,15 @@ export function mountHeroWaveCanvas() {
     resize();
     if (reduced) drawFrame(performance.now());
   };
+  const onTheme = () => {
+    drawFrame(performance.now());
+  };
   window.addEventListener('resize', onResize, { passive: true });
-  heroCleanup = () => window.removeEventListener('resize', onResize);
+  window.addEventListener('lc:themechange', onTheme);
+  heroCleanup = () => {
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('lc:themechange', onTheme);
+  };
 
   if (reduced) {
     drawFrame(performance.now());

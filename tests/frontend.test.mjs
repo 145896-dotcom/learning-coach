@@ -8,7 +8,8 @@ import { state, richText, isLabAllowed, isInteractiveFormula } from '../public/l
 import { inferLabSpec, openLabFromTrigger, renderInlineLabDrawer, LAB_ENGINES } from '../public/lib/interactive-lab.js';
 import { renderTodayView } from '../public/views/today.js';
 import { renderBookModal, renderLibraryView } from '../public/views/library.js';
-import { renderMasteryView } from '../public/views/mastery.js';
+import { renderMasteryView, renderProgressView } from '../public/views/mastery.js';
+import { renderShortcutsModal } from '../public/actions/lab-actions.js';
 import { renderGuideModal, renderExercise, renderAttempt } from '../public/views/courses.js';
 import { renderReviewView, renderNotificationsView, renderPrivacyView } from '../public/views/review.js';
 import { renderAiConfigView } from '../public/views/ai-config.js';
@@ -138,28 +139,44 @@ test('前端 data-action 契约扫描：模板里声明的每个按钮动作都�
     }
     return [...names];
   };
-  const collectHandlers = (file) => {
-    const text = readFileSync(file, 'utf8');
+  const collectHandlers = (files) => {
     const names = new Set();
-    for (const m of text.matchAll(/action\s*===\s*'([a-z0-9-]+)'/g)) names.add(m[1]);
+    for (const f of files) {
+      const text = readFileSync(f, 'utf8');
+      for (const m of text.matchAll(/action\s*===\s*'([a-z0-9-]+)'/g)) names.add(m[1]);
+    }
     return names;
   };
 
   const studentFiles = [
     join(ROOT, 'public', 'app.js'),
     ...walkJs(join(ROOT, 'public', 'lib')),
+    ...walkJs(join(ROOT, 'public', 'actions')),
     ...walkJs(join(ROOT, 'public', 'views')),
   ];
   const studentActions = collectActions(studentFiles);
-  const studentHandlers = collectHandlers(join(ROOT, 'public', 'app.js'));
+  const studentHandlers = collectHandlers([
+    join(ROOT, 'public', 'app.js'),
+    ...walkJs(join(ROOT, 'public', 'actions')),
+  ]);
   const missingStudent = studentActions.filter((a) => !studentHandlers.has(a));
   assert.deepEqual(missingStudent, [], `学生端发现未处理的 data-action：${missingStudent.join(', ')}`);
 
-  const staffFile = join(ROOT, 'public', 'staff.js');
-  const staffActions = collectActions([staffFile]);
-  const staffHandlers = collectHandlers(staffFile);
+  const staffFiles = [
+    join(ROOT, 'public', 'staff.js'),
+    ...walkJs(join(ROOT, 'public', 'staff')),
+  ];
+  const staffActions = collectActions(staffFiles);
+  const staffHandlers = collectHandlers(staffFiles);
   const missingStaff = staffActions.filter((a) => !staffHandlers.has(a));
   assert.deepEqual(missingStaff, [], `教师端发现未处理的 data-action：${missingStaff.join(', ')}`);
+  state.shortcutsOpen = true;
+  assertBalancedDivs(renderShortcutsModal(), 'renderShortcutsModal');
+  state.shortcutsOpen = false;
+  state.progress = [{ code: 'english', name: '大学英语', items: [{ exerciseId: 1, code: 'EN-1', title: '例题', kind: 'english', first: { id: 1, verdict: 'deny' }, corrections: 1, errorTag: 'scope_missed', lastCorrection: '修正范围词' }] }];
+  state.progressTagFilter = 'scope_missed';
+  assertBalancedDivs(renderProgressView(), 'renderProgressView(filtered)');
+  state.progressTagFilter = 'all';
 });
 
 test('多学科交互沙盒：公式识别过滤单字母、复测与未交卷自测防泄密静默、全引擎 HTML 闭合平衡', () => {

@@ -76,17 +76,22 @@ export const PILOT_KNOWLEDGE = {
 const NOISE_PREFIXES = new Set([
   '题库', '综合', '综合练习', '（无标题）', '无标题', '单项选择题', '判断正误题',
   '填空/计算', '填空计算', '填空题', '计算题', '第一套', '第二套', '第三套', '第四套',
+  '本节试题精选', '本节习题精选',
 ]);
 
 const PREFIX_SPLIT = [' · ', '／', ' / ', '|'];
 
 function firstSegment(title) {
-  let base = String(title || '').trim();
+  let base = String(title || '').replace(/^[/／\s·]+|[/／\s·]+$/g, '');
   for (const sep of PREFIX_SPLIT) {
     const idx = base.indexOf(sep);
     if (idx > 0) base = base.slice(0, idx);
   }
-  base = base.replace(/^[一二三四五六七八九十百]+、/, '').replace(/^\d+[.、]\s*/, '').trim();
+  base = base
+    .replace(/^[/／\s·]+|[/／\s·]+$/g, '')
+    .replace(/^[一二三四五六七八九十百]+、/, '')
+    .replace(/^\d+[.、]\s*/, '')
+    .trim();
   return base;
 }
 

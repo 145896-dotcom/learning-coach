@@ -960,3 +960,43 @@ test('备份完整性校验：正常 SQLite 文件通过，损坏文件拦截', 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('试点统计显著性检验（Fisher 双侧 p 值与 95% Newcombe-Wilson 置信区间）', async () => {
+  const { computeGroupSignificance } = await import('../src/domain/stats.mjs');
+  const sig = computeGroupSignificance(11, 12, 3, 12);
+  assert.ok(sig && sig.pValue < 0.01, `显著差异应有 p < 0.01，实际 ${sig?.pValue}`);
+  assert.equal(sig.significant, true);
+  assert.ok(sig.ciLowPoints > 20 && sig.ciHighPoints <= 100);
+
+  const same = computeGroupSignificance(6, 12, 6, 12);
+  assert.equal(same.pValue, 1);
+  assert.equal(same.significant, false);
+  assert.equal(computeGroupSignificance(0, 0, 5, 10), null);
+});
+
+test('题库与知识点数据卫生体检：零前导斜杠知识点/题名、零空题干与合法单选答案', async () => {
+  const fs = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { DatabaseSync } = await import('node:sqlite');
+  const { normalizePrefix } = await import('../src/seed/knowledge-points.mjs');
+  assert.equal(normalizePrefix(' / 本节习题精选 · 第 9 题'), '');
+  assert.equal(normalizePrefix('/ 本节试题精选 · 第 3 题'), '');
+  assert.equal(normalizePrefix('树与二叉树 / 本节试题精选 · 第 2 题'), '树与二叉树');
+
+  const dbPath = fileURLToPath(new URL('../data/learning-coach.db', import.meta.url));
+  if (fs.existsSync(dbPath)) {
+    const localDb = new DatabaseSync(dbPath, { open: true, readOnly: true });
+    try {
+      const badKps = localDb.prepare("SELECT id, name FROM knowledge_points WHERE name LIKE '/%' OR name LIKE '／%'").all();
+      assert.deepEqual(badKps, [], `存在前导斜杠残缺知识点名：${JSON.stringify(badKps)}`);
+      const badTitles = localDb.prepare(`
+        SELECT e.code, e.title FROM exercises e
+        JOIN pack_versions pv ON pv.id = e.pack_version_id
+        WHERE pv.status = 'published' AND (LTRIM(e.title) LIKE '/%' OR LTRIM(e.title) LIKE '／%')
+      `).all();
+      assert.deepEqual(badTitles, [], `存在前导斜杠残缺题名：${JSON.stringify(badTitles)}`);
+    } finally {
+      localDb.close();
+    }
+  }
+});

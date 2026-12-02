@@ -224,6 +224,7 @@ export default function register(router) {
   // ---- 书架维护 ----
   router.put('/api/books/:id/shelf', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再维护个人书架');
     const bookId = Number(ctx.params.id);
     if (!ctx.db.prepare('SELECT id FROM books WHERE id = ?').get(bookId)) {
       throw new HttpError(404, 'book_not_found', '没有这本书');
@@ -249,6 +250,7 @@ export default function register(router) {
   // ---- 笔记 ----
   router.post('/api/books/:id/notes', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再保存阅读笔记');
     const bookId = Number(ctx.params.id);
     if (!ctx.db.prepare('SELECT id FROM books WHERE id = ?').get(bookId)) {
       throw new HttpError(404, 'book_not_found', '没有这本书');
@@ -279,6 +281,7 @@ export default function register(router) {
   // ---- 借阅 ----
   router.post('/api/books/:id/borrow', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再开启 14 天阅读计划');
     const bookId = Number(ctx.params.id);
     const book = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(bookId);
     if (!book) throw new HttpError(404, 'book_not_found', '没有这本书');

@@ -448,6 +448,7 @@ test('获取途径按出版社匹配，且区分校园网/出版社/开放获取
 test('电子图书馆：书架 / 笔记 / 借阅', async () => {
   const client = makeClient();
   await client('POST', '/api/student/session', {});
+  await client('POST', '/api/student/consent', { share: true });
 
   const list = await client('GET', '/api/books');
   const bookId = list.json.books[0].id;
@@ -1726,6 +1727,7 @@ test('书架返回真实 book.id、未登录 loans 为数组且非法进度不�
 
   const client = makeClient();
   await client('POST', '/api/student/session', {});
+  await client('POST', '/api/student/consent', { share: true });
   const list = await client('GET', '/api/books');
   const targetBook = list.json.books[list.json.books.length - 1];
   assert.ok(targetBook.id > 1, '选一本 id > 1 的书以验证不会被 book_shelf.id 覆盖');
@@ -2072,4 +2074,52 @@ test('v9 回归：progress 返回首答 verdict 与 14 天活跃热力，generat
   const progCourse = prog.json.courses.find((c) => c.code === 'programming');
   const progItem = progCourse.items.find((i) => i.exerciseId === firstEx.id);
   assert.ok(progItem.first.verdict, 'progress 应包含首答 verdict 以区分首答通过与待订正');
+});
+
+test('v11 回归：BYOK 跨供应商禁串用密钥、图书馆与收藏校验同意、删除数据脱敏 ai_usage、首答幂等完整返回与费曼反讲', async () => {
+  const s = makeClient();
+  const entry = await s('POST', '/api/student/session', {});
+  assert.equal(entry.status, 200);
+  const learnerRow = db.prepare('SELECT id FROM learners WHERE anon_code = ?').get(entry.json.learner.code);
+
+  // 1. 未同意保存记录时，书架、笔记、借阅与自查收藏均返回 409 consent_required
+  const books = await s('GET', '/api/books');
+  const bookId = books.json.books[0].id;
+  assert.equal((await s('PUT', `/api/books/${bookId}/shelf`, { status: 'want' })).status, 409);
+  assert.equal((await s('POST', `/api/books/${bookId}/notes`, { body: '测试笔记' })).status, 409);
+  assert.equal((await s('POST', `/api/books/${bookId}/borrow`, {})).status, 409);
+  assert.equal((await s('POST', '/api/student/favorites', { text: '测试自查问题', courseId: 'english' })).status, 409);
+
+  // 2. BYOK 切换供应商不得跨平台串用旧 Key
+  const saveDs = await s('PUT', '/api/student/ai-config', { provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', apiKey: 'sk-deepseek-secret-1234', enabled: true });
+  assert.equal(saveDs.status, 200);
+  const switchNoKey = await s('PUT', '/api/student/ai-config', { provider: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-latest', apiKey: '', enabled: true });
+  assert.equal(switchNoKey.status, 400, '切换需要密钥的新平台且留空 Key 应拦截，不得沿用旧平台密钥');
+  const switchLocal = await s('PUT', '/api/student/ai-config', { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b', apiKey: '', enabled: true });
+  assert.equal(switchLocal.status, 200);
+  assert.equal(switchLocal.json.config.hasKey, false, '切换到免密本地平台时必须清空旧云端密文');
+
+  // 3. 同意后首答重复提交命中幂等分支仍返回 assessment + 费曼反讲正常工作
+  await s('POST', '/api/student/consent', { share: true, model: false });
+  const exList = await s('GET', '/api/student/exercises?course=programming');
+  const firstEx = exList.json.exercises[0];
+  const ans = firstEx.kind === 'choice' ? 'A' : 'score >= 60';
+  const a1 = await s('POST', '/api/student/attempts', { exerciseId: firstEx.id, body: ans });
+  assert.equal(a1.status, 200);
+  const a2 = await s('POST', '/api/student/attempts', { exerciseId: firstEx.id, body: ans });
+  assert.equal(a2.status, 200);
+  assert.equal(a2.json.alreadySubmitted, true);
+  assert.ok(a2.json.assessment?.verdict, '幂等分支必须补齐 assessment.verdict');
+
+  const feyn = await s('POST', `/api/student/attempts/${a1.json.attempt.id}/feynman`, {});
+  assert.equal(feyn.status, 200);
+  assert.ok(feyn.json.turn?.observation?.includes('费曼反讲'));
+
+  // 4. 删除个人数据后 ai_usage 对应 learner_id 必须置 NULL
+  db.prepare("INSERT INTO ai_usage (at, purpose, model, learner_id, prompt_tokens, completion_tokens, latency_ms, cost_estimate) VALUES (?, 'test', 'm', ?, 10, 10, 50, 0)")
+    .run(new Date().toISOString(), learnerRow.id);
+  const delRes = await s('DELETE', '/api/student/data', { confirm: 'DELETE' });
+  assert.equal(delRes.status, 200);
+  const leftLink = db.prepare('SELECT COUNT(*) AS n FROM ai_usage WHERE learner_id = ?').get(learnerRow.id).n;
+  assert.equal(leftLink, 0, '删除个人数据后 ai_usage 不得残留原 learner_id 关联');
 });

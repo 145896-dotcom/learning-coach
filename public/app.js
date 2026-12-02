@@ -1,7 +1,9 @@
-import { state, PAGE_SIZE, ICONS, api, esc, richText, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
+import { state, PAGE_SIZE, ICONS, api, esc, richText, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts, ensureShareConsent } from './lib/core.js';
 import { themeToggleButton } from './lib/theme.js';
 import { mountHeroWaveCanvas, stopHeroWaveCanvas, animateTelemetry, burstSparkles, runWithViewTransition } from './lib/motion.js';
-import { openLabFromTrigger, mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
+import { mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
+import { renderShortcutsModal, handleLabAndStudyAction } from './actions/lab-actions.js';
+import { handleAiAndPinAction } from './actions/ai-actions.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
 import {
@@ -28,10 +30,12 @@ async function loadProgress() {
   try {
     const data = await api('/api/student/progress');
     state.progress = data.courses || [];
+    state.progressErrorCounts = data.errorCounts || { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
     state.activity = data.activity || [];
     state.streakDays = data.streakDays || 0;
   } catch {
     state.progress = [];
+    state.progressErrorCounts = { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
     state.activity = [];
     state.streakDays = 0;
   }
@@ -411,6 +415,7 @@ function renderCmdBar() {
       <button class="btn btn-sm btn-ghost" data-action="open-cmdk" title="快速跳转课程与页面 (Ctrl+K / ⌘K)" aria-label="快速跳转">
         ${ICONS.search}<span class="cmdk-kbd" style="margin-left:4px">⌘K</span>
       </button>
+      <button class="btn btn-sm btn-ghost" data-action="open-shortcuts" title="键盘快捷键速查 (?)" aria-label="快捷键速查">?</button>
       <button class="btn btn-sm btn-ghost notif-bell ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications" aria-label="站内提醒" title="站内提醒">
         ${ICONS.bell}${unread ? `<span class="bell-badge">${unread}</span>` : ''}
       </button>
@@ -610,7 +615,7 @@ function render() {
     root.innerHTML = renderEntry();
   } else {
     syncHash();
-    root.innerHTML = renderShell() + renderBookModal() + renderGuideModal() + renderCmdkModal();
+    root.innerHTML = renderShell() + renderBookModal() + renderGuideModal() + renderCmdkModal() + renderShortcutsModal();
     if (state.nav === 'courses' && state.subview === 'list') renderExerciseItems();
   }
 
@@ -789,74 +794,9 @@ root.addEventListener('click', async (event) => {
     }
   }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
-  if (action === 'open-lab') {
-    event.preventDefault();
-    event.stopPropagation();
-    const courseCode = el.dataset.course || state.course || state.exercise?.courseId || '';
-    if (openLabFromTrigger({ kind: el.dataset.labKind || '', raw: el.dataset.labRaw || '', courseCode })) {
-      render();
-      document.getElementById('interactive-lab-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-    return;
-  }
-  if (action === 'toggle-lab') {
-    if (state.lab?.open) {
-      state.lab.open = false;
-      stopLabCanvas();
-      render();
-    } else if (openLabFromTrigger({ kind: 'course', raw: '', courseCode: el.dataset.course || state.course || state.exercise?.courseId || '' })) {
-      render();
-      document.getElementById('interactive-lab-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-    return;
-  }
-  if (action === 'close-lab') {
-    state.lab.open = false;
-    stopLabCanvas();
-    render();
-    return;
-  }
-  if (action === 'lab-mode') {
-    state.lab.engine = el.dataset.engine || state.lab.engine;
-    state.lab.mode = el.dataset.mode || state.lab.mode;
-    state.lab.step = 0;
-    state.lab.p1 = 50;
-    state.lab.p2 = 50;
-    render();
-    return;
-  }
-  if (action === 'lab-play') {
-    state.lab.playing = !state.lab.playing;
-    render();
-    return;
-  }
-  if (action === 'lab-step') {
-    state.lab.playing = false;
-    state.lab.step = (state.lab.step || 0) + 1;
-    render();
-    return;
-  }
-  if (action === 'lab-reset') {
-    state.lab.p1 = 50;
-    state.lab.p2 = 50;
-    state.lab.step = 0;
-    state.lab.playing = true;
-    render();
-    return;
-  }
-  if (action === 'lab-copy-tex') {
-    const rawTex = state.lab?.raw || '';
-    const box = document.getElementById('scratchpad-body');
-    const drawer = box?.closest('.scratchpad-drawer');
-    if (drawer) drawer.open = true;
-    if (box && rawTex) {
-      const wrapped = rawTex.includes('$') ? rawTex : `$${rawTex}$`;
-      box.value = box.value.trim() ? `${box.value}\n${wrapped}` : wrapped;
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-      toast('已填入演算草稿纸');
-    }
-    return;
-  }
+  if (action === 'filter-progress-tag') { state.progressTagFilter = el.dataset.tag || 'all'; render(); return; }
+  if (await handleLabAndStudyAction(action, el, event, { render, withBusy })) return;
+  if (await handleAiAndPinAction(action, el, { render, withBusy, loadAiConfig })) return;
   if (action === 'print-study-sheet') { window.print(); return; }
   if (action === 'open-guide') { await openGuide(Number(el.dataset.kp)); return; }
   if (action === 'close-guide') {
@@ -953,75 +893,6 @@ root.addEventListener('click', async (event) => {
     render();
     return;
   }
-  if (action === 'ai-toggle-key') {
-    syncAiDraftFromDom();
-    state.aiKeyVisible = !state.aiKeyVisible;
-    render();
-    return;
-  }
-  if (action === 'ai-fetch-models') {
-    const draft = syncAiDraftFromDom();
-    const payload = {
-      provider: draft.provider,
-      protocol: draft.protocol,
-      baseUrl: draft.baseUrl.trim(),
-      apiKey: (draft.apiKey || '').trim(),
-    };
-    await withBusy(el, async () => {
-      const res = await api('/api/student/ai-config/models', { method: 'POST', body: payload });
-      if (res.ok && Array.isArray(res.models)) {
-        state.aiFetchedModels = res.models;
-        toast(`已拉取 ${res.models.length} 个可用模型`);
-      } else {
-        toast(res.reason || '拉取模型列表失败', 'error');
-      }
-      render();
-    });
-    return;
-  }
-  if (action === 'save-pin') {
-    const pin = document.getElementById('pin-input')?.value.trim() || '';
-    const currentPin = document.getElementById('current-pin-input')?.value.trim() || '';
-    if (state.learner?.hasPin && !currentPin) { toast('请先输入当前正在使用的保护口令', 'error'); return; }
-    if (pin.length < 4) { toast('保护口令至少需要 4 位字符', 'error'); return; }
-    await withBusy(el, async () => {
-      const res = await api('/api/student/pin', { method: 'POST', body: { pin, currentPin } });
-      state.learner = res.learner;
-      toast('保护口令已更新');
-      render();
-    });
-    return;
-  }
-  if (action === 'clear-pin') {
-    const currentPin = document.getElementById('current-pin-input')?.value.trim() || '';
-    if (state.learner?.hasPin && !currentPin) { toast('请先输入当前正在使用的保护口令', 'error'); return; }
-    await withBusy(el, async () => {
-      const res = await api('/api/student/pin', { method: 'POST', body: { pin: '', currentPin } });
-      state.learner = res.learner;
-      toast('已关闭保护口令');
-      render();
-    });
-    return;
-  }
-  if (action === 'copy-recovery-card') {
-    const code = state.learner?.code || '';
-    if (!code) { toast('当前还没有通行码', 'error'); return; }
-    const card = [
-      '=== 大学新生 AI 陪练 · 通行码恢复卡 ===',
-      `匿名通行码：${code}`,
-      `保护口令状态：${state.learner?.hasPin ? '已开启（登录时需核对口令）' : '未开启（建议在隐私页设置）'}`,
-      `访问地址：${window.location.origin}/`,
-      `导出时间：${new Date().toLocaleString('zh-CN')}`,
-      '提示：请妥善保存在备忘录或密码管理器中，切勿公开分享。',
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(card);
-      toast('通行码恢复卡已复制到剪贴板');
-    } catch {
-      toast(`通行码：${code}`, 'info');
-    }
-    return;
-  }
   if (action === 'ask-new') { state.activeCustomId = null; render(); return; }
   if (action === 'ask-open') { state.activeCustomId = Number(el.dataset.id); render(); return; }
   if (action === 'ask-create') {
@@ -1066,105 +937,6 @@ root.addEventListener('click', async (event) => {
       toast('太棒了！已归档为已独立解决');
       render();
       burstSparkles(el);
-    });
-    return;
-  }
-  if (action === 'ai-group') {
-    state.aiProviderGroup = el.dataset.group || 'all';
-    render();
-    return;
-  }
-  if (action === 'ai-pick-provider') {
-    const p = (state.aiConfigData?.providers || []).find((item) => item.id === el.dataset.id);
-    if (p) {
-      const saved = state.aiConfigData?.config;
-      const sameAsSaved = saved && saved.provider === p.id;
-      state.aiDraft = {
-        provider: p.id,
-        protocol: p.protocol || 'openai',
-        baseUrl: sameAsSaved ? saved.baseUrl : (p.baseUrl || ''),
-        model: sameAsSaved ? saved.model : (p.models?.[0] || ''),
-        enabled: true,
-      };
-      state.aiTestResult = null;
-      render();
-    }
-    return;
-  }
-  if (action === 'ai-pick-model') {
-    const m = el.dataset.model || '';
-    const draft = syncAiDraftFromDom();
-    draft.model = m;
-    render();
-    return;
-  }
-  if (action === 'ai-test') {
-    const draft = syncAiDraftFromDom();
-    const payload = {
-      provider: draft.provider,
-      protocol: draft.protocol,
-      baseUrl: draft.baseUrl.trim(),
-      model: draft.model.trim(),
-      apiKey: (draft.apiKey || '').trim(),
-    };
-    await withBusy(el, async () => {
-      const res = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
-      state.aiTestResult = res;
-      if (res.config && state.aiConfigData) state.aiConfigData.config = res.config;
-      toast(res.ok ? `检验通过（${res.latencyMs} ms）` : (res.message || '配置检验未通过'), res.ok ? '' : 'error');
-      render();
-    });
-    return;
-  }
-  if (action === 'ai-save-and-test') {
-    const payload = {
-      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
-      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
-      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
-      model: document.getElementById('ai-model')?.value.trim() || '',
-      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
-      enabled: Boolean(document.getElementById('ai-enabled')?.checked),
-    };
-    await withBusy(el, async () => {
-      const savedRes = await api('/api/student/ai-config', { method: 'PUT', body: payload });
-      if (savedRes.config?.enabled && state.learner) state.learner.consentModel = true;
-      const testRes = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
-      state.aiTestResult = testRes;
-      await loadAiConfig();
-      state.aiDraft = null;
-      toast(testRes.ok ? `已保存并检验通过（${testRes.latencyMs} ms）` : `已保存，但检验未通过：${testRes.message}`, testRes.ok ? '' : 'error');
-      render();
-    });
-    return;
-  }
-  if (action === 'ai-save') {
-    const payload = {
-      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
-      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
-      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
-      model: document.getElementById('ai-model')?.value.trim() || '',
-      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
-      enabled: Boolean(document.getElementById('ai-enabled')?.checked),
-    };
-    await withBusy(el, async () => {
-      const res = await api('/api/student/ai-config', { method: 'PUT', body: payload });
-      if (res.config?.enabled && state.learner) state.learner.consentModel = true;
-      await loadAiConfig();
-      state.aiDraft = null;
-      toast('AI API 配置已加密保存并启用');
-      render();
-    });
-    return;
-  }
-  if (action === 'ai-delete') {
-    if (!window.confirm('确认清除已保存的个人 AI API 配置与密钥？')) return;
-    await withBusy(el, async () => {
-      await api('/api/student/ai-config', { method: 'DELETE' });
-      await loadAiConfig();
-      state.aiDraft = null;
-      state.aiTestResult = null;
-      toast('已清除个人 AI API 配置');
-      render();
     });
     return;
   }
@@ -1410,11 +1182,13 @@ root.addEventListener('click', async (event) => {
       }
       state.attempt = { ...data.attempt, body: data.attempt.body ?? body };
       clearDraft(`first:${state.exercise.id}`);
-      state.assessment = data.assessment;
+      state.assessment = data.assessment || null;
       state.turns = data.turns || (data.turn ? [data.turn] : []);
-      state.corrections = [];
-      state.reference = null;
+      state.corrections = data.corrections || [];
+      state.reference = data.reference || null;
       state.summary = null;
+      state.lab.open = false;
+      stopLabCanvas();
       state.subview = 'attempt';
       await loadProgress();
       render();
@@ -1499,6 +1273,7 @@ root.addEventListener('click', async (event) => {
     const text = document.getElementById('favorite-text')?.value.trim();
     if (!text) { toast('请先输入自查问题', 'error'); return; }
     await withBusy(el, async () => {
+      if (!(await ensureShareConsent('收藏自查问题'))) return;
       await api('/api/student/favorites', { method: 'POST', body: { text, courseId: state.course || 'english' } });
       await loadFavorites();
       toast('已收藏');
@@ -1575,12 +1350,13 @@ root.addEventListener('click', async (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (state.shortcutsOpen) { event.preventDefault(); state.shortcutsOpen = false; render(); return; }
     if (state.conceptGuide || state.conceptGuideLoading) { event.preventDefault(); closeGuide(); return; }
     if (state.bookDetail) { event.preventDefault(); closeBook(); return; }
     if (state.lab?.open) { event.preventDefault(); state.lab.open = false; stopLabCanvas(); render(); return; }
     if (state.focusMode) { event.preventDefault(); state.focusMode = false; render(); return; }
   }
-  if ((event.key === 'Enter' || event.key === ' ') && document.activeElement?.classList?.contains('lab-token')) {
+  if ((event.key === 'Enter' || event.key === ' ') && document.activeElement?.matches?.('[role="button"][data-action], .lab-token')) {
     event.preventDefault();
     document.activeElement.click();
     return;
@@ -1628,6 +1404,25 @@ document.addEventListener('keydown', (event) => {
   if ((event.key === 'h' || event.key === 'H') && state.nav === 'courses' && state.subview === 'attempt') {
     event.preventDefault();
     root.querySelector('[data-action="hint"][data-level="1"]')?.click();
+    return;
+  }
+  // ? 键开关快捷键速查表
+  if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    state.shortcutsOpen = !state.shortcutsOpen;
+    render();
+    return;
+  }
+  // L 键开关动态原理沙盒
+  if ((event.key === 'l' || event.key === 'L') && !event.ctrlKey && !event.metaKey && !event.altKey && state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt')) {
+    event.preventDefault();
+    root.querySelector('[data-action="toggle-lab"]')?.click();
+    return;
+  }
+  // N 键在解锁参考答案后直接跳至下一未做题
+  if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey && !event.altKey && state.nav === 'courses' && state.subview === 'attempt' && state.reference) {
+    const nextBtn = root.querySelector('.reference-panel [data-action="open-exercise"]');
+    if (nextBtn) { event.preventDefault(); nextBtn.click(); }
   }
 });
 

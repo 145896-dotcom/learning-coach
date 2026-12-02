@@ -33,6 +33,9 @@ export function toggleTheme() {
     btn.setAttribute('title', next === 'dark' ? '切换浅色模式' : '切换深色模式');
     btn.dataset.themeState = next;
   });
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('lc:themechange', { detail: { theme: next } }));
+  }
   return next;
 }
 

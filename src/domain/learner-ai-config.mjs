@@ -106,15 +106,21 @@ export function saveLearnerAiConfig(db, learnerId, input = {}) {
   if (!model) return { ok: false, reason: '请填写要使用的模型名称' };
 
   const existing = db.prepare('SELECT * FROM learner_ai_configs WHERE learner_id = ?').get(learnerId);
+  const sameProvider = Boolean(existing && existing.provider === provider.id);
   const incomingKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
-  let apiKeyEnc = existing?.api_key_enc || '';
-  let keyHint = existing?.key_hint || '';
+  let apiKeyEnc = sameProvider ? (existing.api_key_enc || '') : '';
+  let keyHint = sameProvider ? (existing.key_hint || '') : '';
   if (incomingKey) {
     apiKeyEnc = encryptApiKey(db, incomingKey);
     keyHint = maskApiKey(incomingKey);
   }
   if (!apiKeyEnc && !provider.keyOptional) {
-    return { ok: false, reason: `请填写 ${provider.name} 的 API Key` };
+    return {
+      ok: false,
+      reason: existing && !sameProvider
+        ? `已切换至 ${provider.name}，请填写该平台的 API Key`
+        : `请填写 ${provider.name} 的 API Key`,
+    };
   }
 
   const protocol = input.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai';
@@ -211,7 +217,8 @@ export async function verifyLearnerAiConfig(db, learnerId, input = {}, { fetchIm
   }
 
   const incomingKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
-  const apiKey = incomingKey || saved?.apiKey || (provider.keyOptional ? 'local-no-key' : '');
+  const sameSavedProvider = Boolean(saved && saved.provider === provider.id);
+  const apiKey = incomingKey || (sameSavedProvider ? saved.apiKey : '') || (provider.keyOptional ? 'local-no-key' : '');
   if (!apiKey) {
     steps.push({ key: 'params', label: '参数与接口地址', ok: false, detail: `缺少 ${provider.name} 的 API Key` });
     return { ok: false, steps, message: '请先填写 API Key 再检验' };
@@ -282,7 +289,8 @@ export async function fetchAvailableModels(db, learnerId, input = {}, { fetchImp
   if (!urlCheck.ok) return { ok: false, reason: urlCheck.reason };
 
   const incomingKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
-  const apiKey = incomingKey || saved?.apiKey || (provider.keyOptional ? 'local-no-key' : '');
+  const sameSavedProvider = Boolean(saved && saved.provider === provider.id);
+  const apiKey = incomingKey || (sameSavedProvider ? saved.apiKey : '') || (provider.keyOptional ? 'local-no-key' : '');
   const protocol = input.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai';
   if (protocol === 'anthropic') {
     return { ok: true, models: provider.models || [], note: 'Anthropic 官方推荐模型列表' };

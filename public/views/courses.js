@@ -398,6 +398,7 @@ export function renderAttempt() {
             <button class="btn btn-sm" data-action="hint" data-level="1" title="快捷键 H">一级提示</button>
             <button class="btn btn-sm" data-action="hint" data-level="2">二级提示</button>
             <button class="btn btn-sm btn-ghost" data-action="worked-example" title="不泄原题答案，看一道简化同构例题拆解">看同构例题</button>
+            <button class="btn btn-sm btn-ghost" data-action="feynman-challenge" title="扮演小老师指出典型误区，检验是否真正学透">🎓 费曼反讲</button>
             <button class="btn btn-sm btn-ghost" data-action="favorite-question" ${latestQuestion ? '' : 'disabled'}>收藏此问</button>
           </div>
         </div>
@@ -422,7 +423,8 @@ export function renderAttempt() {
         <div class="field">
           <textarea id="reply-text" rows="3" aria-label="回复追问" placeholder="写下你现在的想法或改写思路，可以连续对话；卡住时可点上方「看同构例题」。">${esc(getDraft(`reply:${attempt.id}`))}</textarea>
         </div>
-        <div class="row" style="justify-content:flex-end">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <button type="button" class="btn btn-sm btn-ghost" data-action="attach-scratchpad" title="将左侧演算草稿附入回复框，请 AI 老师逐行找错">📎 带上演算草稿</button>
           <button class="btn btn-primary" data-action="send-message">发送想法</button>
         </div>` : '<div class="empty">还没有可回答的追问，先提交首次尝试。</div>'}
       </div>

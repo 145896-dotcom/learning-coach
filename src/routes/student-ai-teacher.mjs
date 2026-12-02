@@ -17,6 +17,7 @@ import {
 import {
   getOrBuildConceptGuide,
   generateWorkedExample,
+  generateFeynmanChallenge,
   appealRetestGrade,
   generateVerifiedVariant,
   buildWeeklyReport,
@@ -96,6 +97,32 @@ export default function registerAiTeacher(router) {
       source: example.source === 'ai' ? 'model' : 'rule',
     });
     return { example, turn: saved };
+  });
+
+  // 2.5 费曼反讲微挑战（Student-Teaches-AI：学生当小老师纠偏同桌误区）
+  router.post('/api/student/attempts/:id/feynman', async (ctx) => {
+    const learner = getLearner(ctx);
+    const attempt = ctx.db.prepare('SELECT * FROM attempts WHERE id = ?').get(Number(ctx.params.id));
+    if (!attempt) throw new HttpError(404, 'attempt_not_found', '没有这次作答');
+    if (attempt.learner_id !== learner.id) throw new HttpError(403, 'forbidden', '不能查看他人的作答');
+    const exRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(attempt.exercise_id);
+    if (!exRow) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    if (attempt.stage !== 'first' || exRow.role !== 'training') {
+      throw new HttpError(403, 'retest_locked', '独立留存测验不提供费曼反讲提示');
+    }
+    const exercise = parseExercise(exRow);
+    const allowModel = allowModelCall(ctx, learner);
+    const challenge = await withAiContext({ db: ctx.db, purpose: 'feynman_challenge', learnerId: learner.id }, () => (
+      generateFeynmanChallenge({ exercise, attempt, allowModel })
+    ));
+    const saved = appendTurn(ctx.db, attempt.id, {
+      kind: 'hint',
+      level: 4,
+      observation: `【费曼反讲微挑战】${challenge.misconception}`,
+      question: challenge.challengeQuestion,
+      source: challenge.source === 'ai' ? 'model' : 'rule',
+    });
+    return { challenge, turn: saved };
   });
 
   // 3. 学生对独立复测判分发起 AI 复议申诉

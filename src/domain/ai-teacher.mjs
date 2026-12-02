@@ -629,3 +629,56 @@ export function buildCourseDiagnostic(db, { learnerId, courseCode }) {
     diagnosticExercises: exercises,
   };
 }
+
+/* ---------------- 6. 费曼反讲微挑战（Student-Teaches-AI） ---------------- */
+
+const FEYNMAN_SYSTEM = `你是大学生的同桌，带着一个典型但看起来“挺有道理”的错误直觉来向学生请教这道题涉及的概念。
+规则：
+1. 绝对不要直接说出原题的正确选项或最终答案。
+2. 用 1–2 句话陈述一个新生最容易掉进去的思维误区（例如漏掉等号临界值、把局部样本扩大成全体、混淆速度与速率、误解条件概率分母等）。
+3. 提出 1 个简短反问，请学生用自己的话反驳你并讲懂核心原因。
+只输出 JSON：{"misconception":"迷糊同桌的典型错误直觉（1-2句）","challengeQuestion":"请学生反驳纠偏的问题（1句）"}`;
+
+export async function generateFeynmanChallenge({ exercise, attempt, allowModel = false, fetchImpl } = {}) {
+  const title = exercise?.title || '这道题';
+  const kind = exercise?.kind || 'open';
+  const mat = String(exercise?.material || '').slice(0, 400);
+
+  if (allowModel && modelStatus().configured) {
+    try {
+      const payload = await requestJson({
+        system: FEYNMAN_SYSTEM,
+        user: `题目：${title}\n题面：${mat}\n学生已写尝试：${String(attempt?.body || '').slice(0, 200)}\n请生成一个费曼反讲误区提问 JSON。`,
+        timeoutMs: config.ai.timeoutMs,
+        fetchImpl,
+      });
+      if (payload && typeof payload.misconception === 'string' && typeof payload.challengeQuestion === 'string') {
+        return {
+          misconception: payload.misconception.trim().slice(0, 400),
+          challengeQuestion: payload.challengeQuestion.trim().slice(0, 240),
+          source: 'ai',
+        };
+      }
+    } catch { /* fallback */ }
+  }
+
+  const ruleMap = {
+    program: {
+      misconception: '迷糊同桌说：“写边界条件时，我觉得 `>` 和 `>=` 也就差一个数，大多数测试数据都能跑通，没必要专门测临界值和空数组吧？”',
+      challengeQuestion: '如果你当小老师，怎么用 1 个具体的临界反例说服他必须严格区分等号或空集？',
+    },
+    english: {
+      misconception: '迷糊同桌说：“既然调查里超过一半同学同意延长开放，那我直接写 Everyone wants the library open all night 更有说服力，不算夸大吧？”',
+      challengeQuestion: '请用 1–2 句话指出他这句话里哪两处超出了原始调查数据的边界？',
+    },
+    numeric: {
+      misconception: '迷糊同桌说：“只要把题里给的数字直接代进最熟的公式算出来就行，方向、正负号和单位换算大概差不多就够了。”',
+      challengeQuestion: '结合「' + title + '」，怎么用一句话讲清楚忽略方向、符号或临界定义为什么会导致结果本质出错？',
+    },
+  };
+  const fallback = ruleMap[kind] || {
+    misconception: `迷糊同桌说：“关于「${title}」，我觉得只要记住一个表面结论就行，题干里那些限定条件或前提假设其实不影响判断。”`,
+    challengeQuestion: '如果由你给他讲懂这道题，哪一个前提条件或反例最能一针见血地纠正他的误区？',
+  };
+  return { ...fallback, source: 'rule' };
+}

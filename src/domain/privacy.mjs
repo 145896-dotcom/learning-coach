@@ -128,6 +128,7 @@ function deleteLearnerRows(db, learner) {
     db.prepare('DELETE FROM review_logs WHERE review_item_id IN (SELECT id FROM review_items WHERE learner_id = ?)').run(learner.id);
   }
   if (hasTable(db, 'review_items')) db.prepare('DELETE FROM review_items WHERE learner_id = ?').run(learner.id);
+  if (hasTable(db, 'ai_usage')) db.prepare('UPDATE ai_usage SET learner_id = NULL WHERE learner_id = ?').run(learner.id);
   const counts = {
     attempts: db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE learner_id = ?').get(learner.id).n,
   };

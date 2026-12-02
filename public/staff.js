@@ -1,5 +1,6 @@
 import { ICONS } from './lib/icons.js';
 import { themeToggleButton } from './lib/theme.js';
+import { esc, fmtTime, toLocalInput, pct, renderSignificanceHint, hasUnbalancedDollar, staffPreviewRichText } from './staff/helpers.js';
 
 const root = document.getElementById('root');
 const toastEl = document.getElementById('toast');
@@ -62,10 +63,6 @@ async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-function esc(value) {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
 let toastTimer = null;
 function toast(message, kind = '') {
   toastEl.textContent = message;
@@ -73,24 +70,6 @@ function toast(message, kind = '') {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 3000);
 }
-
-function fmtTime(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function toLocalInput(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function pct(rate) { return rate == null ? '—' : `${(rate * 100).toFixed(1)}%`; }
 
 function stateBadge(row) {
   const map = { pass: ['badge-ok', '达标'], fail: ['badge-danger', '未达标'], missing: ['badge-warn', '缺测'], pending: ['badge-neutral', '待结案'], excluded: ['badge-neutral', '未分配'] };
@@ -342,6 +321,7 @@ async function loadOverview() {
             <div><div class="tiny muted">讲评达标</div><div class="mono" style="font-weight:650">${pct(g.commentary.rate)}</div></div>
             <div><div class="tiny muted">样例</div><div class="mono" style="font-weight:650">${c.samples.done}/${c.samples.total}</div></div>
           </div>
+          ${renderSignificanceHint(c.significance)}
           <div class="bento-foot"><span>缺测 ${g.coach.missing + g.commentary.missing}</span><span class="go">管理 →</span></div>
         </button>`;
       }).join('')}
@@ -647,7 +627,16 @@ function renderCoursePanel(courses, detail) {
         <div class="field"><span>问题</span><textarea id="ex-edit-question" rows="2" ${isDraft ? '' : 'disabled'}>${esc(editing.question)}</textarea></div>
         <div class="field"><span>作答要求</span><input type="text" id="ex-edit-requirement" value="${esc(editing.requirement)}" ${isDraft ? '' : 'disabled'}></div>
         <div class="field"><span>讲评 / 参考解析</span><textarea id="ex-edit-commentary" rows="3" ${isDraft ? '' : 'disabled'}>${esc(editing.commentary)}</textarea></div>
-        ${isDraft ? `<div class="row" style="justify-content:flex-end">
+        <div class="staff-preview-box" id="ex-live-preview">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <span class="tiny muted">学生端实时排版预览（支持 $LaTeX$ 公式与代码块）</span>
+            ${hasUnbalancedDollar(`${editing.material}\n${editing.question}\n${editing.commentary}`) ? '<span class="badge badge-warn">检测到未闭合的 $ 公式符</span>' : '<span class="badge badge-ok">公式语法闭合正常</span>'}
+          </div>
+          <div style="font-weight:620;margin-bottom:6px">${esc(editing.title)}</div>
+          <div class="material-box">${staffPreviewRichText(editing.material)}</div>
+          ${editing.question ? `<p class="small" style="margin:8px 0 0">${staffPreviewRichText(editing.question)}</p>` : ''}
+        </div>
+        ${isDraft ? `<div class="row" style="justify-content:flex-end;margin-top:12px">
           <button class="btn btn-primary" data-action="save-exercise" data-id="${editing.id}">保存修改</button>
         </div>` : ''}
       </div>` : '';
@@ -922,8 +911,16 @@ root.addEventListener('click', async (event) => {
   if (!el) return;
   const action = el.dataset.action;
 
-  if (action === 'toggle-rail') { state.railOpen = !state.railOpen; renderShell(); await loadTab(); return; }
-  if (action === 'close-rail') { state.railOpen = false; renderShell(); await loadTab(); return; }
+  if (action === 'toggle-rail') {
+    state.railOpen = !state.railOpen;
+    document.querySelector('.workspace')?.classList.toggle('rail-open', state.railOpen);
+    return;
+  }
+  if (action === 'close-rail') {
+    state.railOpen = false;
+    document.querySelector('.workspace')?.classList.toggle('rail-open', false);
+    return;
+  }
 
   if (action === 'logout') { await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {}); state.user = null; renderLogin(); return; }
   if (action === 'open-course') { state.course = el.dataset.code; state.tab = 'course'; state.courseSub = 'packs'; state.insightsExercise = null; renderShell(); await loadTab(); return; }
@@ -1129,6 +1126,25 @@ root.addEventListener('click', async (event) => {
 
 root.addEventListener('change', async (event) => {
   if (event.target.id === 'staff-course-select') { state.course = event.target.value; await loadTab(); }
+});
+
+root.addEventListener('input', (event) => {
+  if (!['ex-edit-title', 'ex-edit-material', 'ex-edit-question', 'ex-edit-requirement', 'ex-edit-commentary'].includes(event.target.id)) return;
+  const preview = document.getElementById('ex-live-preview');
+  if (!preview) return;
+  const title = document.getElementById('ex-edit-title')?.value || '';
+  const material = document.getElementById('ex-edit-material')?.value || '';
+  const question = document.getElementById('ex-edit-question')?.value || '';
+  const commentary = document.getElementById('ex-edit-commentary')?.value || '';
+  const unbalanced = hasUnbalancedDollar(`${material}\n${question}\n${commentary}`);
+  preview.innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <span class="tiny muted">学生端实时排版预览（支持 $LaTeX$ 公式与代码块）</span>
+      ${unbalanced ? '<span class="badge badge-warn">检测到未闭合的 $ 公式符</span>' : '<span class="badge badge-ok">公式语法闭合正常</span>'}
+    </div>
+    <div style="font-weight:620;margin-bottom:6px">${esc(title)}</div>
+    <div class="material-box">${staffPreviewRichText(material)}</div>
+    ${question ? `<p class="small" style="margin:8px 0 0">${staffPreviewRichText(question)}</p>` : ''}`;
 });
 
 root.addEventListener('submit', async (event) => {

@@ -115,11 +115,15 @@ try {
   await run(`document.querySelector('[data-action="toggle-theme"]').click(); true`);
   assert.equal(await run('document.documentElement.dataset.theme'), 'light');
 
-  // 命令面板打开与关闭
+  // 命令面板打开与关闭 + 快捷键速查弹窗打开与关闭
   await run(`document.querySelector('[data-action="open-cmdk"]').click(); true`);
   await wait('#cmdk-input');
   await run(`document.querySelector('.cmdk-backdrop').click(); true`);
   assert.equal(await run(`Boolean(document.querySelector('#cmdk-input'))`), false);
+  await run(`document.querySelector('[data-action="open-shortcuts"]').click(); true`);
+  await wait('.shortcuts-modal');
+  await run(`document.querySelector('.shortcuts-modal [data-action="close-shortcuts"]').click(); true`);
+  assert.equal(await run(`Boolean(document.querySelector('.shortcuts-modal'))`), false);
 
   // 打开课程并进入一道题，验证专注宽度 <= 840px 且存在演算草稿纸
   await run(`document.querySelector('[data-action="pick-course"]').click(); true`);

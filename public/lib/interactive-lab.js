@@ -119,9 +119,39 @@ export function inferLabSpec({ raw = '', kind = '', courseCode = '' } = {}) {
   return courseMap[c] || { engine: 'calculus', mode: 'limit' };
 }
 
+export function presetParamsFromExercise(ex, spec) {
+  const mat = `${ex?.material || ''} ${ex?.question || ''}`;
+  let p1 = 50;
+  let p2 = 50;
+  if (spec.engine === 'physics' && spec.mode === 'collision') {
+    const masses = [...mat.matchAll(/(\d+(?:\.\d+)?)\s*\\?,?\s*(?:\\mathrm\{)?kg/gi)].map((m) => Number(m[1]));
+    if (masses.length >= 2 && masses[1] > 0) {
+      const ratio = Math.max(0.5, Math.min(4, masses[0] / masses[1]));
+      p1 = Math.round(((ratio - 0.5) / 3.5) * 100);
+    }
+    if (/完全非弹性|粘在一起/.test(mat)) p2 = 0;
+    else if (/完全弹性/.test(mat)) p2 = 100;
+  } else if (spec.engine === 'physics' && spec.mode === 'transformer') {
+    const m = mat.match(/匝数之比[^\d]*(\d+(?:\.\d+)?)/);
+    if (m) p1 = Math.max(0, Math.min(100, Math.round(((Math.min(4, Number(m[1]) / 10) - 0.4) / 3.6) * 100)));
+  } else if (spec.engine === 'cs408' && spec.mode === 'stepper') {
+    if (/<=|>=/.test(mat)) p1 = 75;
+    else if (/[<>]/.test(mat)) p1 = 25;
+    if (/x\s*=\s*0/.test(mat)) p2 = 80;
+  }
+  return { p1, p2 };
+}
+
+function isAnswerRevealed() {
+  if (state.nav === 'courses' && state.subview === 'exercise') return false;
+  if (state.nav === 'courses' && state.subview === 'attempt' && !state.reference) return false;
+  return true;
+}
+
 export function openLabFromTrigger({ kind = '', raw = '', courseCode = '' } = {}) {
   if (!isLabAllowed(state)) return false;
   const spec = inferLabSpec({ kind, raw, courseCode });
+  const preset = presetParamsFromExercise(state.exercise, spec);
   state.lab = {
     open: true,
     engine: spec.engine,
@@ -129,8 +159,8 @@ export function openLabFromTrigger({ kind = '', raw = '', courseCode = '' } = {}
     raw: String(raw || '').slice(0, 180),
     playing: true,
     step: 0,
-    p1: 50,
-    p2: 50,
+    p1: preset.p1,
+    p2: preset.p2,
   };
   return true;
 }
@@ -207,11 +237,16 @@ export function renderInlineLabDrawer(courseCode = '') {
 let labRaf = 0;
 let labTime = 0;
 let chemParticles = null;
+let labThemeCleanup = null;
 
 export function stopLabCanvas() {
   if (labRaf) {
     cancelAnimationFrame(labRaf);
     labRaf = 0;
+  }
+  if (labThemeCleanup) {
+    labThemeCleanup();
+    labThemeCleanup = null;
   }
 }
 
@@ -555,8 +590,12 @@ function drawPhysics(ctx, w, h, t, p1, p2, mode, c) {
 
     ctx.fillStyle = c.warnSoft; ctx.fillRect(barX, barY + 22, 220, 12);
     ctx.fillStyle = c.warn; ctx.fillRect(barX, barY + 22, 220 * keRatio, 12);
-    ctx.fillStyle = c.ink; ctx.fillText(`碰后机械能留存 ${(keRatio * 100).toFixed(0)}%（损失 ${((1 - keRatio) * 100).toFixed(0)}%）`, barX + 230, barY + 32);
-    setCaption('拖动恢复系数 e（0=完全非弹性粘合，1=完全弹性），观察动量始终守恒而机械能损耗随 e 变化。');
+    ctx.fillStyle = c.ink;
+    const keLabel = isAnswerRevealed()
+      ? `碰后机械能留存 ${(keRatio * 100).toFixed(0)}%（损失 ${((1 - keRatio) * 100).toFixed(0)}%）`
+      : '碰后机械能留存 ?%（订正解锁参考答案后揭晓精确数值）';
+    ctx.fillText(keLabel, barX + 230, barY + 32);
+    setCaption('已按题面参数预载初始态势；拖动恢复系数 e（0=完全非弹性粘合，1=完全弹性），观察动量始终守恒而机械能损耗随 e 变化。');
     return;
   }
 
@@ -1181,10 +1220,10 @@ export function mountLabCanvas() {
   const reduced = isReducedMotion();
   let lastTs = performance.now();
 
-  const renderFrame = (now) => {
+  const drawOnce = (now) => {
     if (!canvas.isConnected || !state.lab?.open) {
       stopLabCanvas();
-      return;
+      return false;
     }
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
@@ -1216,9 +1255,18 @@ export function mountLabCanvas() {
     else if (engine === 'chemistry') drawChemistry(ctx, cssW, cssH, tEff, p1, p2, palette);
     else if (engine === 'language') drawLanguage(ctx, cssW, cssH, tEff, p1, p2, mode, step || 0, palette);
     else drawHumanities(ctx, cssW, cssH, tEff, p1, p2, mode, palette);
-
-    labRaf = requestAnimationFrame(renderFrame);
+    return true;
   };
+
+  const renderFrame = (now) => {
+    if (drawOnce(now)) {
+      labRaf = requestAnimationFrame(renderFrame);
+    }
+  };
+
+  const onTheme = () => { drawOnce(performance.now()); };
+  window.addEventListener('lc:themechange', onTheme);
+  labThemeCleanup = () => window.removeEventListener('lc:themechange', onTheme);
 
   labRaf = requestAnimationFrame(renderFrame);
 }

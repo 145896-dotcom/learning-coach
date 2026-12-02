@@ -1,4 +1,4 @@
-import { state, api, esc, toast, fmtTime, fmtDate, triggerRender } from '../lib/core.js';
+import { state, api, esc, toast, fmtTime, fmtDate, triggerRender, ensureShareConsent } from '../lib/core.js';
 
 const SHELF_LABELS = { want: '想读', reading: '在读', done: '读完' };
 const SHELF_ORDER = ['reading', 'want', 'done'];
@@ -398,6 +398,7 @@ async function refreshBookDetail() {
 export async function setShelfStatus(status) {
   const id = state.bookDetail?.book?.id;
   if (!id) return;
+  if (!(await ensureShareConsent('将教材加入书架'))) return;
   const progress = status === 'done' ? 100 : (state.bookDetail?.shelf?.progress ?? 10);
   await api(`/api/books/${id}/shelf`, { method: 'PUT', body: { status, progress } });
   toast(`已标记为「${SHELF_LABELS[status]}」`);
@@ -407,6 +408,7 @@ export async function setShelfStatus(status) {
 export async function setShelfProgress(progress) {
   const id = state.bookDetail?.book?.id;
   if (!id) return;
+  if (!(await ensureShareConsent('更新阅读进度'))) return;
   const p = Math.max(0, Math.min(100, Number(progress) || 0));
   const curStatus = state.bookDetail?.shelf?.status || 'reading';
   const nextStatus = p >= 100 ? 'done' : (curStatus === 'done' ? 'reading' : curStatus);
@@ -425,6 +427,7 @@ export async function removeFromShelf() {
 export async function borrowBook() {
   const id = state.bookDetail?.book?.id;
   if (!id) return;
+  if (!(await ensureShareConsent('开启 14 天阅读计划'))) return;
   try {
     await api(`/api/books/${id}/borrow`, { method: 'POST', body: {} });
     toast('已开启 14 天阅读计划');
@@ -452,6 +455,7 @@ export async function addBookNote() {
   const chapter = document.getElementById('book-note-chapter');
   const body = input?.value.trim() || '';
   if (!body) { toast('笔记内容不能为空', 'error'); return; }
+  if (!(await ensureShareConsent('保存阅读笔记'))) return;
   try {
     await api(`/api/books/${id}/notes`, { method: 'POST', body: { body, chapter: chapter?.value.trim() || '' } });
     toast('笔记已保存');

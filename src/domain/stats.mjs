@@ -15,6 +15,69 @@ export function gpDiffPoints(rateCoach, rateCommentary) {
   return (rateCoach - rateCommentary) * 100;
 }
 
+const LOG_FACT_CACHE = [0];
+function logFact(n) {
+  for (let i = LOG_FACT_CACHE.length; i <= n; i += 1) {
+    LOG_FACT_CACHE[i] = LOG_FACT_CACHE[i - 1] + Math.log(i);
+  }
+  return LOG_FACT_CACHE[n];
+}
+
+function logChoose(n, k) {
+  if (k < 0 || k > n) return -Infinity;
+  return logFact(n) - logFact(k) - logFact(n - k);
+}
+
+function wilsonBounds(k, n, z = 1.959963984540054) {
+  const p = k / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / denom;
+  return [Math.max(0, center - half), Math.min(1, center + half)];
+}
+
+/**
+ * 两组达标率差的统计检验（纯原生零依赖）：
+ * - 双侧 Fisher 精确检验 p 值（适合小样本到中样本对照试点）
+ * - Newcombe–Wilson 95% 置信区间（百分点）
+ */
+export function computeGroupSignificance(pass1, n1, pass2, n2) {
+  if (!n1 || !n2 || n1 < 1 || n2 < 1) return null;
+  const a = Math.max(0, Math.min(n1, Math.round(pass1)));
+  const c = Math.max(0, Math.min(n2, Math.round(pass2)));
+  const row1 = n1;
+  const row2 = n2;
+  const col1 = a + c;
+  const total = row1 + row2;
+
+  const minK = Math.max(0, col1 - row2);
+  const maxK = Math.min(row1, col1);
+  const logDenom = logChoose(total, col1);
+  const probOf = (k) => Math.exp(logChoose(row1, k) + logChoose(row2, col1 - k) - logDenom);
+  const pObs = probOf(a);
+  let pTwoSided = 0;
+  for (let k = minK; k <= maxK; k += 1) {
+    const pk = probOf(k);
+    if (pk <= pObs * (1 + 1e-9)) pTwoSided += pk;
+  }
+  const pValue = Math.min(1, Math.round(pTwoSided * 10000) / 10000);
+
+  const [l1, u1] = wilsonBounds(a, n1);
+  const [l2, u2] = wilsonBounds(c, n2);
+  const p1 = a / n1;
+  const p2 = c / n2;
+  const diff = p1 - p2;
+  const ciLow = diff - Math.sqrt(((p1 - l1) ** 2) + ((u2 - p2) ** 2));
+  const ciHigh = diff + Math.sqrt(((u1 - p1) ** 2) + ((p2 - l2) ** 2));
+  return {
+    pValue,
+    ciLowPoints: Math.round(ciLow * 1000) / 10,
+    ciHighPoints: Math.round(ciHigh * 1000) / 10,
+    significant: pValue < 0.05,
+  };
+}
+
 /**
  * 判定一名受试者当前的复测状态。
  * 状态：excluded（未分配/退出）、pending（未到点或待评分）、missing（缺测）、pass、fail。
@@ -155,6 +218,13 @@ export function courseStats(db, courseCode, now = new Date()) {
   };
 
   const diffPoints = gpDiffPoints(groups.coach.rate, groups.commentary.rate);
+  const sigBase = computeGroupSignificance(
+    groups.coach.pass, groups.coach.assigned,
+    groups.commentary.pass, groups.commentary.assigned,
+  );
+  const significance = sigBase
+    ? { ...sigBase, provisional: groups.coach.pending > 0 || groups.commentary.pending > 0 }
+    : null;
 
   const sampleRows = db.prepare('SELECT * FROM samples WHERE course_id = ?').all(courseCode);
   const sampleCounts = { total: sampleRows.length, done: 0, consistent: 0, wrongAccept: 0, wrongDeny: 0, askMismatch: 0, pending: 0 };
@@ -183,6 +253,7 @@ export function courseStats(db, courseCode, now = new Date()) {
       lateHours: config.retestLateHours,
     },
     diffPoints: diffPoints == null ? null : Math.round(diffPoints * 10) / 10,
+    significance,
     gapTarget: config.passGapPoints,
     rows,
     samples: sampleCounts,

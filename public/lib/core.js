@@ -37,8 +37,11 @@ export const state = {
   reference: null,
   favorites: [],
   progress: [],
+  progressErrorCounts: { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 },
+  progressTagFilter: 'all',
   activity: [],
   streakDays: 0,
+  shortcutsOpen: false,
   masteryOverview: null,
   masteryDetail: null,
   masteryCourse: '',
@@ -121,6 +124,21 @@ export const CAT_BY_CODE = {
 let renderHook = () => {};
 export function setRenderHook(fn) { renderHook = fn; }
 export function triggerRender() { renderHook(); }
+
+export async function ensureShareConsent(actionDesc = '保存书架、读书笔记或收藏') {
+  if (state.learner?.consentShare) return true;
+  if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    const ok = window.confirm(`${actionDesc}需要开启「匿名学习记录保存」权限（可随时在「隐私与同意」页撤回或删除）。是否开启并继续？`);
+    if (!ok) return false;
+  }
+  const saved = await api('/api/student/consent', {
+    method: 'POST',
+    body: { share: true, textVersion: state.consentTextVersion || undefined },
+  });
+  if (saved?.learner) state.learner = saved.learner;
+  else if (state.learner) state.learner.consentShare = true;
+  return true;
+}
 
 export function categoryOf(code) {
   return CAT_BY_CODE[code] || { key: 'hum', label: '公共课' };

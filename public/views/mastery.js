@@ -1,15 +1,47 @@
 import { state, esc, kindLabel, emptyStateHtml, skeletonHtml } from '../lib/core.js';
 
 export function renderProgressView() {
-  const withData = state.progress.filter((c) => c.items.length > 0);
+  const tagFilter = state.progressTagFilter || 'all';
+  const errCounts = state.progressErrorCounts || {};
+  const tagMeta = [
+    ['all', '全部记录'],
+    ['mistakes', '错题与待巩固'],
+    ['scope_missed', '审题漏限定词'],
+    ['concept_confused', '概念公式记混'],
+    ['boundary_missed', '临界值漏检'],
+    ['calc_typo', '计算或拼写笔误'],
+  ];
+  const tagLabels = {
+    scope_missed: '审题漏限定词',
+    concept_confused: '概念公式记混',
+    boundary_missed: '临界值漏检',
+    calc_typo: '计算或拼写笔误',
+  };
+  const allWithData = state.progress.filter((c) => c.items.length > 0);
+  const filteredCourses = allWithData.map((c) => ({
+    ...c,
+    items: c.items.filter((item) => {
+      if (tagFilter === 'all') return true;
+      if (tagFilter === 'mistakes') return Boolean(item.errorTag) || item.first?.verdict === 'deny' || item.corrections > 0;
+      return item.errorTag === tagFilter;
+    }),
+  })).filter((c) => c.items.length > 0);
+
   return `
   <div class="page-header">
-    <div><h1>我的进度</h1><p>查看所有课程的首次作答、订正记录与独立复测状态。</p></div>
-    ${withData.length ? '<button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>' : ''}
+    <div><h1>我的进度与考前避坑单</h1><p>查看所有课程的首次作答、订正记录与独立复测状态；按高频错因筛选即可一键打印考前 15 分钟避坑单。</p></div>
+    ${allWithData.length ? '<button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>' : ''}
   </div>
-  ${withData.length ? withData.map((c) => `
+  ${allWithData.length ? `
+  <div class="cat-pills" style="margin-bottom:14px" role="tablist" aria-label="按错因筛选避坑单">
+    ${tagMeta.map(([key, label]) => {
+      const cnt = key === 'all' ? '' : key === 'mistakes' ? '' : (errCounts[key] || 0);
+      return `<button type="button" class="cat-pill ${tagFilter === key ? 'active' : ''}" data-action="filter-progress-tag" data-tag="${key}">${label}${cnt ? `<span class="n">${cnt}</span>` : ''}</button>`;
+    }).join('')}
+  </div>` : ''}
+  ${filteredCourses.length ? filteredCourses.map((c) => `
     <div class="panel">
-      <div class="panel-head"><h3>${esc(c.name)}</h3><span class="mono tiny muted">${c.items.length} 道已练习</span></div>
+      <div class="panel-head"><h3>${esc(c.name)}</h3><span class="mono tiny muted">${c.items.length} 道</span></div>
       <div class="issue-list">
         ${c.items.map((item) => {
           if (!item.first && item.retest) {
@@ -28,18 +60,22 @@ export function renderProgressView() {
               : item.first?.verdict === 'deny'
                 ? '<span class="badge badge-warn">待订正</span>'
                 : '<span class="badge badge-info">陪练中</span>';
+          const errBadge = item.errorTag && tagLabels[item.errorTag]
+            ? `<span class="badge badge-warn">${esc(tagLabels[item.errorTag])}</span>`
+            : '';
           return `
           <button class="issue-row" data-action="resume-attempt" data-id="${item.first?.id || ''}">
             <span class="issue-code">${esc(item.code)}</span>
-            <span class="issue-title">${esc(item.title)}</span>
+            <span class="issue-title">${esc(item.title)}${tagFilter !== 'all' && item.lastCorrection ? `<span class="tiny muted" style="display:block;margin-top:2px">订正小结：${esc(item.lastCorrection)}</span>` : ''}</span>
             <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
+            ${errBadge}
             ${firstBadge}
             ${item.retest ? '<span class="badge badge-info">已复测</span>' : ''}
           </button>`;
         }).join('')}
       </div>
     </div>`).join('') : `
-    <div class="panel">${emptyStateHtml('还没有提交任何练习', '挑一门课完成 1–2 道题，这里会自动记录首答、订正与复测轨迹。', '<button class="btn btn-sm btn-primary" data-action="go-nav" data-nav="courses">去探索课程</button>')}</div>`}`;
+    <div class="panel">${emptyStateHtml(allWithData.length ? '当前错因筛选下暂无题目' : '还没有提交任何练习', allWithData.length ? '切换上方错因标签或点「全部记录」查看全部练习。' : '挑一门课完成 1–2 道题，这里会自动记录首答、订正与复测轨迹。', allWithData.length ? '<button class="btn btn-sm" data-action="filter-progress-tag" data-tag="all">查看全部记录</button>' : '<button class="btn btn-sm btn-primary" data-action="go-nav" data-nav="courses">去探索课程</button>')}</div>`}`;
 }
 
 export function renderMasteryView() {

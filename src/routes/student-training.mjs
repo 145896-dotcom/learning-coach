@@ -204,11 +204,24 @@ export default function registerTraining(router) {
 
     const loadExisting = () => ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'")
       .get(learner.id, exerciseId);
-    const formatExisting = (existing) => ({
-      attempt: { id: existing.id, body: existing.body, stage: existing.stage, createdAt: existing.created_at, alreadySubmitted: true },
-      turns: listTurns(ctx.db, existing.id),
-      alreadySubmitted: true,
-    });
+    const formatExisting = (existing) => {
+      const existingAssessment = assess(exercise, existing.body);
+      const existingCorrections = ctx.db.prepare("SELECT id, body, error_tag, created_at FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'correction' ORDER BY id")
+        .all(learner.id, exerciseId)
+        .map((c) => ({ id: c.id, body: c.body, errorTag: c.error_tag || '', createdAt: c.created_at }));
+      return {
+        attempt: { id: existing.id, body: existing.body, stage: existing.stage, createdAt: existing.created_at, alreadySubmitted: true },
+        assessment: {
+          verdict: existingAssessment.verdict,
+          findings: (existingAssessment.findings || []).map((f) => f.message),
+          detail: existingAssessment.detail,
+        },
+        turns: listTurns(ctx.db, existing.id),
+        corrections: existingCorrections,
+        reference: existingCorrections.length > 0 ? revealFor(exercise) : null,
+        alreadySubmitted: true,
+      };
+    };
 
     const existing = loadExisting();
     if (existing) return formatExisting(existing);
@@ -452,7 +465,7 @@ export default function registerTraining(router) {
     const learner = getLearner(ctx);
     const courses = ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();
     const rows = ctx.db.prepare(`
-      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.created_at, e.code, e.title, e.kind,
+      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.body, a.error_tag, a.created_at, e.code, e.title, e.kind,
              am.verdict AS metric_verdict,
              (SELECT COUNT(*) FROM coach_turns t WHERE t.attempt_id = a.id AND t.kind = 'hint') AS hints
       FROM attempts a
@@ -464,6 +477,7 @@ export default function registerTraining(router) {
 
     const byCourse = new Map();
     const dailyCounts = new Map();
+    const errorCounts = { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
     for (const row of rows) {
       const dayKey = String(row.created_at || '').slice(0, 10);
       if (dayKey) dailyCounts.set(dayKey, (dailyCounts.get(dayKey) || 0) + 1);
@@ -471,15 +485,26 @@ export default function registerTraining(router) {
       const byExercise = byCourse.get(row.course_id);
       const key = row.exercise_id;
       if (!byExercise.has(key)) {
-        byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null });
+        byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '' });
       }
       const entry = byExercise.get(key);
       if (row.stage === 'first') {
         entry.first = { id: row.id, createdAt: row.created_at, hints: row.hints, verdict: row.metric_verdict || null };
         entry.hints = row.hints;
+      } else if (row.stage === 'correction') {
+        entry.corrections += 1;
+        if (row.body) entry.lastCorrection = String(row.body).slice(0, 160);
+        if (row.error_tag && Object.hasOwn(errorCounts, row.error_tag)) {
+          entry.errorTag = row.error_tag;
+        }
+      } else if (row.stage === 'retest_first') {
+        entry.retest = { id: row.id, createdAt: row.created_at };
       }
-      else if (row.stage === 'correction') entry.corrections += 1;
-      else if (row.stage === 'retest_first') entry.retest = { id: row.id, createdAt: row.created_at };
+    }
+    for (const map of byCourse.values()) {
+      for (const item of map.values()) {
+        if (item.errorTag && Object.hasOwn(errorCounts, item.errorTag)) errorCounts[item.errorTag] += 1;
+      }
     }
 
     // 近 14 天每日活跃热力与连续学习天数（UTC 日期序列）
@@ -502,7 +527,7 @@ export default function registerTraining(router) {
       name: course.name,
       items: byCourse.has(course.code) ? [...byCourse.get(course.code).values()] : [],
     }));
-    return { courses: data, activity, streakDays };
+    return { courses: data, activity, streakDays, errorCounts };
   });
 
   router.get('/api/student/favorites', async (ctx) => {
@@ -515,6 +540,7 @@ export default function registerTraining(router) {
 
   router.post('/api/student/favorites', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再收藏自查问题');
     const text = String(ctx.body?.text ?? '').trim();
     const courseId = String(ctx.body?.courseId ?? '').trim();
     if (!text) throw new HttpError(400, 'empty_text', '请先写下要收藏的自查问题');

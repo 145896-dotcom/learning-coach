@@ -39,9 +39,12 @@ const COURSE_CHAPTER_RULES = {
 
 function enrichChapters(db) {
   const now = nowIso();
-  // 1. 清理所有课程知识点名里的「（待教师整理）」字样
+  // 1. 清理所有课程知识点名里的「（待教师整理）」与前导斜杠噪声
   db.prepare("UPDATE knowledge_points SET name = REPLACE(name, '（待教师整理）', ''), updated_at = ? WHERE name LIKE '%待教师整理%'").run(now);
   db.prepare("UPDATE knowledge_points SET name = '综合进阶练习', updated_at = ? WHERE name = '综合练习'").run(now);
+  db.prepare("UPDATE knowledge_points SET name = '综合章节精选', updated_at = ? WHERE name LIKE '/%' OR name LIKE '／%'").run(now);
+  db.prepare("UPDATE exercises SET title = REPLACE(LTRIM(title), '/ 本节习题精选', '综合章节精选') WHERE LTRIM(title) LIKE '/ 本节习题精选%'").run();
+  db.prepare("UPDATE exercises SET title = REPLACE(LTRIM(title), '/ 本节试题精选', '综合章节精选') WHERE LTRIM(title) LIKE '/ 本节试题精选%'").run();
 
   for (const [courseCode, rules] of Object.entries(COURSE_CHAPTER_RULES)) {
     const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = ? AND status = 'published' ORDER BY version_no DESC LIMIT 1").get(courseCode);
