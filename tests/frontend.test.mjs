@@ -4,11 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { state } from '../public/lib/core.js';
+import { state, richText, isLabAllowed, isInteractiveFormula } from '../public/lib/core.js';
+import { inferLabSpec, openLabFromTrigger, renderInlineLabDrawer, LAB_ENGINES } from '../public/lib/interactive-lab.js';
 import { renderTodayView } from '../public/views/today.js';
 import { renderBookModal, renderLibraryView } from '../public/views/library.js';
 import { renderMasteryView } from '../public/views/mastery.js';
-import { renderGuideModal } from '../public/views/courses.js';
+import { renderGuideModal, renderExercise, renderAttempt } from '../public/views/courses.js';
 import { renderReviewView, renderNotificationsView, renderPrivacyView } from '../public/views/review.js';
 import { renderAiConfigView } from '../public/views/ai-config.js';
 import { renderAskView } from '../public/views/ask.js';
@@ -146,6 +147,7 @@ test('前端 data-action 契约扫描：模板里声明的每个按钮动作都�
 
   const studentFiles = [
     join(ROOT, 'public', 'app.js'),
+    ...walkJs(join(ROOT, 'public', 'lib')),
     ...walkJs(join(ROOT, 'public', 'views')),
   ];
   const studentActions = collectActions(studentFiles);
@@ -158,4 +160,54 @@ test('前端 data-action 契约扫描：模板里声明的每个按钮动作都�
   const staffHandlers = collectHandlers(staffFile);
   const missingStaff = staffActions.filter((a) => !staffHandlers.has(a));
   assert.deepEqual(missingStaff, [], `教师端发现未处理的 data-action：${missingStaff.join(', ')}`);
+});
+
+test('多学科交互沙盒：公式识别过滤单字母、复测与未交卷自测防泄密静默、全引擎 HTML 闭合平衡', () => {
+  // 1. 有意义公式识别 vs 纯单字母/编号过滤
+  assert.equal(isInteractiveFormula('F = -kx'), true);
+  assert.equal(isInteractiveFormula('\\lim_{x\\to 0^-} \\frac{e^{bx}-1}{x}'), true);
+  assert.equal(isInteractiveFormula('P(A|B) = \\frac{P(AB)}{P(B)}'), true);
+  assert.equal(isInteractiveFormula('x'), false);
+  assert.equal(isInteractiveFormula('A'), false);
+  assert.equal(isInteractiveFormula('P_1'), false);
+  assert.equal(isInteractiveFormula('\\mathrm{P}_1, \\mathrm{P}_2'), false);
+
+  // 2. 防泄密门控：平时训练允许，48h 复测与未交卷限时自测静默
+  state.nav = 'courses';
+  state.subview = 'exercise';
+  state.examSession = null;
+  assert.equal(isLabAllowed(state), true);
+  assert.ok(richText('受力 $F = -kx$ 演示').includes('data-action="open-lab"'), '平时训练应渲染可点击公式');
+
+  state.nav = 'retest';
+  assert.equal(isLabAllowed(state), false);
+  assert.ok(!richText('受力 $F = -kx$ 演示').includes('data-action="open-lab"'), '48h 复测期间不得输出动态演示入口');
+
+  state.nav = 'courses';
+  state.subview = 'exam';
+  state.examSession = { id: 1, result: null };
+  assert.equal(isLabAllowed(state), false);
+  state.examSession = { id: 1, result: { total: 10, correct: 8 } };
+  assert.equal(isLabAllowed(state), true);
+
+  // 3. 跨学科推断与全 8 套引擎抽屉 HTML 闭合平衡
+  state.nav = 'courses';
+  state.subview = 'exercise';
+  state.course = 'physics';
+  assert.equal(inferLabSpec({ raw: 'F = -kx', kind: 'formula', courseCode: 'physics' }).mode, 'oscillator');
+  assert.equal(inferLabSpec({ raw: 'for (int i=0; i<5; i++)', kind: 'code', courseCode: 'programming' }).mode, 'stepper');
+  assert.equal(inferLabSpec({ raw: '【要る】', kind: 'japanese', courseCode: 'japanese' }).mode, 'japanese');
+
+  for (const [engine, meta] of Object.entries(LAB_ENGINES)) {
+    openLabFromTrigger({ kind: 'formula', raw: 'F = -kx', courseCode: 'physics' });
+    state.lab.engine = engine;
+    state.lab.mode = meta.modes[0].id;
+    assertBalancedDivs(renderInlineLabDrawer('physics'), `renderInlineLabDrawer:${engine}`);
+  }
+  state.exercise = { id: 1, code: 'PH-1', kind: 'choice', title: '振子', material: '受合外力 $F=-kx$', question: '动能变化？', options: [{ id: 'A', text: '$E_k=\\frac{1}{2}mv^2$' }], packVersionNo: 1 };
+  assertBalancedDivs(renderExercise(), 'renderExercise(withLab)');
+  state.attempt = { id: 2, body: 'A', createdAt: new Date().toISOString() };
+  state.assessment = { verdict: 'accept', findings: [] };
+  assertBalancedDivs(renderAttempt(), 'renderAttempt(withLab)');
+  state.lab.open = false;
 });

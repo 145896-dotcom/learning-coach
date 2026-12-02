@@ -912,6 +912,7 @@ test('静态扫描：Paper & Ink 响应式断点、做题专注宽度与移动�
   assert.ok(piCss.includes('.canvas.canvas-focus'), 'paper-ink.css 必须保留做题专注版式宽度限制');
   assert.ok(piCss.includes('@media (min-width: 881px)'), '桌面折叠侧栏断点应与 880px 抽屉断点一致');
   assert.ok(piCss.includes('.cat-pill {') && piCss.includes('.seg-tab'), '分类胶囊与分段选项卡必须有显式样式，防止退化为原生灰按钮');
+  assert.ok(piCss.includes('.lab-btn {') && piCss.includes('.lab-mode-pill {') && piCss.includes('.lab-code-btn {'), '交互沙盒按钮必须有显式样式，防止退化为原生灰按钮');
 });
 
 test('静态扫描：src/ 下所有相对 import 目标文件必须真实存在', async () => {

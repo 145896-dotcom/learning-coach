@@ -87,6 +87,7 @@ export const state = {
   cmdkIndex: 0,
   railOpen: false,
   railCollapsed: (() => { try { return localStorage.getItem('lc_rail_collapsed') === '1'; } catch { return false; } })(),
+  lab: { open: false, engine: '', mode: '', raw: '', playing: true, step: 0, p1: 50, p2: 50 },
 };
 
 export const COURSE_CATS = [
@@ -176,29 +177,84 @@ export function renderTex(tex, displayMode) {
   return `<code class="tex-fallback">${esc(tex)}</code>`;
 }
 
-function renderInlineText(segment) {
+export function isLabAllowed(st = state) {
+  if (!st) return true;
+  if (st.nav === 'retest') return false;
+  if (st.nav === 'courses' && st.subview === 'exam' && !st.examSession?.result) return false;
+  return true;
+}
+
+export function isInteractiveFormula(tex) {
+  const s = String(tex || '').trim();
+  if (s.length < 3) return false;
+  const stripped = s
+    .replace(/\\(?:mathrm|mathbf|mathit|text|rm)\s*\{([^{}]*)\}/g, '$1')
+    .replace(/\\,/g, '')
+    .trim();
+  // 排除纯单字母、纯数字或简单编号列表（如 x, A, P_1, P_1, P_2, 1\mu s）
+  if (/^[A-Za-z0-9\s,._^{}()\\]+$/.test(stripped) && !/[=<>+\-*/^]|\\(?:lim|int|sum|frac|dfrac|sqrt|sin|cos|tan|ln|log|to|rightarrow|le|ge|leqslant|geqslant|times|cdot|begin|det|Delta)|[PEDr]\(/.test(stripped)) {
+    return false;
+  }
+  return /[=<>+\-*/^]|\\(?:lim|int|sum|frac|dfrac|sqrt|sin|cos|tan|ln|log|to|rightarrow|le|ge|leqslant|geqslant|times|cdot|begin|det|Delta)|[PEDr]\(/.test(s);
+}
+
+function decoratePlainSegment(text, interactive) {
+  if (!interactive || !text) return esc(text);
+  const hasKana = /[\u3040-\u30ff]/.test(text);
+  const pattern = hasKana
+    ? /(【[^】]{1,24}】|f\(x\)\s*=\s*[^\s，。；]+|[A-Z]\s*=\s*\[\[[0-9,\s[\]-]+\]\]|\b(?:score|stock|late_days)\s*(?:>=|<=|!=|==|>|<)\s*-?\d+)/g
+    : /(f\(x\)\s*=\s*[^\s，。；]+|[A-Z]\s*=\s*\[\[[0-9,\s[\]-]+\]\]|\b(?:score|stock|late_days)\s*(?:>=|<=|!=|==|>|<)\s*-?\d+)/g;
+  const parts = text.split(pattern);
+  if (parts.length === 1) return esc(text);
+  return parts.map((p, idx) => {
+    if (idx % 2 === 0) return esc(p);
+    if (p.startsWith('【') && p.endsWith('】')) {
+      return `<span class="lab-token jp-token" role="button" tabindex="0" data-action="open-lab" data-lab-kind="japanese" data-lab-raw="${esc(p)}" title="点击展开日语活用与助词弧线演示">${esc(p)}</span>`;
+    }
+    const kind = /\b(?:score|stock|late_days)\b/.test(p) ? 'code' : 'formula';
+    return `<span class="lab-token tex-interactive" role="button" tabindex="0" data-action="open-lab" data-lab-kind="${kind}" data-lab-raw="${esc(p)}" title="点击展开动态原理演示">${esc(p)}</span>`;
+  }).join('');
+}
+
+function renderInlineText(segment, interactive) {
   const renderCodeAndEsc = (text) => {
-    if (!text.includes('`')) return esc(text);
+    if (!text.includes('`')) return decoratePlainSegment(text, interactive);
     const parts = text.split(/(`[^`\n]+`)/g);
-    return parts.map((p, idx) => (idx % 2 === 1 ? `<code class="inline-code">${esc(p.slice(1, -1))}</code>` : esc(p))).join('');
+    return parts.map((p, idx) => {
+      if (idx % 2 === 0) return decoratePlainSegment(p, interactive);
+      const inner = p.slice(1, -1);
+      if (interactive && /(?:&&|\|\||<=|>=|!=|==|\[|\bfor\b|\bwhile\b|->)/.test(inner)) {
+        return `<span class="lab-token" role="button" tabindex="0" data-action="open-lab" data-lab-kind="code" data-lab-raw="${esc(inner.slice(0, 180))}" title="点击展开代码与边界步进演示"><code class="inline-code">${esc(inner)}</code></span>`;
+      }
+      return `<code class="inline-code">${esc(inner)}</code>`;
+    }).join('');
   };
   if (!segment.includes('$')) return renderCodeAndEsc(segment);
   const parts = segment.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
   return parts.map((part, index) => {
     if (index % 2 === 0) return renderCodeAndEsc(part);
     const display = part.startsWith('$$');
-    return renderTex(display ? part.slice(2, -2) : part.slice(1, -1), display);
+    const tex = display ? part.slice(2, -2) : part.slice(1, -1);
+    const html = renderTex(tex, display);
+    if (interactive && isInteractiveFormula(tex)) {
+      return `<span class="lab-token tex-interactive ${display ? 'is-display' : ''}" role="button" tabindex="0" data-action="open-lab" data-lab-kind="formula" data-lab-raw="${esc(tex.slice(0, 180))}" title="点击展开公式动态演示">${html}</span>`;
+    }
+    return html;
   }).join('');
 }
 
-export function richText(value) {
+export function richText(value, opts = {}) {
   const raw = String(value ?? '');
-  if (!raw.includes('```')) return renderInlineText(raw);
+  const interactive = opts.interactive !== undefined ? Boolean(opts.interactive) : isLabAllowed(state);
+  if (!raw.includes('```')) return renderInlineText(raw, interactive);
   const blocks = raw.split(/(```[\w+-]*\r?\n[\s\S]*?```)/g);
   return blocks.map((block, index) => {
-    if (index % 2 === 0) return renderInlineText(block);
+    if (index % 2 === 0) return renderInlineText(block, interactive);
     const m = block.match(/^```([\w+-]*)\r?\n([\s\S]*?)```$/);
     const body = m ? m[2].replace(/\r?\n$/, '') : block.slice(3, -3);
+    if (interactive) {
+      return `<div class="code-block-wrap"><button type="button" class="lab-code-btn" data-action="open-lab" data-lab-kind="code" data-lab-raw="${esc(body.slice(0, 180))}" title="点击展开代码动态步进演示">▶ 动态步进演示</button><pre class="code-block"><code>${esc(body)}</code></pre></div>`;
+    }
     return `<pre class="code-block"><code>${esc(body)}</code></pre>`;
   }).join('');
 }

@@ -1,4 +1,5 @@
 import { state, esc, richText, fmtTime } from '../lib/core.js';
+import { renderLabLauncherBtn, renderInlineLabDrawer } from '../lib/interactive-lab.js';
 
 export function renderAskView() {
   const items = state.customQuestions || [];
@@ -19,9 +20,13 @@ export function renderAskView() {
       <div class="panel">
         <div class="panel-head">
           <h3>原题与你的初步尝试</h3>
-          ${active.resolved ? '<span class="badge badge-ok">已独立解决</span>' : '<span class="badge badge-info">陪练中</span>'}
+          <div class="row tight">
+            ${renderLabLauncherBtn(active.courseId || '')}
+            ${active.resolved ? '<span class="badge badge-ok">已独立解决</span>' : '<span class="badge badge-info">陪练中</span>'}
+          </div>
         </div>
         <div class="material-box">${richText(active.prompt)}</div>
+        ${renderInlineLabDrawer(active.courseId || '')}
         <div class="tiny muted" style="margin:12px 0 6px">你的初步尝试</div>
         <div class="material-box" style="border-left-color:var(--border-strong)">${richText(active.firstTry)}</div>
       </div>

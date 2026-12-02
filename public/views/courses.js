@@ -1,4 +1,5 @@
 import { state, PAGE_SIZE, COURSE_CATS, categoryOf, kindLabel, esc, richText, fmtTime, verdictBadge, getDraft } from '../lib/core.js';
+import { renderLabLauncherBtn, renderInlineLabDrawer } from '../lib/interactive-lab.js';
 
 export function renderCourseCards() {
   const kw = state.courseFilter.trim().toLowerCase();
@@ -182,7 +183,7 @@ function renderScratchpad(exerciseId) {
     <summary><span>演算草稿纸 · LaTeX 实时预览</span><span class="tiny muted">仅本机暂存，不提交判分</span></summary>
     <div class="scratchpad-body">
       <textarea id="scratchpad-body" data-ex-id="${exerciseId}" rows="3" placeholder="在这里列式、画边界条件或试写公式，例如：$\\int_0^1 x^2\\,dx = \\frac{1}{3}$ …">${esc(saved)}</textarea>
-      <div class="scratchpad-preview" id="scratchpad-preview">${saved ? richText(saved) : '<span class="tiny muted">输入文字或 $LaTeX$ 公式后，此处实时渲染预览…</span>'}</div>
+      <div class="scratchpad-preview" id="scratchpad-preview">${saved ? richText(saved) : '<span class="tiny muted">输入文字或 $LaTeX$ 公式后，此处实时渲染预览；点击带虚线的公式可直接展开动态演示…</span>'}</div>
     </div>
   </details>`;
 }
@@ -204,7 +205,10 @@ export function renderExercise() {
         <span class="badge badge-info">${esc(kindLabel(ex.kind))}</span>
         <span class="tiny mono muted">${esc(ex.code)} · v${ex.packVersionNo}</span>
       </div>
-      <button class="btn btn-sm btn-ghost" data-action="toggle-focus" title="隐藏侧边栏专注作答">${state.focusMode ? '退出专注' : '专注模式'}</button>
+      <div class="row tight">
+        ${renderLabLauncherBtn(state.course || ex.courseId)}
+        <button class="btn btn-sm btn-ghost" data-action="toggle-focus" title="隐藏侧边栏专注作答">${state.focusMode ? '退出专注' : '专注模式'}</button>
+      </div>
     </div>
     <h1 style="font-size:22px;margin-bottom:12px">${esc(ex.title)}</h1>
     ${renderLinkedBooksBar()}
@@ -212,6 +216,7 @@ export function renderExercise() {
     <div class="material-box" style="margin-top:12px">${richText(ex.material)}</div>
     <p style="margin-top:16px;font-size:15px;color:var(--ink)">${richText(ex.question)}</p>
     ${ex.requirement ? `<p class="small muted">${richText(ex.requirement)}</p>` : ''}
+    ${renderInlineLabDrawer(state.course || ex.courseId)}
 
     <div class="divider"></div>
 
@@ -282,6 +287,7 @@ export function renderAttempt() {
             <h1 style="font-size:21px;margin-top:3px">${esc(ex.title)}</h1>
           </div>
           <div class="row tight">
+            ${renderLabLauncherBtn(state.course || ex.courseId)}
             <button class="btn btn-sm btn-ghost" data-action="toggle-focus">${state.focusMode ? '退出专注' : '专注模式'}</button>
             ${verdictBadge(state.assessment?.verdict, ex.kind)}
           </div>
@@ -296,6 +302,7 @@ export function renderAttempt() {
             ${ex.question ? `<p class="small" style="margin-top:10px">${richText(ex.question)}</p>` : ''}
           </div>
         </details>` : ''}
+        ${renderInlineLabDrawer(state.course || ex.courseId)}
 
         <div class="split">
           <div>
@@ -445,6 +452,7 @@ export function renderGuideModal() {
       <div class="book-modal-section">
         <div class="section-label">核心概念</div>
         <p class="small">${richText(g.summary)}</p>
+        ${renderInlineLabDrawer(g.courseId || '')}
       </div>
 
       ${(g.keyPoints || []).length ? `

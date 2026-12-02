@@ -1,5 +1,7 @@
 import { state, PAGE_SIZE, ICONS, api, esc, richText, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
 import { themeToggleButton } from './lib/theme.js';
+import { mountHeroWaveCanvas, stopHeroWaveCanvas, animateTelemetry, burstSparkles, runWithViewTransition } from './lib/motion.js';
+import { openLabFromTrigger, mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
 import {
@@ -232,6 +234,9 @@ function resetLearnerSessionState() {
   state.railOpen = false;
   state.focusMode = false;
   state.cmdkOpen = false;
+  state.lab = { open: false, engine: '', mode: '', raw: '', playing: true, step: 0, p1: 50, p2: 50 };
+  stopLabCanvas();
+  stopHeroWaveCanvas();
 }
 
 function syncAiDraftFromDom() {
@@ -614,6 +619,10 @@ function render() {
       }
     }
   }
+
+  mountHeroWaveCanvas();
+  animateTelemetry();
+  mountLabCanvas();
 }
 
 setRenderHook(render);
@@ -628,6 +637,7 @@ async function withBusy(btn, fn) {
   let tick = null;
   if (btn) {
     btn.disabled = true;
+    btn.classList.add('is-busy-ink');
     tick = setInterval(() => {
       if (!btn.isConnected) return;
       const sec = ((Date.now() - started) / 1000).toFixed(1);
@@ -640,6 +650,7 @@ async function withBusy(btn, fn) {
     state.pending = false;
     if (btn && btn.isConnected) {
       btn.disabled = false;
+      btn.classList.remove('is-busy-ink');
       btn.textContent = origText;
     }
   }
@@ -682,7 +693,9 @@ async function openCourse(code) {
   state.exerciseKpFilter = 0;
   state.exerciseStatusFilter = 'all';
   state.exerciseLimit = PAGE_SIZE;
-  render();
+  state.lab.open = false;
+  stopLabCanvas();
+  runWithViewTransition(render);
 }
 
 async function openExercise(id) {
@@ -699,7 +712,9 @@ async function openExercise(id) {
   state.nav = 'courses';
   state.subview = 'exercise';
   state.railOpen = false;
-  render();
+  state.lab.open = false;
+  stopLabCanvas();
+  runWithViewTransition(render);
 }
 
 async function openAttempt(id) {
@@ -715,7 +730,9 @@ async function openAttempt(id) {
   state.nav = 'courses';
   state.subview = 'attempt';
   state.railOpen = false;
-  render();
+  state.lab.open = false;
+  stopLabCanvas();
+  runWithViewTransition(render);
 }
 
 root.addEventListener('click', async (event) => {
@@ -768,6 +785,74 @@ root.addEventListener('click', async (event) => {
     }
   }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
+  if (action === 'open-lab') {
+    event.preventDefault();
+    event.stopPropagation();
+    const courseCode = el.dataset.course || state.course || state.exercise?.courseId || '';
+    if (openLabFromTrigger({ kind: el.dataset.labKind || '', raw: el.dataset.labRaw || '', courseCode })) {
+      render();
+      document.getElementById('interactive-lab-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    return;
+  }
+  if (action === 'toggle-lab') {
+    if (state.lab?.open) {
+      state.lab.open = false;
+      stopLabCanvas();
+      render();
+    } else if (openLabFromTrigger({ kind: 'course', raw: '', courseCode: el.dataset.course || state.course || state.exercise?.courseId || '' })) {
+      render();
+      document.getElementById('interactive-lab-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    return;
+  }
+  if (action === 'close-lab') {
+    state.lab.open = false;
+    stopLabCanvas();
+    render();
+    return;
+  }
+  if (action === 'lab-mode') {
+    state.lab.engine = el.dataset.engine || state.lab.engine;
+    state.lab.mode = el.dataset.mode || state.lab.mode;
+    state.lab.step = 0;
+    state.lab.p1 = 50;
+    state.lab.p2 = 50;
+    render();
+    return;
+  }
+  if (action === 'lab-play') {
+    state.lab.playing = !state.lab.playing;
+    render();
+    return;
+  }
+  if (action === 'lab-step') {
+    state.lab.playing = false;
+    state.lab.step = (state.lab.step || 0) + 1;
+    render();
+    return;
+  }
+  if (action === 'lab-reset') {
+    state.lab.p1 = 50;
+    state.lab.p2 = 50;
+    state.lab.step = 0;
+    state.lab.playing = true;
+    render();
+    return;
+  }
+  if (action === 'lab-copy-tex') {
+    const rawTex = state.lab?.raw || '';
+    const box = document.getElementById('scratchpad-body');
+    const drawer = box?.closest('.scratchpad-drawer');
+    if (drawer) drawer.open = true;
+    if (box && rawTex) {
+      const wrapped = rawTex.includes('$') ? rawTex : `$${rawTex}$`;
+      box.value = box.value.trim() ? `${box.value}\n${wrapped}` : wrapped;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('已填入演算草稿纸');
+    }
+    return;
+  }
   if (action === 'print-study-sheet') { window.print(); return; }
   if (action === 'open-guide') { await openGuide(Number(el.dataset.kp)); return; }
   if (action === 'close-guide') {
@@ -976,6 +1061,7 @@ root.addEventListener('click', async (event) => {
       await loadCustomQuestions();
       toast('太棒了！已归档为已独立解决');
       render();
+      burstSparkles(el);
     });
     return;
   }
@@ -1328,6 +1414,7 @@ root.addEventListener('click', async (event) => {
       state.subview = 'attempt';
       await loadProgress();
       render();
+      if (!data.alreadySubmitted && data.assessment?.verdict === 'accept') burstSparkles(el);
     });
     return;
   }
@@ -1377,6 +1464,7 @@ root.addEventListener('click', async (event) => {
       toast(data.assessment.verdict === 'accept' ? '订正已满足可核对条件' : '订正已保存，参考答案已解锁');
       await loadProgress();
       render();
+      if (data.reference) burstSparkles(el);
     });
     return;
   }
@@ -1485,7 +1573,13 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (state.conceptGuide || state.conceptGuideLoading) { event.preventDefault(); closeGuide(); return; }
     if (state.bookDetail) { event.preventDefault(); closeBook(); return; }
+    if (state.lab?.open) { event.preventDefault(); state.lab.open = false; stopLabCanvas(); render(); return; }
     if (state.focusMode) { event.preventDefault(); state.focusMode = false; render(); return; }
+  }
+  if ((event.key === 'Enter' || event.key === ' ') && document.activeElement?.classList?.contains('lab-token')) {
+    event.preventDefault();
+    document.activeElement.click();
+    return;
   }
   if (state.bookDetail || !state.learner) return;
 
@@ -1570,6 +1664,18 @@ root.addEventListener('input', (event) => {
   if (['course-filter', 'lib-q', 'all-notes-q', 'exercise-filter'].includes(event.target.id)) {
     if (event.isComposing) return;
     triggerSearchUpdate(event.target);
+    return;
+  }
+  if (event.target.id === 'lab-p1') {
+    state.lab.p1 = Number(event.target.value) || 0;
+    const label = document.getElementById('lab-p1-val');
+    if (label) label.textContent = String(state.lab.p1);
+    return;
+  }
+  if (event.target.id === 'lab-p2') {
+    state.lab.p2 = Number(event.target.value) || 0;
+    const label = document.getElementById('lab-p2-val');
+    if (label) label.textContent = String(state.lab.p2);
     return;
   }
   if (event.target.id === 'shelf-progress-range') {
@@ -1668,6 +1774,18 @@ root.addEventListener('change', async (event) => {
   if (event.target.id === 'lib-course') { state.libraryCourse = event.target.value; refreshLibraryResults(); return; }
   if (event.target.id === 'lib-category') { state.libraryCategory = event.target.value; refreshLibraryResults(); return; }
   if (event.target.id === 'lib-kind') { state.libraryKind = event.target.value; refreshLibraryResults(); return; }
+  if (event.target.id === 'lab-p1') {
+    state.lab.p1 = Number(event.target.value) || 0;
+    const label = document.getElementById('lab-p1-val');
+    if (label) label.textContent = String(state.lab.p1);
+    return;
+  }
+  if (event.target.id === 'lab-p2') {
+    state.lab.p2 = Number(event.target.value) || 0;
+    const label = document.getElementById('lab-p2-val');
+    if (label) label.textContent = String(state.lab.p2);
+    return;
+  }
   if (event.target.id === 'shelf-progress-range') { await setShelfProgress(event.target.value); return; }
   if (event.target.id === 'retest-course-select') {
     await loadRetest(event.target.value);

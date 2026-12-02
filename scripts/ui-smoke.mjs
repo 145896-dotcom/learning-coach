@@ -103,6 +103,7 @@ try {
 
   const initTheme = await run('document.documentElement.dataset.theme');
   assert.equal(initTheme, 'light', '默认应为 Paper & Ink 浅色主题');
+  assert.equal(await run(`Boolean(document.querySelector('#hero-wave-canvas'))`), true, '首页英雄卡应挂载动态几何背景画布');
 
   // 桌面端汉堡按钮应隐藏
   const menuDisplay = await run(`getComputedStyle(document.querySelector('.mobile-menu-btn')).display`);
@@ -130,6 +131,30 @@ try {
   const crumbsBox = await run(`(() => { const el = document.querySelector('.crumbs'); const btn = document.querySelector('button.crumb'); return { h: el?.getBoundingClientRect().height || 0, bg: btn ? getComputedStyle(btn).backgroundColor : '' }; })()`);
   assert.ok(crumbsBox.h > 0 && crumbsBox.h <= 40, `顶栏面包屑应为单行且不溢出，当前高度：${crumbsBox.h}px`);
   assert.equal(crumbsBox.bg, 'rgba(0, 0, 0, 0)', '面包屑按钮不应带原生灰色背景');
+
+  // 草稿纸输入公式 -> 点击公式展开动态演示沙盒 -> 拖动滑块重绘无报错
+  await run(`(() => {
+    const pad = document.getElementById('scratchpad-body');
+    pad.closest('.scratchpad-drawer').open = true;
+    pad.value = '振子受力 $F = -kx$';
+    pad.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await wait('#scratchpad-preview .tex-interactive');
+  await run(`document.querySelector('#scratchpad-preview .tex-interactive').click(); true`);
+  await wait('#interactive-lab-drawer #lab-canvas');
+  const labInfo = await run(`(() => {
+    const c = document.getElementById('lab-canvas');
+    const r = c.getBoundingClientRect();
+    const pill = document.querySelector('.lab-mode-pill');
+    const slider = document.getElementById('lab-p1');
+    slider.value = '75';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    return { w: r.width, h: r.height, p1: document.getElementById('lab-p1-val')?.textContent, pillBg: pill ? getComputedStyle(pill).backgroundColor : '' };
+  })()`);
+  assert.ok(labInfo.w > 200 && labInfo.h >= 200, `动态沙盒画布应正常渲染，当前 ${labInfo.w}x${labInfo.h}`);
+  assert.equal(labInfo.p1, '75', '拖动参数滑块应实时更新读数');
+  assert.notEqual(labInfo.pillBg, 'rgb(239, 239, 239)', '沙盒模式按钮不应退化为原生灰底');
 
   // 2. 手机视口（375×812）：底部导航可见，点“更多”能展开完整侧栏抽屉
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });

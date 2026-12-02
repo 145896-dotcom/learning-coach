@@ -10,7 +10,7 @@ function renderRing(pct, label, sub) {
     <div class="ring-wrap">
       <svg class="ring-svg" viewBox="0 0 76 76" aria-hidden="true">
         <circle class="ring-track" cx="38" cy="38" r="${r}"/>
-        <circle class="ring-fill" cx="38" cy="38" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+        <circle class="ring-fill" cx="38" cy="38" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" data-circumference="${c.toFixed(1)}" data-target-offset="${offset.toFixed(1)}"/>
       </svg>
       <span class="ring-val">${safe}%</span>
     </div>
@@ -125,7 +125,8 @@ export function renderTodayView() {
   </div>
 
   <section class="hero-focus-card" aria-label="今日聚焦任务">
-    <div>
+    <canvas id="hero-wave-canvas" class="hero-wave-canvas" aria-hidden="true"></canvas>
+    <div class="hero-focus-body">
       <div class="hero-focus-eyebrow">${ICONS.sparkles}<span>今日聚焦 · ${esc(primaryTask.tag)}</span></div>
       <h2 class="hero-focus-title">${esc(primaryTask.title)}</h2>
       <p class="hero-focus-desc">${esc(primaryTask.desc)}</p>
@@ -164,7 +165,7 @@ export function renderTodayView() {
   <div class="metric-grid today-metrics">
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="review">
       <div class="label">今日到期复习</div>
-      <div class="val ${dueReviews.length ? 'warn-text' : ''}">${dueReviews.length}</div>
+      <div class="val ${dueReviews.length ? 'warn-text' : ''}" data-count="${dueReviews.length}">${dueReviews.length}</div>
       <div class="tiny muted">${dueReviews.length ? '点击处理错题复习' : '今日已清空'}</div>
     </button>
     <button class="metric-card metric-btn" ${openAlerts.length ? `data-action="open-retest-course" data-course="${esc(openAlerts[0].courseCode)}"` : 'data-action="go-nav" data-nav="retest"'}>
@@ -174,12 +175,12 @@ export function renderTodayView() {
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="notifications">
       <div class="label">未读提醒</div>
-      <div class="val ${unreadNotifs.length ? 'warn-text' : ''}">${unreadNotifs.length}</div>
+      <div class="val ${unreadNotifs.length ? 'warn-text' : ''}" data-count="${unreadNotifs.length}">${unreadNotifs.length}</div>
       <div class="tiny muted">${unreadNotifs.length ? '有待查收的复测提醒' : '暂无未读'}</div>
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="progress">
       <div class="label">累计练习题数</div>
-      <div class="val">${totalPracticed}</div>
+      <div class="val" data-count="${totalPracticed}">${totalPracticed}</div>
       <div class="tiny muted">查看全部作答与订正</div>
     </button>
   </div>
