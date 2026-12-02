@@ -26,7 +26,8 @@ document.addEventListener('keydown', (event) => {
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   const search = document.getElementById('course-filter')
     || document.getElementById('exercise-filter')
-    || document.getElementById('lib-query');
+    || document.getElementById('lib-q')
+    || document.getElementById('all-notes-q');
   if (search) {
     event.preventDefault();
     search.focus();

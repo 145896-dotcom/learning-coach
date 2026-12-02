@@ -300,26 +300,30 @@ export function renderAttempt() {
       </div>
 
       <div class="panel">
+        ${(() => {
+          const passedFirst = state.assessment?.verdict === 'accept';
+          return `
         <div class="panel-head">
-          <h3>提交订正</h3>
-          <span class="tiny muted">订正后解锁参考答案</span>
+          <h3>${passedFirst ? '写一句解题小结' : '提交订正'}</h3>
+          <span class="tiny muted">${passedFirst ? '提交小结后解锁完整参考解析' : '订正后解锁参考答案'}</span>
         </div>
         ${isChoice && state.assessment?.verdict === 'deny' && !(state.corrections || []).length && turns.length <= 1 ? `
         <div class="notice notice-info" style="margin-bottom:12px">
-          💡 <strong>建议先复盘再改选</strong>：在右侧「回复 AI 老师」写一句你当时选错的理由，AI 老师会帮你定位题干里的关键转折词，再改选项记忆更牢。
+          <strong>建议先复盘再改选</strong>：在右侧「回复 AI 老师」写一句你当时选错的理由，AI 老师会帮你定位题干里的关键转折词，再改选项记忆更牢。
         </div>` : ''}
         ${isChoice ? `
         <div class="stack" id="correction-options" style="margin-bottom:14px">
           ${ex.options.map((o) => `
             <label class="choice-row">
-              <input type="radio" name="correction-choice" value="${esc(o.id)}">
+              <input type="radio" name="correction-choice" value="${esc(o.id)}" ${passedFirst && o.id === attempt.body ? 'checked' : ''}>
               <span class="choice-key">${esc(o.id)}</span>
               <span>${richText(o.text)}</span>
             </label>`).join('')}
         </div>` : `
         <div class="field">
-          <textarea id="correction-body" aria-label="订正后的内容" rows="3" placeholder="改完后提交，原稿会保留在上方；订正后展示参考答案。">${esc(getDraft(`corr:${attempt.id}`))}</textarea>
+          <textarea id="correction-body" aria-label="${passedFirst ? '解题小结或补充写法' : '订正后的内容'}" rows="3" placeholder="${passedFirst ? '你已首答通过！写一句解题关键点或另一种解法，即可解锁完整解析。' : '改完后提交，原稿会保留在上方；订正后展示参考答案。'}">${esc(getDraft(`corr:${attempt.id}`))}</textarea>
         </div>`}
+        ${passedFirst ? '' : `
         <div class="row tight" style="margin:10px 0 12px;flex-wrap:wrap">
           <span class="tiny muted">错因归因（可选）：</span>
           ${[
@@ -329,10 +333,11 @@ export function renderAttempt() {
             ['calc_typo', '计算或拼写笔误'],
           ].map(([key, label]) => `
             <button type="button" class="chip chip-btn ${state.selectedErrorTag === key ? 'chip-shelf' : ''}" data-action="pick-error-tag" data-tag="${key}">${label}</button>`).join('')}
-        </div>
+        </div>`}
         <div class="row" style="justify-content:flex-end">
-          <button class="btn btn-primary" data-action="submit-correction">提交订正</button>
-        </div>
+          <button class="btn btn-primary" data-action="submit-correction">${passedFirst ? '确认并解锁解析' : '提交订正'}</button>
+        </div>`;
+        })()}
 
         ${(state.corrections || []).length ? `
         <div class="divider"></div>

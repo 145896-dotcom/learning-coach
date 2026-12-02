@@ -1128,7 +1128,56 @@ select:focus {
   }
 }
 
-/* ---------- 12. 尊重系统减少动效偏好 ---------- */
+/* ---------- 12. 连续学习热力条 & A4 打印复习单 ---------- */
+
+.streak-bar {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-bright);
+}
+
+.heat-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.heat-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.heat-cell.lv-1 { background: var(--accent-soft); border-color: var(--hero-border); }
+.heat-cell.lv-2 { background: rgba(91, 91, 214, 0.52); border-color: transparent; }
+.heat-cell.lv-3 { background: var(--accent); border-color: transparent; }
+
+@media print {
+  body { background: #ffffff !important; color: #111318 !important; }
+  .rail, .cmdbar, .mobile-tabbar, .btn, .theme-toggle, .cmdk-backdrop { display: none !important; }
+  .workspace { display: block !important; }
+  .canvas { max-width: 100% !important; padding: 0 !important; animation: none !important; }
+  .panel { box-shadow: none !important; border: 1px solid #d4d7df !important; break-inside: avoid; margin-bottom: 14px !important; }
+  .issue-row { break-inside: avoid; }
+}
+
+/* ---------- 13. 尊重系统减少动效偏好 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

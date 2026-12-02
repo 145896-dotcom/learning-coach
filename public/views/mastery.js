@@ -21,12 +21,19 @@ export function renderProgressView() {
             <span class="badge badge-info">48h 独立复测</span>
           </button>`;
           }
+          const firstBadge = item.corrections > 0
+            ? `<span class="badge badge-ok">已订正 ${item.corrections}</span>`
+            : item.first?.verdict === 'accept'
+              ? '<span class="badge badge-ok">首答通过</span>'
+              : item.first?.verdict === 'deny'
+                ? '<span class="badge badge-warn">待订正</span>'
+                : '<span class="badge badge-info">陪练中</span>';
           return `
           <button class="issue-row" data-action="resume-attempt" data-id="${item.first?.id || ''}">
             <span class="issue-code">${esc(item.code)}</span>
             <span class="issue-title">${esc(item.title)}</span>
             <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
-            ${item.corrections > 0 ? `<span class="badge badge-ok">已订正 ${item.corrections}</span>` : '<span class="badge badge-warn">待订正</span>'}
+            ${firstBadge}
             ${item.retest ? '<span class="badge badge-info">已复测</span>' : ''}
           </button>`;
         }).join('')}

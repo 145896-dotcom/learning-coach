@@ -96,6 +96,21 @@ export function renderTodayView() {
   const activeCourses = state.courses
     .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
     .slice(0, 4);
+  const activity = state.activity || [];
+  const streakDays = state.streakDays || 0;
+  const heatStripHtml = activity.length ? `
+    <div class="streak-bar" aria-label="近 14 天学习活跃记录">
+      <div class="row tight">
+        <span class="streak-badge">${ICONS.flame}<span>${streakDays ? `连续学习 ${streakDays} 天` : '今天开始新纪录'}</span></span>
+        <span class="tiny muted">近 14 天练习活跃度</span>
+      </div>
+      <div class="heat-dots" role="list">
+        ${activity.map((d) => {
+          const lv = d.count >= 5 ? 3 : d.count >= 2 ? 2 : d.count >= 1 ? 1 : 0;
+          return `<span class="heat-cell lv-${lv}" role="listitem" title="${esc(d.date)} · ${d.count} 次作答/订正"></span>`;
+        }).join('')}
+      </div>
+    </div>` : '';
 
   return `
   <div class="page-header">
@@ -118,6 +133,7 @@ export function renderTodayView() {
         ${primaryTask.actionHtml}
         <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="ask">问自己的一道题</button>
       </div>
+      ${heatStripHtml}
     </div>
     ${renderRing(ringPct, ringLabel, ringSub)}
   </section>

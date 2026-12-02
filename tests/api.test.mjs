@@ -1837,7 +1837,11 @@ test('通行码 PIN 保护、自带题目苏格拉底陪练、全局读书笔记
   assert.equal(allowed.status, 200);
   assert.equal(allowed.json.learner.code, code);
 
-  // 2. 自带题目陪练：缺初步尝试 400，带尝试 200 -> 追问 -> 解决
+  // 2. 自带题目陪练：未同意保存记录 409，同意后缺初步尝试 400，带尝试 200 -> 追问 -> 解决
+  const needConsentAsk = await s1('POST', '/api/student/custom-questions', { prompt: '求极限 lim x->0 sin(x)/x', firstTry: '我直接代入 0/0' });
+  assert.equal(needConsentAsk.status, 409);
+  assert.equal(needConsentAsk.json.error.code, 'consent_required');
+  await s1('POST', '/api/student/consent', { share: true });
   const badAsk = await s1('POST', '/api/student/custom-questions', { prompt: '求极限 lim x->0 sin(x)/x', firstTry: '' });
   assert.equal(badAsk.status, 400);
   const created = await s1('POST', '/api/student/custom-questions', { prompt: '求极限 lim x->0 sin(x)/x', firstTry: '我直接代入 0/0 算不出来' });
@@ -2040,4 +2044,32 @@ test('限时自测：明确同意、整卷计分、错题复习和到期草稿�
     db.prepare('DELETE FROM exam_sessions WHERE learner_id = (SELECT id FROM learners WHERE anon_code = ?)').run(entry.json.learner.code);
     db.prepare('DELETE FROM exercises WHERE id = ?').run(extra.lastInsertRowid);
   }
+});
+
+test('v9 回归：progress 返回首答 verdict 与 14 天活跃热力，generate-variant 校验 consent_model', async () => {
+  const s = makeClient();
+  const entry = await s('POST', '/api/student/session', {});
+  assert.equal(entry.status, 200);
+  await s('POST', '/api/student/consent', { share: true, model: false });
+
+  // 未同意外部模型时，generate-variant 必须被 409 model_consent_required 拦截
+  const kp = db.prepare("SELECT id FROM knowledge_points WHERE course_id = 'programming' LIMIT 1").get();
+  const blockedVar = await s('POST', '/api/student/ai-teacher/generate-variant', { course: 'programming', kpId: kp.id });
+  assert.equal(blockedVar.status, 409);
+  assert.equal(blockedVar.json.error.code, 'model_consent_required');
+
+  // 提交一道训练题后，progress 返回 first.verdict、14 天 activity 与 streakDays >= 1
+  const exList = await s('GET', '/api/student/exercises?course=programming');
+  const firstEx = exList.json.exercises[0];
+  const answerBody = firstEx.kind === 'choice' ? 'A' : 'score >= 60';
+  const sub = await s('POST', '/api/student/attempts', { exerciseId: firstEx.id, body: answerBody });
+  assert.equal(sub.status, 200);
+
+  const prog = await s('GET', '/api/student/progress');
+  assert.equal(prog.status, 200);
+  assert.equal(prog.json.activity.length, 14);
+  assert.ok(prog.json.streakDays >= 1);
+  const progCourse = prog.json.courses.find((c) => c.code === 'programming');
+  const progItem = progCourse.items.find((i) => i.exerciseId === firstEx.id);
+  assert.ok(progItem.first.verdict, 'progress 应包含首答 verdict 以区分首答通过与待订正');
 });

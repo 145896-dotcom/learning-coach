@@ -23,7 +23,16 @@ async function loadFavorites() {
 }
 
 async function loadProgress() {
-  try { state.progress = (await api('/api/student/progress')).courses || []; } catch { state.progress = []; }
+  try {
+    const data = await api('/api/student/progress');
+    state.progress = data.courses || [];
+    state.activity = data.activity || [];
+    state.streakDays = data.streakDays || 0;
+  } catch {
+    state.progress = [];
+    state.activity = [];
+    state.streakDays = 0;
+  }
 }
 
 async function loadPrivacy() {
@@ -170,12 +179,92 @@ async function submitExam(button) {
   });
 }
 
+async function resumeExamSession(courseCode) {
+  if (!courseCode || !state.learner?.consentShare) return;
+  const data = await api('/api/student/exam/start', {
+    method: 'POST', body: { course: courseCode, count: 10, restart: false },
+  });
+  state.course = courseCode;
+  state.nav = 'courses';
+  state.subview = 'exam';
+  state.examSession = {
+    id: data.examId,
+    course: courseCode,
+    items: data.items || [],
+    deadline: performance.now() + data.remainingMs,
+    timerLeftSec: Math.ceil(data.remainingMs / 1000),
+    drafts: data.drafts,
+    pendingDrafts: {},
+    result: data.result,
+  };
+  if (!data.result) startExamTimer();
+}
+
+function clearSessionStoragePreservePrefs() {
+  try {
+    const keepTheme = localStorage.getItem('lc_theme');
+    const keepRail = localStorage.getItem('lc_rail_collapsed');
+    localStorage.clear();
+    if (keepTheme) localStorage.setItem('lc_theme', keepTheme);
+    if (keepRail) localStorage.setItem('lc_rail_collapsed', keepRail);
+  } catch { /* ignore */ }
+}
+
+function resetLearnerSessionState() {
+  stopExamTimer();
+  state.learner = null;
+  state.privacy = null;
+  state.nav = 'today';
+  state.subview = 'grid';
+  state.course = null;
+  state.exercises = [];
+  state.books = [];
+  state.retest = null;
+  state.examSession = null;
+  state.customQuestions = [];
+  state.activeCustomId = null;
+  state.aiDraft = null;
+  state.aiTestResult = null;
+  state.aiFetchedModels = [];
+  state.aiKeyVisible = false;
+  state.activity = [];
+  state.streakDays = 0;
+  state.railOpen = false;
+  state.focusMode = false;
+  state.cmdkOpen = false;
+}
+
+function syncAiDraftFromDom() {
+  const saved = state.aiConfigData?.config;
+  const prev = state.aiDraft || {
+    provider: saved?.provider || 'deepseek',
+    protocol: saved?.protocol || 'openai',
+    baseUrl: saved?.baseUrl || '',
+    model: saved?.model || '',
+    apiKey: '',
+    enabled: saved ? saved.enabled : true,
+  };
+  const baseEl = document.getElementById('ai-base-url');
+  const modelEl = document.getElementById('ai-model');
+  const keyEl = document.getElementById('ai-api-key');
+  const enEl = document.getElementById('ai-enabled');
+  state.aiDraft = {
+    ...prev,
+    baseUrl: baseEl ? baseEl.value : prev.baseUrl,
+    model: modelEl ? modelEl.value : prev.model,
+    apiKey: keyEl ? keyEl.value : (prev.apiKey || ''),
+    enabled: enEl ? Boolean(enEl.checked) : prev.enabled,
+  };
+  return state.aiDraft;
+}
+
 async function restoreFromHash() {
   const h = window.location.hash.replace(/^#/, '');
   if (!h) return;
   const [seg, arg] = h.split('/');
   try {
     if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
+    if (seg === 'exam' && arg) { await resumeExamSession(decodeURIComponent(arg)); return; }
     if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
     if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
     const simple = ['today', 'ask', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
@@ -440,6 +529,7 @@ function syncHash() {
   let next = `#${state.nav}`;
   if (state.nav === 'courses') {
     if (state.subview === 'list' && state.course) next = `#course/${encodeURIComponent(state.course)}`;
+    else if (state.subview === 'exam' && state.course) next = `#exam/${encodeURIComponent(state.course)}`;
     else if (state.subview === 'exercise' && state.exercise) next = `#exercise/${state.exercise.id}`;
     else if (state.subview === 'attempt' && state.attempt) next = `#attempt/${state.attempt.id}`;
   }
@@ -465,8 +555,18 @@ function renderCmdkItems() {
   const courseItems = state.courses
     .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
     .map((c) => ({ label: c.name, hint: `${c.trainingCount} 道题 · ${c.code}`, action: 'pick-course', attr: `data-code="${esc(c.code)}"` }));
+  const exItems = q ? (state.exercises || [])
+    .filter((e) => `${e.code} ${e.title}`.toLowerCase().includes(q))
+    .slice(0, 6)
+    .map((e) => ({ label: `${e.code} · ${e.title}`, hint: e.attempted ? '继续订正/复盘' : '当前课程题目', action: 'open-exercise', attr: `data-id="${e.id}"` })) : [];
+  const bookItems = q ? (state.library || [])
+    .filter((b) => `${b.title} ${b.authors || ''}`.toLowerCase().includes(q))
+    .slice(0, 4)
+    .map((b) => ({ label: `《${b.title}》`, hint: b.authors || '教材库', action: 'open-book', attr: `data-id="${b.id}"` })) : [];
 
-  const matched = [...navItems, ...courseItems].filter((it) => !q || `${it.label} ${it.hint}`.toLowerCase().includes(q)).slice(0, 12);
+  const matched = [...exItems, ...bookItems, ...navItems, ...courseItems]
+    .filter((it) => !q || `${it.label} ${it.hint}`.toLowerCase().includes(q))
+    .slice(0, 12);
   if (!matched.length) return '<div class="empty" style="padding:24px 12px">没有匹配的页面或课程</div>';
   const activeIdx = Math.max(0, Math.min(state.cmdkIndex || 0, matched.length - 1));
   state.cmdkIndex = activeIdx;
@@ -660,7 +760,7 @@ root.addEventListener('click', async (event) => {
     }
     return;
   }
-  if (state.cmdkOpen && (action === 'go-nav' || action === 'pick-course' || action === 'toggle-theme')) {
+  if (state.cmdkOpen && ['go-nav', 'pick-course', 'open-exercise', 'open-book', 'toggle-theme'].includes(action)) {
     state.cmdkOpen = false;
     if (action === 'toggle-theme') {
       render();
@@ -742,6 +842,10 @@ root.addEventListener('click', async (event) => {
   if (action === 'delete-note') { await deleteBookNote(Number(el.dataset.id)); return; }
 
   if (action === 'go-nav') {
+    if (state.nav === 'ai-config' && el.dataset.nav !== 'ai-config') {
+      state.aiDraft = null;
+      state.aiKeyVisible = false;
+    }
     state.nav = el.dataset.nav;
     state.railOpen = false;
     state.focusMode = false;
@@ -761,16 +865,18 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'ai-toggle-key') {
+    syncAiDraftFromDom();
     state.aiKeyVisible = !state.aiKeyVisible;
     render();
     return;
   }
   if (action === 'ai-fetch-models') {
+    const draft = syncAiDraftFromDom();
     const payload = {
-      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
-      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
-      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
-      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
+      provider: draft.provider,
+      protocol: draft.protocol,
+      baseUrl: draft.baseUrl.trim(),
+      apiKey: (draft.apiKey || '').trim(),
     };
     await withBusy(el, async () => {
       const res = await api('/api/student/ai-config/models', { method: 'POST', body: payload });
@@ -836,6 +942,14 @@ root.addEventListener('click', async (event) => {
     if (prompt.length < 5) { toast('请先粘贴完整题目内容', 'error'); return; }
     if (firstTry.length < 2) { toast('请先写下你的初步思路或卡点', 'error'); return; }
     await withBusy(el, async () => {
+      if (!state.learner?.consentShare) {
+        const agreed = document.getElementById('ask-consent-share')?.checked;
+        if (!agreed) { toast('请先勾选同意保存自带题与引导记录', 'error'); return; }
+        const saved = await api('/api/student/consent', {
+          method: 'POST', body: { share: true, textVersion: state.consentTextVersion || undefined },
+        });
+        state.learner = saved.learner;
+      }
       const res = await api('/api/student/custom-questions', { method: 'POST', body: { prompt, firstTry, courseId } });
       await loadCustomQuestions();
       state.activeCustomId = res.item.id;
@@ -889,20 +1003,19 @@ root.addEventListener('click', async (event) => {
   }
   if (action === 'ai-pick-model') {
     const m = el.dataset.model || '';
-    const input = document.getElementById('ai-model');
-    if (input) input.value = m;
-    if (!state.aiDraft) state.aiDraft = { provider: state.aiConfigData?.config?.provider || 'deepseek', baseUrl: document.getElementById('ai-base-url')?.value || '', model: m, protocol: 'openai', enabled: true };
-    else state.aiDraft.model = m;
+    const draft = syncAiDraftFromDom();
+    draft.model = m;
     render();
     return;
   }
   if (action === 'ai-test') {
+    const draft = syncAiDraftFromDom();
     const payload = {
-      provider: state.aiDraft?.provider || state.aiConfigData?.config?.provider || 'deepseek',
-      protocol: state.aiDraft?.protocol || state.aiConfigData?.config?.protocol || 'openai',
-      baseUrl: document.getElementById('ai-base-url')?.value.trim() || '',
-      model: document.getElementById('ai-model')?.value.trim() || '',
-      apiKey: document.getElementById('ai-api-key')?.value.trim() || '',
+      provider: draft.provider,
+      protocol: draft.protocol,
+      baseUrl: draft.baseUrl.trim(),
+      model: draft.model.trim(),
+      apiKey: (draft.apiKey || '').trim(),
     };
     await withBusy(el, async () => {
       const res = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
@@ -1029,14 +1142,8 @@ root.addEventListener('click', async (event) => {
     if (String(answer || '').trim().toUpperCase() !== 'DELETE') { toast('未删除：确认文字不匹配'); return; }
     await withBusy(el, async () => {
       const data = await api('/api/student/data', { method: 'DELETE', body: { confirm: 'DELETE' } });
-      state.learner = null;
-      state.privacy = null;
-      state.nav = 'today';
-      state.subview = 'grid';
-      state.course = null;
-      state.exercises = [];
-      state.retest = null;
-      try { localStorage.clear(); } catch { /* ignore */ }
+      resetLearnerSessionState();
+      clearSessionStoragePreservePrefs();
       clearAllDrafts();
       render();
       toast(data.note || '个人数据已删除');
@@ -1319,14 +1426,9 @@ root.addEventListener('click', async (event) => {
     if (!window.confirm('退出当前编号并清除本机草稿？（已提交记录保留在服务端，用原编号可续用）')) return;
     await withBusy(el, async () => {
       await api('/api/student/session/clear', { method: 'POST', body: {} });
-      try { localStorage.clear(); } catch { /* ignore */ }
+      clearSessionStoragePreservePrefs();
       clearAllDrafts();
-      state.learner = null;
-      state.course = null;
-      state.subview = 'grid';
-      state.nav = 'today';
-      state.railOpen = false;
-      state.focusMode = false;
+      resetLearnerSessionState();
       render();
       toast('已切换退出');
     });
@@ -1486,6 +1588,7 @@ window.addEventListener('hashchange', async () => {
   if (!h) return;
   const [seg, arg] = h.split('/');
   if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
+  if (seg === 'exam' && arg) { await resumeExamSession(decodeURIComponent(arg)); render(); return; }
   if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
   if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
   const simple = ['today', 'ask', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];

@@ -314,6 +314,17 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
   if (!course || !kp) return { ok: false, reason: '课程或知识点不存在' };
   const pack = db.prepare("SELECT * FROM pack_versions WHERE course_id = ? AND status = 'published' ORDER BY version_no DESC LIMIT 1").get(courseCode);
   if (!pack) return { ok: false, reason: '该课程尚无已发布题包' };
+  if (config.mode === 'pilot' && pack.requires_signoff) {
+    return { ok: false, reason: '当前为严格签认试点模式，暂不支持学生端直接向已签认题包追加自动变式题' };
+  }
+  const existingAiCount = db.prepare(`
+    SELECT COUNT(*) AS n FROM exercises e
+    JOIN exercise_kc ek ON ek.exercise_id = e.id
+    WHERE e.pack_version_id = ? AND ek.kp_id = ? AND e.code LIKE 'AI-%'
+  `).get(pack.id, kp.id)?.n || 0;
+  if (existingAiCount >= 20) {
+    return { ok: false, reason: '该知识点的自动变式题已达上限（20 道），请先练习现有题池' };
+  }
 
   const log = (verdict, reason, exerciseId = null) => {
     db.prepare(`

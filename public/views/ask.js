@@ -83,6 +83,13 @@ export function renderAskView() {
       <span>你的初步尝试或卡点 <span class="hint">必填：至少写一句你目前想到的方向或卡在哪一步</span></span>
       <textarea id="ask-first-try" rows="3" placeholder="例如：我列出了方程，但不知道这一步边界条件怎么代入…"></textarea>
     </div>
+    ${!state.learner?.consentShare ? `
+    <div class="notice notice-info" style="margin-bottom:14px">
+      <label class="row" style="align-items:flex-start;gap:8px;flex-wrap:nowrap">
+        <input type="checkbox" id="ask-consent-share" style="margin-top:4px;flex:none" ${state.consentDraft ? 'checked' : ''}>
+        <span>同意保存这道自带题与引导记录（可随时在「隐私与同意」页导出或删除）。</span>
+      </label>
+    </div>` : ''}
     <div class="row" style="justify-content:flex-end">
       <button class="btn btn-primary" data-action="ask-create">请 AI 老师引导我</button>
     </div>

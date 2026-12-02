@@ -25,7 +25,9 @@ function renderExistingRetestItems(items) {
           <div class="row" style="justify-content:flex-end;margin-top:10px">
             ${item.appealed
               ? '<span class="badge badge-info">已申请 AI 复议</span>'
-              : `<button class="btn btn-sm btn-ghost" data-action="appeal-retest" data-id="${item.id}">对判分有疑问？申请 AI 复议</button>`}
+              : item.verdict === 'fail'
+                ? `<button class="btn btn-sm btn-ghost" data-action="appeal-retest" data-id="${item.id}">对判分有疑问？申请 AI 复议</button>`
+                : ''}
           </div>
         </div>`;
       }).join('')}

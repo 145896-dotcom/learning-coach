@@ -116,9 +116,12 @@ export default function registerAiTeacher(router) {
     return result;
   });
 
-  // 4. Maker-Checker 验算自动补题（学生自配 BYOK 豁免公用限额）
+  // 4. Maker-Checker 验算自动补题（必须同意外部模型调用；学生自配 BYOK 豁免公用限额）
   router.post('/api/student/ai-teacher/generate-variant', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_model) {
+      throw new HttpError(409, 'model_consent_required', '请先在「隐私与同意」或 AI 配置页同意使用外部 AI 模型，再生成变式题');
+    }
     const courseCode = String(ctx.body?.course || '').trim();
     const kpId = Number(ctx.body?.kpId);
     if (!courseCode || !kpId) throw new HttpError(400, 'missing_params', '请指定课程与知识点');
@@ -210,6 +213,9 @@ export default function registerAiTeacher(router) {
 
   router.post('/api/student/custom-questions', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) {
+      throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再提交自带题目');
+    }
     const prompt = String(ctx.body?.prompt || '').trim();
     const firstTry = String(ctx.body?.firstTry || '').trim();
     const courseId = String(ctx.body?.courseId || '').trim();
@@ -246,6 +252,9 @@ export default function registerAiTeacher(router) {
 
   router.post('/api/student/custom-questions/:id/message', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) {
+      throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再继续自带题对话');
+    }
     const row = ctx.db.prepare('SELECT * FROM custom_questions WHERE id = ? AND learner_id = ?').get(Number(ctx.params.id), learner.id);
     if (!row) throw new HttpError(404, 'not_found', '没有这道自带题目');
     const text = String(ctx.body?.text || '').trim();
@@ -277,6 +286,9 @@ export default function registerAiTeacher(router) {
 
   router.post('/api/student/custom-questions/:id/resolve', async (ctx) => {
     const learner = getLearner(ctx);
+    if (!learner.consent_share) {
+      throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再归档自带题目');
+    }
     const row = ctx.db.prepare('SELECT * FROM custom_questions WHERE id = ? AND learner_id = ?').get(Number(ctx.params.id), learner.id);
     if (!row) throw new HttpError(404, 'not_found', '没有这道自带题目');
     const correction = String(ctx.body?.correction || '').trim();

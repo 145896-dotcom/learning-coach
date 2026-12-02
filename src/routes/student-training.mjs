@@ -453,14 +453,20 @@ export default function registerTraining(router) {
     const courses = ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();
     const rows = ctx.db.prepare(`
       SELECT a.id, a.course_id, a.exercise_id, a.stage, a.created_at, e.code, e.title, e.kind,
+             am.verdict AS metric_verdict,
              (SELECT COUNT(*) FROM coach_turns t WHERE t.attempt_id = a.id AND t.kind = 'hint') AS hints
-      FROM attempts a JOIN exercises e ON e.id = a.exercise_id
+      FROM attempts a
+      JOIN exercises e ON e.id = a.exercise_id
+      LEFT JOIN attempt_metrics am ON am.attempt_id = a.id
       WHERE a.learner_id = ? AND a.stage IN ('first', 'correction', 'retest_first')
       ORDER BY a.id
     `).all(learner.id);
 
     const byCourse = new Map();
+    const dailyCounts = new Map();
     for (const row of rows) {
+      const dayKey = String(row.created_at || '').slice(0, 10);
+      if (dayKey) dailyCounts.set(dayKey, (dailyCounts.get(dayKey) || 0) + 1);
       if (!byCourse.has(row.course_id)) byCourse.set(row.course_id, new Map());
       const byExercise = byCourse.get(row.course_id);
       const key = row.exercise_id;
@@ -468,9 +474,27 @@ export default function registerTraining(router) {
         byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null });
       }
       const entry = byExercise.get(key);
-      if (row.stage === 'first') { entry.first = { id: row.id, createdAt: row.created_at, hints: row.hints }; entry.hints = row.hints; }
+      if (row.stage === 'first') {
+        entry.first = { id: row.id, createdAt: row.created_at, hints: row.hints, verdict: row.metric_verdict || null };
+        entry.hints = row.hints;
+      }
       else if (row.stage === 'correction') entry.corrections += 1;
       else if (row.stage === 'retest_first') entry.retest = { id: row.id, createdAt: row.created_at };
+    }
+
+    // 近 14 天每日活跃热力与连续学习天数（UTC 日期序列）
+    const now = new Date();
+    const activity = [];
+    for (let i = 13; i >= 0; i -= 1) {
+      const d = new Date(now.getTime() - i * 86400_000);
+      const key = d.toISOString().slice(0, 10);
+      activity.push({ date: key, count: dailyCounts.get(key) || 0 });
+    }
+    let streakDays = 0;
+    for (let i = activity.length - 1; i >= 0; i -= 1) {
+      if (activity[i].count > 0) streakDays += 1;
+      else if (i === activity.length - 1) continue; // 今天还没开始不打断昨天的连续记录
+      else break;
     }
 
     const data = courses.map((course) => ({
@@ -478,7 +502,7 @@ export default function registerTraining(router) {
       name: course.name,
       items: byCourse.has(course.code) ? [...byCourse.get(course.code).values()] : [],
     }));
-    return { courses: data };
+    return { courses: data, activity, streakDays };
   });
 
   router.get('/api/student/favorites', async (ctx) => {

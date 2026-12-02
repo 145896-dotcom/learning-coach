@@ -37,6 +37,8 @@ export const state = {
   reference: null,
   favorites: [],
   progress: [],
+  activity: [],
+  streakDays: 0,
   masteryOverview: null,
   masteryDetail: null,
   masteryCourse: '',

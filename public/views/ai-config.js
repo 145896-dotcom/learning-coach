@@ -15,6 +15,7 @@ export function renderAiConfigView() {
     baseUrl: saved?.baseUrl || (providers.find((p) => p.id === (saved?.provider || 'deepseek'))?.baseUrl || ''),
     model: saved?.model || (providers.find((p) => p.id === (saved?.provider || 'deepseek'))?.models?.[0] || ''),
     protocol: saved?.protocol || (providers.find((p) => p.id === (saved?.provider || 'deepseek'))?.protocol || 'openai'),
+    apiKey: '',
     enabled: saved ? saved.enabled : true,
   };
   const currentProvider = providers.find((p) => p.id === draft.provider) || providers[0] || { id: 'custom', name: '自定义', models: [], protocol: 'openai' };
@@ -111,7 +112,7 @@ export function renderAiConfigView() {
         <span style="margin:0">API Key <span class="hint">${saved && saved.hasKey && saved.provider === draft.provider ? `已加密保存（${esc(saved.keyHint)}），留空则沿用原密钥` : (currentProvider.keyOptional ? '本机模型无需密钥，可留空' : '仅加密保存在服务端，绝不回传明文')}</span></span>
         <button type="button" class="btn btn-xs btn-ghost" data-action="ai-toggle-key">${state.aiKeyVisible ? '隐藏密钥' : '显示密钥'}</button>
       </div>
-      <input id="ai-api-key" type="${state.aiKeyVisible ? 'text' : 'password'}" class="mono" value="" placeholder="${esc(currentProvider.keyPlaceholder || 'sk-...')}" autocomplete="new-password">
+      <input id="ai-api-key" type="${state.aiKeyVisible ? 'text' : 'password'}" class="mono" value="${esc(draft.apiKey || '')}" placeholder="${esc(currentProvider.keyPlaceholder || 'sk-...')}" autocomplete="new-password">
     </div>
 
     <label class="row" style="align-items:center;gap:8px;margin-bottom:16px">
