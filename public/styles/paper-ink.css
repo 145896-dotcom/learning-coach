@@ -599,7 +599,61 @@ button.crumb:hover {
   transition: width 0.5s var(--ease);
 }
 
-/* 筛选条与选项卡 */
+/* 筛选条、分类胶囊与分段选项卡 */
+.cat-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.cat-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 540;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cat-pill:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.cat-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--hero-border);
+  color: var(--accent-bright);
+  font-weight: 620;
+  box-shadow: var(--shadow-xs);
+}
+
+.cat-pill .n {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.cat-pill.active .n {
+  background: var(--surface);
+  color: var(--accent-bright);
+}
+
 .seg-group {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -607,15 +661,31 @@ button.crumb:hover {
   border-radius: var(--radius-sm);
 }
 
-.seg-btn {
+.seg-btn,
+.seg-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
   color: var(--muted);
-  font-weight: 520;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 540;
   border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.seg-btn.active {
+.seg-btn:hover,
+.seg-tab:hover {
+  color: var(--ink);
+}
+
+.seg-btn.active,
+.seg-tab.active {
   background: var(--surface);
   color: var(--ink);
+  font-weight: 600;
   box-shadow: var(--shadow-xs);
 }
 
