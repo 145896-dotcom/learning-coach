@@ -34,6 +34,7 @@
     "reset": "node src/scripts/reset.mjs",
     "backup": "node src/scripts/backup.mjs",
     "restore": "node src/scripts/restore.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:exam-browser": "node scripts/exam-browser-smoke.mjs"
   }
 }

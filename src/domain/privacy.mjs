@@ -99,6 +99,17 @@ export function exportLearnerData(db, learnerId) {
     notifications,
     customQuestions,
     courseMilestones,
+    examSessions: db.prepare(`
+      SELECT course_id, exercise_ids, started_at_ms, deadline_at_ms, drafts_json, result_json
+      FROM exam_sessions WHERE learner_id = ? ORDER BY id
+    `).all(learnerId).map((row) => ({
+      courseId: row.course_id,
+      exerciseIds: JSON.parse(row.exercise_ids),
+      startedAt: new Date(row.started_at_ms).toISOString(),
+      deadlineAt: new Date(row.deadline_at_ms).toISOString(),
+      drafts: JSON.parse(row.drafts_json),
+      result: JSON.parse(row.result_json),
+    })),
     aiConfig,
   };
 }

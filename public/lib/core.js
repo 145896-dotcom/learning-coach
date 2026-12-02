@@ -80,6 +80,8 @@ export const state = {
   exerciseLimit: PAGE_SIZE,
   selectedErrorTag: '',
   examSession: null,
+  cmdkOpen: false,
+  cmdkQuery: '',
   railOpen: false,
   railCollapsed: (() => { try { return localStorage.getItem('lc_rail_collapsed') === '1'; } catch { return false; } })(),
 };

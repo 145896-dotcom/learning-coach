@@ -203,6 +203,17 @@ export function studentMasteryDetail(db, learnerId, courseCode) {
     WHERE m.learner_id = ? AND k.course_id = ?
   `).all(learnerId, courseCode);
   const byKp = new Map(masteryRows.map((row) => [row.kp_id, row]));
+  const latestEvidence = db.prepare(`
+    SELECT kp_id, kind, score, stage FROM (
+      SELECT m.kp_id, m.kind, m.score, a.stage,
+             ROW_NUMBER() OVER (PARTITION BY m.kp_id, m.kind ORDER BY a.created_at DESC, a.id DESC) AS recency
+      FROM mastery_events m
+      JOIN attempts a ON a.id = m.attempt_id
+      JOIN knowledge_points k ON k.id = m.kp_id
+      WHERE m.learner_id = ? AND k.course_id = ?
+    ) WHERE recency = 1
+  `).all(learnerId, courseCode);
+  const latestByKpAndKind = new Map(latestEvidence.map(({ kp_id, kind, score, stage }) => [`${kp_id}:${kind}`, { score, stage }]));
   const nextExStmt = db.prepare(`
     SELECT e.id FROM exercise_kc ek
     JOIN exercises e ON e.id = ek.exercise_id
@@ -224,11 +235,13 @@ export function studentMasteryDetail(db, learnerId, courseCode) {
       nextExerciseId: nextEx?.id || null,
       independent: {
         state: masteryState(row),
+        latest: latestByKpAndKind.get(`${kp.id}:independent`) ?? null,
         // 没有证据时不显示“50%”这种看起来像结论的数字
         scorePct: independentCount > 0 ? scorePct(row.independent_theta) : null,
         evidenceCount: independentCount,
       },
       scaffold: {
+        latest: latestByKpAndKind.get(`${kp.id}:scaffolded`) ?? null,
         scorePct: scaffoldCount > 0 ? scorePct(row.scaffold_theta) : null,
         evidenceCount: scaffoldCount,
       },

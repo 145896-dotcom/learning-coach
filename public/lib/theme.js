@@ -36,8 +36,20 @@ export function toggleTheme() {
   return next;
 }
 
+let bound = false;
+
 export function initTheme() {
   applyTheme(resolveTheme());
+  if (!bound && typeof document !== 'undefined') {
+    bound = true;
+    document.addEventListener('click', (event) => {
+      const toggleBtn = event.target && event.target.closest ? event.target.closest('[data-action="toggle-theme"]') : null;
+      if (toggleBtn) {
+        event.preventDefault();
+        toggleTheme();
+      }
+    });
+  }
 }
 
 export function themeToggleButton(extraClass = '') {

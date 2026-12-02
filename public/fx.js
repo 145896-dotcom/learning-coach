@@ -15,14 +15,6 @@ document.addEventListener('pointermove', (event) => {
   el.style.setProperty('--my', `${event.clientY - rect.top}px`);
 }, { passive: true });
 
-document.addEventListener('click', (event) => {
-  const toggleBtn = event.target && event.target.closest ? event.target.closest('[data-action="toggle-theme"]') : null;
-  if (toggleBtn) {
-    event.preventDefault();
-    toggleTheme();
-  }
-});
-
 document.addEventListener('keydown', (event) => {
   if (event.altKey && (event.key === 't' || event.key === 'T')) {
     event.preventDefault();

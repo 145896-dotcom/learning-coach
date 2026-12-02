@@ -630,7 +630,7 @@ test('知识点派生：标题前缀归一化与噪声回退', async () => {
 });
 
 test('掌握度：独立轨与支架轨互不推动，门限与改判幂等', async () => {
-  const { recordScaffoldedEvidence, recordIndependentEvidence, recomputeMastery } = await import('../src/domain/mastery.mjs');
+  const { recordScaffoldedEvidence, recordIndependentEvidence, recomputeMastery, studentMasteryDetail } = await import('../src/domain/mastery.mjs');
   const db = openDatabase({ file: ':memory:' });
   db.exec('PRAGMA foreign_keys = OFF;');
   db.prepare("INSERT INTO courses (code, name, status, summary, owner_role, sort_order) VALUES ('cm','掌握度课','live','','',1)").run();
@@ -700,6 +700,12 @@ test('掌握度：独立轨与支架轨互不推动，门限与改判幂等', as
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mastery_events WHERE learner_id = ?').get(learner).n, 4, '1 条支架 + 3 条独立');
   const replay = recomputeMastery(db, learner, kp);
   assert.equal(replay.independentCount, 3);
+  const latestRetest = db.prepare("SELECT id FROM attempts WHERE learner_id = ? AND stage = 'retest_first' ORDER BY created_at DESC LIMIT 1").get(learner);
+  db.prepare("UPDATE scores SET k = 0, verdict = 'fail' WHERE attempt_id = ?").run(latestRetest.id);
+  recordIndependentEvidence(db, latestRetest.id);
+  const detail = studentMasteryDetail(db, learner, 'cm').kps[0];
+  assert.deepEqual(detail.scaffold.latest, { score: 1, stage: 'first' });
+  assert.deepEqual(detail.independent.latest, { score: 0, stage: 'retest_first' });
   db.close();
 });
 
@@ -887,4 +893,35 @@ test('FSRS：评分与间隔阶梯纯函数', async () => {
   assert.equal(hard.stability, 2);
   assert.ok(hard.intervalDays >= 1 && hard.intervalDays <= 7);
   assert.equal(scheduleReview({ stability: 99, rating: 3 }).stability, 4, '稳定度封顶');
+});
+
+test('静态扫描：public/app.css（非打印样式）不得残留硬编码暗色值', async () => {
+  const fs = await import('node:fs');
+  const css = fs.readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
+  const withoutPrint = css.replace(/@media\s+print\s*\{[\s\S]*?\n\}/g, '');
+  const hits = withoutPrint.match(/rgba\(255,\s*255,\s*255|#c7d2fe|#0a0b10|#09090b|rgba\(129,\s*140,\s*248/gi) || [];
+  assert.deepEqual(hits, [], `public/app.css 不应残留硬编码暗色：${hits.join(', ')}`);
+});
+
+test('静态扫描：src/ 下所有相对 import 目标文件必须真实存在', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+  const missing = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.name.endsWith('.mjs')) {
+        const text = fs.readFileSync(full, 'utf8');
+        for (const m of text.matchAll(/(?:from|import)\s+['"](\.[^'"]+)['"]/g)) {
+          const target = path.resolve(dir, m[1]);
+          if (!fs.existsSync(target)) missing.push(`${path.relative(srcRoot, full)} -> ${m[1]}`);
+        }
+      }
+    }
+  };
+  walk(srcRoot);
+  assert.deepEqual(missing, [], `存在缺失的相对 import 目标：${missing.join('; ')}`);
 });

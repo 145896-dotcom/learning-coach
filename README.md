@@ -64,6 +64,7 @@ Windows 下也可以在资源管理器里双击项目根目录的 `start.cmd`：
 | `npm run rotate-secrets` | 轮换后台口令与学生编号 cookie 签名密钥 |
 | `npm run ebook-checklist` / `ebook-import` | 正版电子版人工核对表：生成 / 导回 |
 | `npm test` | 运行全部自动化测试 |
+| `npm run test:exam-browser` | 用已安装的 Chrome 或 Edge 验证限时自测，使用隔离的内存数据库。可通过 `LEARNING_COACH_BROWSER` 指定浏览器文件的绝对路径 |
 
 ## 二、启动地址与账号
 

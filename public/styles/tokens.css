@@ -60,6 +60,7 @@
   --radius-lg: 18px;
   --rail-w: 244px;
   --rail-w-collapsed: 68px;
+  --cmdbar-h: 54px;
 
   /* 动效与字体 */
   --spring: cubic-bezier(0.22, 1, 0.36, 1);

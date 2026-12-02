@@ -502,15 +502,26 @@ export function renderExamView() {
   }
 
   const answeredCount = Object.values(exam.drafts || {}).filter((v) => String(v || '').trim()).length;
+  const flagged = exam.flagged || {};
   return `
-  <div class="exam-sticky-bar row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
-    <div>
-      <strong style="font-size:15.5px;color:var(--ink)">限时摸底自测 · ${esc(course?.name || exam.course)}</strong>
-      <div class="tiny muted mono">已答 ${answeredCount} / ${exam.items.length} 题 · 作答自动保存</div>
+  <div class="exam-sticky-bar">
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <div>
+        <strong style="font-size:15.5px;color:var(--ink)">限时摸底自测 · ${esc(course?.name || exam.course)}</strong>
+        <div class="tiny muted mono">已答 ${answeredCount} / ${exam.items.length} 题 · 作答自动保存</div>
+      </div>
+      <div class="row tight">
+        <span class="badge badge-warn mono" id="exam-timer" style="font-size:14px;padding:5px 14px">${mins}:${secs}</span>
+        <button class="btn btn-sm btn-ghost" data-action="back-course">返回题单</button>
+      </div>
     </div>
-    <div class="row tight">
-      <span class="badge badge-warn mono" id="exam-timer" style="font-size:14px;padding:5px 14px">${mins}:${secs}</span>
-      <button class="btn btn-sm btn-ghost" data-action="back-course">返回题单</button>
+    <div class="exam-nav" aria-label="题号导航">
+      ${exam.items.map((item, idx) => {
+        const isAns = Boolean(String(exam.drafts?.[item.id] || '').trim());
+        const isFlag = Boolean(flagged[item.id]);
+        const cls = isFlag ? 'is-flagged' : (isAns ? 'is-answered' : '');
+        return `<button type="button" class="exam-dot ${cls}" data-action="exam-jump" data-idx="${idx}" title="跳至第 ${idx + 1} 题">${idx + 1}</button>`;
+      }).join('')}
     </div>
   </div>
   <div class="stack">
@@ -518,9 +529,13 @@ export function renderExamView() {
       const isChoice = Array.isArray(item.options) && item.options.length > 0;
       const draft = exam.drafts[item.id] || '';
       const disabled = exam.timerLeftSec === 0 ? 'disabled' : '';
+      const isFlag = Boolean(flagged[item.id]);
       return `
-      <div class="panel exam-q-card" data-exam-ex-id="${item.id}" data-exam-choice="${isChoice ? '1' : '0'}">
-        <div class="tiny mono muted" style="margin-bottom:6px">第 ${idx + 1} / ${exam.items.length} 题 · ${esc(item.code)} · ${esc(kindLabel(item.kind))}</div>
+      <div class="panel exam-q-card" id="exam-q-${idx}" data-exam-ex-id="${item.id}" data-exam-choice="${isChoice ? '1' : '0'}">
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+          <div class="tiny mono muted">第 ${idx + 1} / ${exam.items.length} 题 · ${esc(item.code)} · ${esc(kindLabel(item.kind))}</div>
+          <button type="button" class="btn btn-xs ${isFlag ? 'btn-primary' : 'btn-ghost'}" data-action="exam-flag" data-id="${item.id}">${isFlag ? '已标记回看' : '标记回看'}</button>
+        </div>
         <h3 style="margin:0 0 10px">${esc(item.title)}</h3>
         ${item.material ? `<div class="material-box" style="margin-bottom:10px">${richText(item.material)}</div>` : ''}
         ${item.question ? `<p class="small" style="margin-bottom:12px">${richText(item.question)}</p>` : ''}

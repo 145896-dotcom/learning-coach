@@ -134,6 +134,20 @@ CREATE TABLE IF NOT EXISTS consent_events (
 );
 CREATE INDEX IF NOT EXISTS ix_consent_events_learner ON consent_events(learner_id, id);
 
+-- 每位学生每门课保留最近一轮自测，刷新时可恢复未交卷的题单和草稿。
+CREATE TABLE IF NOT EXISTS exam_sessions (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id      INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  course_id       TEXT NOT NULL REFERENCES courses(code),
+  pack_version_id INTEGER NOT NULL REFERENCES pack_versions(id) ON DELETE CASCADE,
+  exercise_ids    TEXT NOT NULL,
+  started_at_ms   INTEGER NOT NULL,
+  deadline_at_ms  INTEGER NOT NULL,
+  drafts_json     TEXT NOT NULL DEFAULT '{}',
+  result_json     TEXT,
+  UNIQUE (learner_id, course_id)
+);
+
 CREATE TABLE IF NOT EXISTS attempts (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   learner_id      INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,

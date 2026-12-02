@@ -1895,19 +1895,19 @@ test('v5 回归：登录防爆破抗尾部空格、PIN 修改需旧口令、错�
   assert.equal(withOld.json.hasPin, false);
 
   // 3. 限时自测（Exam Mode）不泄露答案且错题记入复习、返回 attemptId；订正带 errorTag 进周报
-  const examGet = await s('GET', '/api/student/exam?course=physics&count=3');
+  const examGet = await s('POST', '/api/student/exam/start', { course: 'physics', count: 3 });
   assert.equal(examGet.status, 200);
   assert.ok(examGet.json.items.length >= 1);
   assert.ok(!JSON.stringify(examGet.json).includes('"answer"'), '限时自测出卷绝不能泄露 answer');
 
   const firstItem = examGet.json.items[0];
   const examPost = await s('POST', '/api/student/exam', {
-    course: 'physics',
-    elapsedSec: 45,
+    examId: examGet.json.examId,
     answers: [{ exerciseId: firstItem.id, body: firstItem.kind === 'choice' ? firstItem.options[0].id : '999999' }],
   });
   assert.equal(examPost.status, 200);
-  assert.equal(examPost.json.total, 1);
+  assert.equal(examPost.json.total, examGet.json.items.length);
+  assert.equal(examPost.json.unanswered, examGet.json.items.length - 1);
   assert.equal(examPost.json.results[0].reference, undefined, '限时自测交卷不直接下发参考答案');
   const attId = examPost.json.results[0].attemptId;
   assert.ok(attId > 0);
@@ -1960,4 +1960,84 @@ test('v5 回归：登录防爆破抗尾部空格、PIN 修改需旧口令、错�
   assert.equal(r3.json.open, true, '满 48h 且仍有未考复测题时应解锁下一轮滚动复测');
   assert.equal(r3.json.rolling, true);
   assert.ok(r3.json.exercises.every((ex) => ex.id !== r2.json.existingItems[0].exerciseId));
+  const missedRound = new Date(Date.now() - 121 * 3600 * 1000).toISOString();
+  db.prepare("UPDATE attempts SET created_at = ? WHERE learner_id = ? AND course_id = 'programming' AND stage = 'retest_first'")
+    .run(missedRound, lid);
+  const missed = await sRoll('GET', '/api/student/retest?course=programming');
+  assert.equal(missed.json.open, false);
+  assert.equal(missed.json.missedRounds, 1);
+  assert.ok(Date.parse(missed.json.dueAt) > Date.now());
+  const blockedRolling = await sRoll('POST', '/api/student/retest', {
+    course: 'programming', body: 'late_days <= 3', explanation: '不超过3包含3本身',
+  });
+  assert.equal(blockedRolling.json.error.code, 'rolling_retest_not_open');
+  const nextRound = new Date(Date.now() - 170 * 3600 * 1000).toISOString();
+  db.prepare("UPDATE attempts SET created_at = ? WHERE learner_id = ? AND course_id = 'programming' AND stage = 'retest_first'")
+    .run(nextRound, lid);
+  const reopened = await sRoll('GET', '/api/student/retest?course=programming');
+  assert.equal(reopened.json.open, true);
+  assert.equal(reopened.json.missedRounds, 1);
+  const submitted = await sRoll('POST', '/api/student/retest', {
+    course: 'programming',
+    answers: reopened.json.exercises.map((item) => ({ exerciseId: item.id, body: 'late_days <= 3', explanation: '不超过3包含3本身' })),
+  });
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.json.repeated, false);
+  assert.equal(submitted.json.early, false);
+  assert.equal(submitted.json.late, false);
+});
+
+test('限时自测：明确同意、整卷计分、错题复习和到期草稿锁定', async () => {
+  const student = makeClient();
+  const entry = await student('POST', '/api/student/session', {});
+  const start = { course: 'physics', count: 2 };
+  assert.equal((await student('POST', '/api/student/exam/start', start)).json.error.code, 'consent_required');
+  assert.equal((await student('GET', '/api/student/consent-state')).json.share, false);
+  await student('POST', '/api/student/consent', { share: true });
+
+  const exercise = db.prepare("SELECT * FROM exercises WHERE code = 'PH-T1'").get();
+  const extra = db.prepare(`
+    INSERT INTO exercises (pack_version_id, code, role, kind, title, question, checker_json, sort_order)
+    VALUES (?, 'PH-EXAM-FIXTURE', 'training', 'numeric', '自测补充题', '1+1 等于多少？', ?, 999)
+  `).run(exercise.pack_version_id, JSON.stringify({ kind: 'numeric', expected: 2 }));
+  try {
+    const opened = await student('POST', '/api/student/exam/start', start);
+    assert.equal(opened.status, 200);
+    assert.equal(opened.json.items.length, 2);
+    const firstExamId = opened.json.examId;
+    const handIn = { examId: firstExamId, answers: [{ exerciseId: exercise.id, body: 'a' }] };
+    const graded = await student('POST', '/api/student/exam', handIn);
+    assert.equal(graded.status, 200);
+    assert.equal(graded.json.correct, 1);
+    assert.equal(graded.json.total, 2);
+    assert.equal(graded.json.unanswered, 1);
+    assert.equal(graded.json.accuracyPct, 50);
+    assert.deepEqual((await student('POST', '/api/student/exam', handIn)).json, graded.json);
+
+    const next = await student('POST', '/api/student/exam/start', { ...start, restart: true });
+    const nextId = next.json.examId;
+    assert.notEqual(nextId, firstExamId);
+    const saved = await student('PATCH', '/api/student/exam', { examId: nextId, answers: [{ exerciseId: exercise.id, body: 'b' }] });
+    assert.equal(saved.status, 200);
+    const resumed = await student('POST', '/api/student/exam/start', start);
+    assert.equal(resumed.json.examId, nextId);
+    assert.equal(resumed.json.drafts[exercise.id], 'b');
+    const expired = Date.now() - 1000;
+    db.prepare('UPDATE exam_sessions SET started_at_ms = ?, deadline_at_ms = ? WHERE id = ?').run(expired - 900_000, expired, nextId);
+    const tooLate = await student('PATCH', '/api/student/exam', { ...handIn, examId: nextId });
+    assert.equal(tooLate.json.error.code, 'exam_closed');
+    const final = await student('POST', '/api/student/exam', { ...handIn, examId: nextId });
+    assert.equal(final.status, 200);
+    assert.equal(final.json.timedOut, true);
+    assert.equal(final.json.elapsedSec, 900);
+    assert.equal(final.json.correct, 0);
+    assert.equal(final.json.reviewQueued, 1);
+    const original = db.prepare('SELECT body FROM attempts WHERE id = ?').get(graded.json.results[0].attemptId);
+    assert.equal(original.body, 'a');
+    const learner = db.prepare('SELECT id FROM learners WHERE anon_code = ?').get(entry.json.learner.code);
+    assert.ok(db.prepare('SELECT 1 FROM review_items WHERE learner_id = ? AND source_exercise_id = ?').get(learner.id, exercise.id));
+  } finally {
+    db.prepare('DELETE FROM exam_sessions WHERE learner_id = (SELECT id FROM learners WHERE anon_code = ?)').run(entry.json.learner.code);
+    db.prepare('DELETE FROM exercises WHERE id = ?').run(extra.lastInsertRowid);
+  }
 });

@@ -33,7 +33,7 @@ export function renderTodayView() {
 
   // 计算知识点掌握环形进度
   const masteryCourses = state.masteryOverview || [];
-  const totalKps = masteryCourses.reduce((s, c) => s + (c.totalKps || 0), 0);
+  const totalKps = masteryCourses.reduce((s, c) => s + (c.kpCount || 0), 0);
   const masteredKps = masteryCourses.reduce((s, c) => s + (c.masteredCount || 0), 0);
   const weeklyGoal = 10;
   const weeklyDone = report?.stats?.firstAttempts || 0;

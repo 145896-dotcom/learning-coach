@@ -93,6 +93,18 @@ function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseId
   return allRetests.filter((e) => !taken.has(e.id)).slice(0, limit);
 }
 
+function rollingRetestGate(lastRetestAt, now = new Date()) {
+  const first = retestGate({ trainingEndAt: lastRetestAt, now });
+  const firstClosesAt = Date.parse(first.lateUntil);
+  if (!(now.getTime() > firstClosesAt)) return { ...first, missedRounds: 0 };
+  const anchor = Date.parse(lastRetestAt);
+  const cycleMs = firstClosesAt - anchor;
+  if (cycleMs <= 0) return { ...first, missedRounds: 1 };
+  const missedRounds = Math.ceil((now.getTime() - firstClosesAt) / cycleMs);
+  const nextAnchor = new Date(anchor + cycleMs * missedRounds).toISOString();
+  return { ...retestGate({ trainingEndAt: nextAnchor, now }), missedRounds };
+}
+
 export default function registerRetest(router) {
   router.get('/api/student/retest', async (ctx) => {
     const learner = getLearner(ctx);
@@ -118,16 +130,20 @@ export default function registerRetest(router) {
     // F3：有等效卷时按匿名编号确定性分卷；自学者支持每满 48h 滚动抽取未考过的新复测题
     const form = assignForm(ctx.db, { courseCode, anonCode: learner.anon_code });
     let isRollingRound = false;
+    let nextRollingAt = null;
+    let missedRounds = 0;
     let open = gate.open && existingItems.length === 0;
     let reason = existing ? '你已经提交过复测，首次复测结果已锁定' : gate.reason;
     const exerciseRows = [];
 
     if (!participant && existingItems.length > 0) {
       const lastRetestAt = existingItems[existingItems.length - 1].createdAt;
-      const nextGate = retestGate({ trainingEndAt: lastRetestAt });
+      const nextGate = rollingRetestGate(lastRetestAt);
       const rolling = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: takenIds, limit: 3 });
       if (rolling.length > 0) {
         gate = nextGate;
+        missedRounds = nextGate.missedRounds;
+        nextRollingAt = nextGate.dueAt;
         if (nextGate.open) {
           isRollingRound = true;
           open = true;
@@ -135,7 +151,9 @@ export default function registerRetest(router) {
           exerciseRows.push(...rolling);
         } else {
           open = false;
-          reason = '本轮复测已提交并锁定；满 48 小时后将开放下一轮独立留存测验';
+          reason = missedRounds
+            ? `已错过 ${missedRounds} 轮滚动复测，下轮将在所示时间开放`
+            : '本轮复测已提交并锁定，下一轮将在所示时间开放';
         }
       } else {
         open = false;
@@ -168,6 +186,8 @@ export default function registerRetest(router) {
       available: true,
       open,
       rolling: isRollingRound,
+      nextRollingAt,
+      missedRounds,
       form: isRollingRound
         ? { code: 'ROLLING', label: '滚动留存微测验', itemCount: publicExercises.length }
         : (form ? { code: form.code, label: form.label, itemCount: form.items.length } : (existingForm ? { code: existingForm.code, label: existingForm.label, itemCount: 1 } : null)),
@@ -232,11 +252,16 @@ export default function registerRetest(router) {
 
     // 区分首轮复测与自学者下一轮滚动复测
     let isRollingSubmit = false;
+    let rollingExercises = [];
     let gate = retestGate({ trainingEndAt });
     if (!participant && existingItems.length > 0) {
       const lastRetestAt = existingItems[existingItems.length - 1].createdAt;
-      const nextGate = retestGate({ trainingEndAt: lastRetestAt });
-      if (nextGate.open) {
+      const nextGate = rollingRetestGate(lastRetestAt, new Date(submittedAt));
+      rollingExercises = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: [...takenIds] });
+      if (rollingExercises.length && !nextGate.open) {
+        throw new HttpError(409, 'rolling_retest_not_open', '下一轮滚动复测尚未开放，请以复测页的时间为准');
+      }
+      if (rollingExercises.length) {
         isRollingSubmit = true;
         gate = nextGate;
       }
@@ -257,11 +282,7 @@ export default function registerRetest(router) {
     const submissions = [];
     if (rawAnswers) {
       const allowedIds = isRollingSubmit
-        ? new Set(
-          (pack ? ctx.db.prepare("SELECT id FROM exercises WHERE pack_version_id = ? AND role = 'retest'").all(pack.id) : [])
-            .map((r) => r.id)
-            .filter((id) => !takenIds.has(id)),
-        )
+        ? new Set(rollingExercises.map((row) => row.id))
         : new Set((assignedForm?.items || []).map((i) => i.exercise_id));
       const seen = new Set();
       for (const ans of rawAnswers) {
@@ -292,8 +313,7 @@ export default function registerRetest(router) {
     } else {
       let exerciseRow = null;
       if (isRollingSubmit) {
-        const rolling = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: [...takenIds], limit: 1 });
-        exerciseRow = rolling[0] || null;
+        exerciseRow = rollingExercises[0] || null;
       } else {
         if (assignedForm?.items?.length) {
           exerciseRow = ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(assignedForm.items[0].exercise_id);

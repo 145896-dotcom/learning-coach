@@ -311,6 +311,9 @@ function renderCmdBar() {
       <button class="btn btn-sm ai-pill ${aiPillCls} ${state.nav === 'ai-config' ? 'active' : ''}" data-action="go-nav" data-nav="ai-config" title="配置并检验你自己的 AI 模型与 API Key">
         <span class="ai-dot"></span><span>${aiVerified ? `${esc(aiCfg.model)} · 已检验` : (aiConnected ? `${esc(aiCfg.model)} · 待检验` : '配置 AI API')}</span>
       </button>
+      <button class="btn btn-sm btn-ghost" data-action="open-cmdk" title="快速跳转课程与页面 (Ctrl+K / ⌘K)" aria-label="快速跳转">
+        ${ICONS.search}<span class="cmdk-kbd" style="margin-left:4px">⌘K</span>
+      </button>
       <button class="btn btn-sm btn-ghost notif-bell ${state.nav === 'notifications' ? 'active' : ''}" data-action="go-nav" data-nav="notifications" aria-label="站内提醒" title="站内提醒">
         ${ICONS.bell}${unread ? `<span class="bell-badge">${unread}</span>` : ''}
       </button>
@@ -445,6 +448,48 @@ function syncHash() {
   }
 }
 
+function renderCmdkItems() {
+  const q = state.cmdkQuery.trim().toLowerCase();
+  const navItems = [
+    { label: '今日任务', hint: '首页与待办', action: 'go-nav', attr: 'data-nav="today"' },
+    { label: '探索课程', hint: `全部 ${state.courses.length} 门课`, action: 'go-nav', attr: 'data-nav="courses"' },
+    { label: '问自己的一道题', hint: 'AI 苏格拉底陪练', action: 'go-nav', attr: 'data-nav="ask"' },
+    { label: '复习队列', hint: '到期错题间隔复习', action: 'go-nav', attr: 'data-nav="review"' },
+    { label: '48h 留存测验', hint: '独立无提示复测', action: 'go-nav', attr: 'data-nav="retest"' },
+    { label: '掌握度看板', hint: '知识点双轨证据', action: 'go-nav', attr: 'data-nav="mastery"' },
+    { label: '我的进度', hint: '作答与订正记录', action: 'go-nav', attr: 'data-nav="progress"' },
+    { label: '电子图书馆', hint: '教材检索与笔记', action: 'go-nav', attr: 'data-nav="library"' },
+    { label: 'AI 模型与 API 配置', hint: '自配 Key 与连通测试', action: 'go-nav', attr: 'data-nav="ai-config"' },
+    { label: '切换浅色 / 深色主题', hint: 'Alt + T', action: 'toggle-theme', attr: '' },
+  ];
+  const courseItems = state.courses
+    .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
+    .map((c) => ({ label: c.name, hint: `${c.trainingCount} 道题 · ${c.code}`, action: 'pick-course', attr: `data-code="${esc(c.code)}"` }));
+
+  const matched = [...navItems, ...courseItems].filter((it) => !q || `${it.label} ${it.hint}`.toLowerCase().includes(q)).slice(0, 12);
+  if (!matched.length) return '<div class="empty" style="padding:24px 12px">没有匹配的页面或课程</div>';
+  return matched.map((it) => `
+    <button type="button" class="cmdk-item" data-action="${it.action}" ${it.attr}>
+      <span>${esc(it.label)}</span>
+      <span class="tiny muted">${esc(it.hint)}</span>
+    </button>`).join('');
+}
+
+function renderCmdkModal() {
+  if (!state.cmdkOpen) return '';
+  return `
+  <div class="cmdk-backdrop" data-action="close-cmdk">
+    <div class="cmdk-panel" role="dialog" aria-modal="true" aria-label="快速跳转命令面板">
+      <div class="cmdk-input-wrap">
+        ${ICONS.search}
+        <input id="cmdk-input" type="search" placeholder="搜索课程、功能页面或切换主题…" value="${esc(state.cmdkQuery)}" autocomplete="off">
+        <span class="cmdk-kbd">ESC</span>
+      </div>
+      <div class="cmdk-list" id="cmdk-list">${renderCmdkItems()}</div>
+    </div>
+  </div>`;
+}
+
 function render() {
   const active = document.activeElement;
   const focusId = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') ? active.id : null;
@@ -454,7 +499,7 @@ function render() {
     root.innerHTML = renderEntry();
   } else {
     syncHash();
-    root.innerHTML = renderShell() + renderBookModal() + renderGuideModal();
+    root.innerHTML = renderShell() + renderBookModal() + renderGuideModal() + renderCmdkModal();
     if (state.nav === 'courses' && state.subview === 'list') renderExerciseItems();
   }
 
@@ -583,6 +628,37 @@ root.addEventListener('click', async (event) => {
     try { localStorage.setItem('lc_rail_collapsed', state.railCollapsed ? '1' : '0'); } catch { /* ignore */ }
     render();
     return;
+  }
+  if (action === 'open-cmdk') {
+    state.cmdkOpen = true;
+    state.cmdkQuery = '';
+    render();
+    document.getElementById('cmdk-input')?.focus();
+    return;
+  }
+  if (action === 'close-cmdk') {
+    if (event.target.closest('.cmdk-panel')) return;
+    state.cmdkOpen = false;
+    render();
+    return;
+  }
+  if (action === 'exam-jump') {
+    const idx = Number(el.dataset.idx);
+    document.getElementById(`exam-q-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (action === 'exam-flag') {
+    const exam = state.examSession;
+    const id = el.dataset.id;
+    if (exam && id) {
+      exam.flagged = exam.flagged || {};
+      exam.flagged[id] = !exam.flagged[id];
+      render();
+    }
+    return;
+  }
+  if (state.cmdkOpen && (action === 'go-nav' || action === 'pick-course' || action === 'toggle-theme')) {
+    state.cmdkOpen = false;
   }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
   if (action === 'print-study-sheet') { window.print(); return; }
@@ -1435,12 +1511,26 @@ async function saveExamDrafts(exam) {
 }
 
 root.addEventListener('input', (event) => {
+  if (event.target.id === 'cmdk-input') {
+    state.cmdkQuery = event.target.value;
+    const list = document.getElementById('cmdk-list');
+    if (list) list.innerHTML = renderCmdkItems();
+    return;
+  }
   const card = event.target.closest('.exam-q-card');
   const exam = state.examSession;
   if (!card || !exam || exam.result || performance.now() >= exam.deadline) return;
   const id = card.dataset.examExId;
   exam.drafts[id] = event.target.value;
   exam.pendingDrafts[id] = event.target.value;
+  // 同步刷新题号导航的已答高亮与已答计数
+  const idx = exam.items.findIndex((it) => String(it.id) === String(id));
+  if (idx >= 0) {
+    const dot = document.querySelector(`.exam-dot[data-idx="${idx}"]`);
+    if (dot && !dot.classList.contains('is-flagged')) {
+      dot.classList.toggle('is-answered', Boolean(String(event.target.value || '').trim()));
+    }
+  }
   clearTimeout(exam.saveDelay);
   if (event.target.type === 'radio' || exam.deadline - performance.now() < 1000) {
     void saveExamDrafts(exam);
@@ -1463,6 +1553,22 @@ root.addEventListener('change', async (event) => {
   }
   if (event.target.id === 'mastery-course-select') {
     await loadMasteryDetail(event.target.value);
+    render();
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    if (!state.learner) return;
+    event.preventDefault();
+    state.cmdkOpen = !state.cmdkOpen;
+    state.cmdkQuery = '';
+    render();
+    if (state.cmdkOpen) document.getElementById('cmdk-input')?.focus();
+    return;
+  }
+  if (event.key === 'Escape' && state.cmdkOpen) {
+    state.cmdkOpen = false;
     render();
   }
 });
