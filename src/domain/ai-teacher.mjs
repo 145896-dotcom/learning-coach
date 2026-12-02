@@ -382,11 +382,15 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
     level2: { text: '对比剩下两个选项里的关键限定词，和题干条件逐字核对。', question: '哪个词直接决定了唯一答案？' },
   });
 
+  const cleanTitle = String(draft.title || '')
+    .replace(/\[?\s*AI\s*(生成|定制|命题|变式)\s*\]?\s*[:：·\-]?\s*/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim() || `${kp.name} · 练习题`;
   const info = db.prepare(`
     INSERT INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
     VALUES (?, ?, 'training', 'choice', ?, ?, ?, '选择一个最符合题意的选项', ?, ?, '{}', ?, ?, '', ?)
   `).run(
-    pack.id, code, String(draft.title).trim(), String(draft.material || '').trim(),
+    pack.id, code, cleanTitle, String(draft.material || '').trim(),
     String(draft.question).trim(), rubricJson, hintsJson, String(draft.explain).trim(), checkerJson, seq,
   );
   const exerciseId = Number(info.lastInsertRowid);
@@ -395,7 +399,7 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
 
   return {
     ok: true,
-    exercise: { id: exerciseId, code, title: String(draft.title).trim(), kind: 'choice' },
+    exercise: { id: exerciseId, code, title: cleanTitle, kind: 'choice' },
   };
 }
 

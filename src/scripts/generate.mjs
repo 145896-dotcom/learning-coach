@@ -197,7 +197,7 @@ const exercises = accepted.slice(0, total).map((q, i) => {
       code,
       role: 'training',
       kind: 'open',
-      title: `${topic.slice(0, 18)} · AI 生成第 ${i + 1} 题`,
+      title: `${topic.slice(0, 18)} · 第 ${i + 1} 题`,
       material: stem,
       question: '请写出答案，并给出关键步骤。',
       requirement: '答案和依据都要写；表述不限。',
@@ -221,7 +221,7 @@ const exercises = accepted.slice(0, total).map((q, i) => {
     code,
     role: 'training',
     kind: 'choice',
-    title: `${topic.slice(0, 18)} · AI 生成第 ${i + 1} 题`,
+    title: `${topic.slice(0, 18)} · 第 ${i + 1} 题`,
     material: stem,
     question: '请选出正确答案。',
     requirement: '先自己判断，再选一项；选错会有追问。',
@@ -313,8 +313,8 @@ merged.forEach((ex, i) => { ex.sortOrder = i + 1; });
 const payload = {
   course: courseCode,
   label: includeExisting && carried.length
-    ? `AI 生成 + 原题 · ${topic}`
-    : `AI 生成 · ${topic}（草稿）`,
+    ? `专题扩充 · ${topic}`
+    : `专题题包 · ${topic}（草稿）`,
   note: `按「${topic}」生成，模型 ${config.ai.model || 'unknown'}，未经教师审核`,
   exercises: merged,
 };
