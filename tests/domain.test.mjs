@@ -899,8 +899,18 @@ test('静态扫描：public/app.css（非打印样式）不得残留硬编码暗
   const fs = await import('node:fs');
   const css = fs.readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
   const withoutPrint = css.replace(/@media\s+print\s*\{[\s\S]*?\n\}/g, '');
-  const hits = withoutPrint.match(/rgba\(255,\s*255,\s*255|#c7d2fe|#0a0b10|#09090b|rgba\(129,\s*140,\s*248/gi) || [];
+  const hits = withoutPrint.match(/rgba\(255,\s*255,\s*255|rgba\(9,\s*9,\s*11|#c7d2fe|#0a0b10|#09090b|rgba\(129,\s*140,\s*248/gi) || [];
   assert.deepEqual(hits, [], `public/app.css 不应残留硬编码暗色：${hits.join(', ')}`);
+});
+
+test('静态扫描：Paper & Ink 响应式断点、做题专注宽度与移动端导航契约', async () => {
+  const fs = await import('node:fs');
+  const appJs = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const piCss = fs.readFileSync(new URL('../public/styles/paper-ink.css', import.meta.url), 'utf8');
+  assert.ok(appJs.includes('mobile-menu-btn'), '学生端顶栏菜单按钮应统一使用 mobile-menu-btn');
+  assert.ok(!piCss.includes('.mobile-menu {\n    display: none'), '不得在移动端隐藏侧栏菜单入口');
+  assert.ok(piCss.includes('.canvas.canvas-focus'), 'paper-ink.css 必须保留做题专注版式宽度限制');
+  assert.ok(piCss.includes('@media (min-width: 881px)'), '桌面折叠侧栏断点应与 880px 抽屉断点一致');
 });
 
 test('静态扫描：src/ 下所有相对 import 目标文件必须真实存在', async () => {

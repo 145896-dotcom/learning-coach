@@ -508,7 +508,7 @@ export function renderExamView() {
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
       <div>
         <strong style="font-size:15.5px;color:var(--ink)">限时摸底自测 · ${esc(course?.name || exam.course)}</strong>
-        <div class="tiny muted mono">已答 ${answeredCount} / ${exam.items.length} 题 · 作答自动保存</div>
+        <div class="tiny muted mono">已答 <span id="exam-answered-count">${answeredCount}</span> / ${exam.items.length} 题 · 作答自动保存</div>
       </div>
       <div class="row tight">
         <span class="badge badge-warn mono" id="exam-timer" style="font-size:14px;padding:5px 14px">${mins}:${secs}</span>

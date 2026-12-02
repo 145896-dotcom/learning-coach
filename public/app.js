@@ -299,7 +299,7 @@ function renderCmdBar() {
   const aiPillCls = aiVerified ? 'is-on' : (aiConnected ? 'is-pending' : '');
   return `
   <header class="cmdbar">
-    <button class="btn btn-icon btn-ghost mobile-menu" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
+    <button class="btn btn-icon btn-ghost mobile-menu-btn" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
     <div class="crumbs">${crumbs}</div>
     <div class="cmd-actions">
       ${state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt')
@@ -429,8 +429,8 @@ function renderShell() {
       <button type="button" class="mobile-tab ${state.nav === 'today' ? 'active' : ''}" data-action="go-nav" data-nav="today">${ICONS.today}<span>今日</span></button>
       <button type="button" class="mobile-tab ${state.nav === 'courses' ? 'active' : ''}" data-action="go-nav" data-nav="courses">${ICONS.courses}<span>课程</span></button>
       <button type="button" class="mobile-tab ${state.nav === 'review' ? 'active' : ''}" data-action="go-nav" data-nav="review">${ICONS.review}<span>复习</span></button>
-      <button type="button" class="mobile-tab ${state.nav === 'mastery' ? 'active' : ''}" data-action="go-nav" data-nav="mastery">${ICONS.mastery}<span>掌握</span></button>
-      <button type="button" class="mobile-tab ${state.nav === 'library' ? 'active' : ''}" data-action="go-nav" data-nav="library">${ICONS.library}<span>书库</span></button>
+      <button type="button" class="mobile-tab ${state.nav === 'retest' ? 'active' : ''}" data-action="go-nav" data-nav="retest">${ICONS.retest}<span>复测</span></button>
+      <button type="button" class="mobile-tab ${state.railOpen ? 'active' : ''}" data-action="toggle-rail" aria-label="展开更多功能菜单">${ICONS.menu}<span>更多</span></button>
     </nav>
   </div>`;
 }
@@ -468,8 +468,10 @@ function renderCmdkItems() {
 
   const matched = [...navItems, ...courseItems].filter((it) => !q || `${it.label} ${it.hint}`.toLowerCase().includes(q)).slice(0, 12);
   if (!matched.length) return '<div class="empty" style="padding:24px 12px">没有匹配的页面或课程</div>';
-  return matched.map((it) => `
-    <button type="button" class="cmdk-item" data-action="${it.action}" ${it.attr}>
+  const activeIdx = Math.max(0, Math.min(state.cmdkIndex || 0, matched.length - 1));
+  state.cmdkIndex = activeIdx;
+  return matched.map((it, idx) => `
+    <button type="button" class="cmdk-item ${idx === activeIdx ? 'is-active' : ''}" data-cmdk-idx="${idx}" data-action="${it.action}" ${it.attr}>
       <span>${esc(it.label)}</span>
       <span class="tiny muted">${esc(it.hint)}</span>
     </button>`).join('');
@@ -632,6 +634,7 @@ root.addEventListener('click', async (event) => {
   if (action === 'open-cmdk') {
     state.cmdkOpen = true;
     state.cmdkQuery = '';
+    state.cmdkIndex = 0;
     render();
     document.getElementById('cmdk-input')?.focus();
     return;
@@ -659,6 +662,10 @@ root.addEventListener('click', async (event) => {
   }
   if (state.cmdkOpen && (action === 'go-nav' || action === 'pick-course' || action === 'toggle-theme')) {
     state.cmdkOpen = false;
+    if (action === 'toggle-theme') {
+      render();
+      return;
+    }
   }
   if (action === 'toggle-focus') { state.focusMode = !state.focusMode; render(); return; }
   if (action === 'print-study-sheet') { window.print(); return; }
@@ -1513,6 +1520,7 @@ async function saveExamDrafts(exam) {
 root.addEventListener('input', (event) => {
   if (event.target.id === 'cmdk-input') {
     state.cmdkQuery = event.target.value;
+    state.cmdkIndex = 0;
     const list = document.getElementById('cmdk-list');
     if (list) list.innerHTML = renderCmdkItems();
     return;
@@ -1523,13 +1531,17 @@ root.addEventListener('input', (event) => {
   const id = card.dataset.examExId;
   exam.drafts[id] = event.target.value;
   exam.pendingDrafts[id] = event.target.value;
-  // 同步刷新题号导航的已答高亮与已答计数
+  // 同步刷新题号导航的已答高亮与顶部已答计数
   const idx = exam.items.findIndex((it) => String(it.id) === String(id));
   if (idx >= 0) {
     const dot = document.querySelector(`.exam-dot[data-idx="${idx}"]`);
     if (dot && !dot.classList.contains('is-flagged')) {
       dot.classList.toggle('is-answered', Boolean(String(event.target.value || '').trim()));
     }
+  }
+  const countEl = document.getElementById('exam-answered-count');
+  if (countEl) {
+    countEl.textContent = String(Object.values(exam.drafts || {}).filter((v) => String(v || '').trim()).length);
   }
   clearTimeout(exam.saveDelay);
   if (event.target.type === 'radio' || exam.deadline - performance.now() < 1000) {
@@ -1563,13 +1575,33 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     state.cmdkOpen = !state.cmdkOpen;
     state.cmdkQuery = '';
+    state.cmdkIndex = 0;
     render();
     if (state.cmdkOpen) document.getElementById('cmdk-input')?.focus();
     return;
   }
-  if (event.key === 'Escape' && state.cmdkOpen) {
+  if (!state.cmdkOpen) return;
+  if (event.key === 'Escape') {
     state.cmdkOpen = false;
     render();
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const items = Array.from(document.querySelectorAll('#cmdk-list .cmdk-item'));
+    if (!items.length) return;
+    event.preventDefault();
+    const delta = event.key === 'ArrowDown' ? 1 : -1;
+    state.cmdkIndex = (state.cmdkIndex + delta + items.length) % items.length;
+    items.forEach((el, i) => el.classList.toggle('is-active', i === state.cmdkIndex));
+    items[state.cmdkIndex]?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (event.key === 'Enter') {
+    const active = document.querySelector('#cmdk-list .cmdk-item.is-active') || document.querySelector('#cmdk-list .cmdk-item');
+    if (active) {
+      event.preventDefault();
+      active.click();
+    }
   }
 });
 

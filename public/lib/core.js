@@ -82,6 +82,7 @@ export const state = {
   examSession: null,
   cmdkOpen: false,
   cmdkQuery: '',
+  cmdkIndex: 0,
   railOpen: false,
   railCollapsed: (() => { try { return localStorage.getItem('lc_rail_collapsed') === '1'; } catch { return false; } })(),
 };

@@ -397,7 +397,7 @@ p:last-child { margin-bottom: 0; }
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  background: rgba(9, 9, 11, 0.78);
+  background: var(--cmdbar-bg);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
 }

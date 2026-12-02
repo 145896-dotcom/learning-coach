@@ -294,8 +294,8 @@ h3 {
   box-shadow: 0 0 0 3px var(--ok-soft);
 }
 
-/* 可折叠侧边栏（桌面端） */
-@media (min-width: 961px) {
+/* 可折叠侧边栏（桌面端，与 880px 抽屉断点严格对齐） */
+@media (min-width: 881px) {
   .workspace.rail-collapsed {
     grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
   }
@@ -365,6 +365,14 @@ h3 {
   width: 100%;
   padding: 28px 32px 64px;
   animation: pageFadeIn 0.24s var(--ease);
+}
+
+.canvas.canvas-focus {
+  max-width: 840px;
+}
+
+.canvas.canvas-focus:has(.attempt-studio) {
+  max-width: 1220px;
 }
 
 @keyframes pageFadeIn {
@@ -1012,9 +1020,14 @@ select:focus {
 }
 
 .cmdk-item:hover,
-.cmdk-item:focus-visible {
+.cmdk-item:focus-visible,
+.cmdk-item.is-active {
   background: var(--surface-2);
   color: var(--ink);
+}
+
+.cmdk-item.is-active {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .cmdk-kbd {
@@ -1065,9 +1078,6 @@ select:focus {
 }
 
 @media (max-width: 760px) {
-  .workspace:has(.mobile-tabbar) .mobile-menu {
-    display: none;
-  }
   .canvas {
     padding: 18px 16px 84px;
   }
