@@ -296,6 +296,9 @@ h3 {
 
 /* 可折叠侧边栏（桌面端，与 880px 抽屉断点严格对齐） */
 @media (min-width: 881px) {
+  .btn.mobile-menu-btn {
+    display: none;
+  }
   .workspace.rail-collapsed {
     grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
   }
@@ -1128,7 +1131,155 @@ select:focus {
   }
 }
 
-/* ---------- 12. 连续学习热力条 & A4 打印复习单 ---------- */
+/* ---------- 12. 连续学习热力条、草稿演算纸、空状态、骨架屏、评分卡 & A4 打印 ---------- */
+
+.pulse-ok {
+  animation: pulseOk 0.42s var(--spring);
+}
+
+@keyframes pulseOk {
+  0% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(24, 121, 78, 0.36); }
+  55% { transform: scale(1.03); box-shadow: 0 0 0 6px rgba(24, 121, 78, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(24, 121, 78, 0); }
+}
+
+.scratchpad-body {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.scratchpad-body textarea {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 13px;
+  resize: vertical;
+}
+
+.scratchpad-preview {
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  overflow-x: auto;
+  min-height: 76px;
+}
+
+.empty-rich {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 32px 18px;
+  gap: 6px;
+}
+
+.empty-art {
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+
+.empty-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.empty-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  max-width: 380px;
+}
+
+.empty-actions {
+  margin-top: 10px;
+}
+
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.skeleton-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-line {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-hover) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line.short {
+  height: 11px;
+  opacity: 0.75;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.retest-record-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.rubric-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rubric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+}
+
+.rubric-pill.is-pass {
+  background: var(--ok-soft);
+  border-color: rgba(24, 121, 78, 0.24);
+  color: var(--ok);
+}
+
+.rubric-pill.is-fail {
+  background: var(--danger-soft);
+  border-color: rgba(198, 42, 47, 0.24);
+  color: var(--danger);
+}
+
+.rubric-mark {
+  font-weight: 700;
+}
+
+.evidence-quote {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  color: var(--ink-2);
+}
 
 .streak-bar {
   margin-top: 16px;

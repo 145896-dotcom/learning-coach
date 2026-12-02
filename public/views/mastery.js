@@ -1,4 +1,4 @@
-import { state, esc, kindLabel } from '../lib/core.js';
+import { state, esc, kindLabel, emptyStateHtml, skeletonHtml } from '../lib/core.js';
 
 export function renderProgressView() {
   const withData = state.progress.filter((c) => c.items.length > 0);
@@ -39,10 +39,7 @@ export function renderProgressView() {
         }).join('')}
       </div>
     </div>`).join('') : `
-    <div class="panel"><div class="empty">
-      还没有提交任何练习。
-      <div style="margin-top:12px"><button class="btn btn-sm btn-primary" data-action="go-nav" data-nav="courses">去探索课程</button></div>
-    </div></div>`}`;
+    <div class="panel">${emptyStateHtml('还没有提交任何练习', '挑一门课完成 1–2 道题，这里会自动记录首答、订正与复测轨迹。', '<button class="btn btn-sm btn-primary" data-action="go-nav" data-nav="courses">去探索课程</button>')}</div>`}`;
 }
 
 export function renderMasteryView() {
@@ -56,7 +53,7 @@ export function renderMasteryView() {
 
   let body = '';
   if (!detail) {
-    body = '<div class="panel"><div class="empty">正在加载掌握度…</div></div>';
+    body = `<div class="panel">${skeletonHtml(3)}</div>`;
   } else if (!detail.available) {
     body = `<div class="panel"><div class="empty">${esc(detail.reason || '这门课的知识点还没整理。')}</div></div>`;
   } else {

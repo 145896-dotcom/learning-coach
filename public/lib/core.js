@@ -231,9 +231,32 @@ export function fmtDate(iso) {
 
 export function verdictBadge(verdict, kind) {
   if (kind === 'open') return '<span class="badge badge-info">开放题 · 按标准评</span>';
-  if (verdict === 'accept') return '<span class="badge badge-ok">可核对项已满足</span>';
+  if (verdict === 'accept') return '<span class="badge badge-ok pulse-ok">可核对项已满足</span>';
   if (verdict === 'deny') return '<span class="badge badge-danger">与材料不一致</span>';
   return '<span class="badge badge-warn">还需要补充</span>';
+}
+
+export function emptyStateHtml(title, desc = '', actionHtml = '') {
+  return `
+  <div class="empty empty-rich">
+    <svg class="empty-art" width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="8" y="10" width="32" height="28" rx="6" opacity="0.55"/>
+      <path d="M15 19h18M15 26h12M15 32h7"/>
+      <circle cx="35" cy="31" r="5" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+      <path d="M33.2 31l1.2 1.2 2.4-2.4" stroke="var(--accent)" stroke-width="1.8"/>
+    </svg>
+    <div class="empty-title">${esc(title)}</div>
+    ${desc ? `<div class="empty-desc">${esc(desc)}</div>` : ''}
+    ${actionHtml ? `<div class="empty-actions">${actionHtml}</div>` : ''}
+  </div>`;
+}
+
+export function skeletonHtml(rows = 3) {
+  return `<div class="skeleton-stack" aria-busy="true" aria-label="正在加载">${Array.from({ length: rows }, (_, i) => `
+    <div class="skeleton-row">
+      <div class="skeleton-line" style="width:${i % 2 === 0 ? '42%' : '58%'}"></div>
+      <div class="skeleton-line short" style="width:${i % 2 === 0 ? '78%' : '66%'}"></div>
+    </div>`).join('')}</div>`;
 }
 
 /* ---------------- 本机未提交草稿暂存（sessionStorage，切号/删除即清） ---------------- */

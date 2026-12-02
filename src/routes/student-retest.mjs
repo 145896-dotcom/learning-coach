@@ -50,28 +50,47 @@ function publicRetestExercise(exercise) {
 function listExistingRetests(db, learnerId, courseCode) {
   const rows = db.prepare(`
     SELECT a.id, a.exercise_id, a.body, a.late, a.early, a.retest_form_id, a.created_at,
-           e.code AS exercise_code, e.title AS exercise_title, e.kind AS exercise_kind,
-           s.verdict AS score_verdict, s.locked_at, s.review_note
+           e.code AS exercise_code, e.title AS exercise_title, e.kind AS exercise_kind, e.rubric_json,
+           s.verdict AS score_verdict, s.k, s.l, s.m, s.evidence, s.source AS score_source, s.locked_at, s.review_note
     FROM attempts a
     JOIN exercises e ON e.id = a.exercise_id
     LEFT JOIN scores s ON s.attempt_id = a.id
     WHERE a.learner_id = ? AND a.course_id = ? AND a.stage = 'retest_first'
     ORDER BY a.id ASC
   `).all(learnerId, courseCode);
-  return rows.map((r) => ({
-    id: r.id,
-    exerciseId: r.exercise_id,
-    code: r.exercise_code,
-    title: r.exercise_title,
-    kind: r.exercise_kind,
-    body: r.body,
-    createdAt: r.created_at,
-    late: Boolean(r.late),
-    early: Boolean(r.early),
-    retestFormId: r.retest_form_id,
-    verdict: r.locked_at ? (r.score_verdict || 'pending') : 'pending',
-    appealed: Boolean(r.review_note && r.review_note.includes('[AI复议]')),
-  }));
+  return rows.map((r) => {
+    const locked = Boolean(r.locked_at);
+    let rubricItems = [];
+    if (locked) {
+      try {
+        const parsed = JSON.parse(r.rubric_json || '{}');
+        if (Array.isArray(parsed.items)) rubricItems = parsed.items;
+      } catch { /* ignore */ }
+    }
+    const dimVals = { k: r.k, l: r.l, m: r.m };
+    const criteria = locked
+      ? (rubricItems.length
+        ? rubricItems.map((it) => ({ key: it.key, label: it.label || it.key, passed: dimVals[it.key] == null ? null : Boolean(dimVals[it.key]) }))
+        : ['k', 'l', 'm'].filter((k) => dimVals[k] != null).map((k) => ({ key: k, label: `评分项 ${k.toUpperCase()}`, passed: Boolean(dimVals[k]) })))
+      : [];
+    return {
+      id: r.id,
+      exerciseId: r.exercise_id,
+      code: r.exercise_code,
+      title: r.exercise_title,
+      kind: r.exercise_kind,
+      body: r.body,
+      createdAt: r.created_at,
+      late: Boolean(r.late),
+      early: Boolean(r.early),
+      retestFormId: r.retest_form_id,
+      verdict: locked ? (r.score_verdict || 'pending') : 'pending',
+      scoreSource: locked ? (r.score_source || null) : null,
+      evidence: locked ? (r.evidence || '') : '',
+      criteria,
+      appealed: Boolean(r.review_note && r.review_note.includes('[AI复议]')),
+    };
+  });
 }
 
 function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseIds, limit = 3 }) {

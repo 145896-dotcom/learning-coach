@@ -1,4 +1,4 @@
-import { state, esc, richText, fmtTime } from '../lib/core.js';
+import { state, esc, richText, fmtTime, emptyStateHtml, skeletonHtml } from '../lib/core.js';
 
 function renderExistingRetestItems(items) {
   if (!items || !items.length) return '';
@@ -6,12 +6,25 @@ function renderExistingRetestItems(items) {
     <div class="stack" style="margin-top:14px">
       ${items.map((item) => {
         const badge = item.verdict === 'pass'
-          ? '<span class="badge badge-ok">已达标</span>'
+          ? '<span class="badge badge-ok pulse-ok">已达标</span>'
           : item.verdict === 'fail'
             ? '<span class="badge badge-danger">未达标</span>'
             : '<span class="badge badge-neutral">待评阅</span>';
+        const criteriaHtml = Array.isArray(item.criteria) && item.criteria.length ? `
+          <div class="rubric-grid">
+            ${item.criteria.map((c) => `
+              <div class="rubric-pill ${c.passed === true ? 'is-pass' : c.passed === false ? 'is-fail' : ''}">
+                <span class="rubric-mark">${c.passed === true ? '✓' : c.passed === false ? '✕' : '·'}</span>
+                <span>${esc(c.label)}</span>
+              </div>`).join('')}
+          </div>` : '';
+        const evidenceHtml = item.evidence ? `
+          <div class="evidence-quote">
+            <span class="tiny muted">评分依据 / 原文引用：</span>
+            <span class="small">${esc(item.evidence)}</span>
+          </div>` : '';
         return `
-        <div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-elevated)">
+        <div class="retest-record-card">
           <div class="row" style="justify-content:space-between;margin-bottom:8px">
             <div class="row tight">
               <span class="mono tiny muted">${esc(item.code || `#${item.id}`)}</span>
@@ -22,6 +35,8 @@ function renderExistingRetestItems(items) {
             <span class="tiny muted">${fmtTime(item.createdAt)}</span>
           </div>
           <div class="code-box">${esc(item.body)}</div>
+          ${criteriaHtml}
+          ${evidenceHtml}
           <div class="row" style="justify-content:flex-end;margin-top:10px">
             ${item.appealed
               ? '<span class="badge badge-info">已申请 AI 复议</span>'
@@ -47,7 +62,7 @@ export function renderRetestView() {
 
   let cardBody = '';
   if (!r) {
-    cardBody = '<div class="empty">正在读取复测状态…</div>';
+    cardBody = skeletonHtml(2);
   } else if (!r.available) {
     cardBody = `<div class="notice notice-info">${esc(r.reason)}</div>`;
   } else if (!r.open && existingItems.length) {
@@ -161,7 +176,7 @@ export function renderFavoritesView() {
           <span class="badge badge-neutral">${esc(f.courseId)}</span>
           <button class="btn btn-sm btn-ghost" data-action="del-favorite" data-id="${f.id}">删除</button>
         </div>`).join('')}
-    </div>` : '<div class="empty">还没有收藏任何自查问题。做题时也可以一键收藏系统的追问。</div>'}
+    </div>` : emptyStateHtml('还没有收藏任何自查问题', '做题时遇到好用的追问可以一键收藏，或在这里写下你的通用检查清单。')}
   </div>`;
 }
 
@@ -195,10 +210,7 @@ export function renderReviewView() {
   </div>
   <div class="panel">
     <div class="panel-head"><h3>今日复习</h3><span class="tiny muted">答完一题后会自动安排下一次</span></div>
-    ${q.due.length ? q.due.map((item) => card(item, `<button class="btn btn-sm btn-primary" data-action="start-review" data-id="${item.id}">${item.resumable ? '继续复习' : '开始复习'}</button>`)).join('') : `<div class="empty">
-      今天没有到期复习。答错的题会在次日进入这里。
-      <div style="margin-top:12px"><button class="btn btn-sm" data-action="go-nav" data-nav="courses">去探索课程</button></div>
-    </div>`}
+    ${q.due.length ? q.due.map((item) => card(item, `<button class="btn btn-sm btn-primary" data-action="start-review" data-id="${item.id}">${item.resumable ? '继续复习' : '开始复习'}</button>`)).join('') : emptyStateHtml('今天没有到期复习', '答错的题会在次日按遗忘曲线自动进入这里。', '<button class="btn btn-sm" data-action="go-nav" data-nav="courses">去探索课程</button>')}
   </div>
   ${q.upcoming.length ? `<div class="panel">
     <div class="panel-head"><h3>近期安排</h3></div>
@@ -237,10 +249,7 @@ export function renderNotificationsView() {
           <div class="tiny muted" style="margin-top:4px">${fmtTime(item.createdAt)}${item.channel !== 'inapp' && item.sentAt ? ` · 已外发 ${fmtTime(item.sentAt)}` : ''}</div>
         </div>
         ${item.readAt ? '' : `<button class="btn btn-sm" data-action="read-notification" data-id="${item.id}">标为已读</button>`}
-      </div>`).join('') : `<div class="empty">
-        还没有提醒。复测到时间后会在这里出现。
-        <div style="margin-top:12px"><button class="btn btn-sm" data-action="go-nav" data-nav="today">返回今日任务</button></div>
-      </div>`}
+      </div>`).join('') : emptyStateHtml('还没有提醒', '48h 复测到时间或进入迟测窗口时会在这里提醒你。', '<button class="btn btn-sm" data-action="go-nav" data-nav="today">返回今日任务</button>')}
   </div>`;
 }
 

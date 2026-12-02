@@ -935,3 +935,25 @@ test('静态扫描：src/ 下所有相对 import 目标文件必须真实存在'
   walk(srcRoot);
   assert.deepEqual(missing, [], `存在缺失的相对 import 目标：${missing.join('; ')}`);
 });
+
+test('备份完整性校验：正常 SQLite 文件通过，损坏文件拦截', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { verifyBackupFile } = await import('../src/backup.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-bkp-verify-'));
+  try {
+    const goodPath = path.join(dir, 'good.db');
+    const goodDb = openDatabase({ file: goodPath });
+    goodDb.close();
+    const okRes = verifyBackupFile(goodPath);
+    assert.equal(okRes.ok, true);
+
+    const badPath = path.join(dir, 'bad.db');
+    fs.writeFileSync(badPath, 'not-a-valid-sqlite-database', 'utf8');
+    const badRes = verifyBackupFile(badPath);
+    assert.equal(badRes.ok, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

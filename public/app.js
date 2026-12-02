@@ -1,4 +1,4 @@
-import { state, PAGE_SIZE, ICONS, api, esc, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
+import { state, PAGE_SIZE, ICONS, api, esc, richText, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts } from './lib/core.js';
 import { themeToggleButton } from './lib/theme.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
@@ -1578,6 +1578,14 @@ root.addEventListener('input', (event) => {
     return;
   }
   if (event.target.id === 'first-body' && state.exercise) { setDraft(`first:${state.exercise.id}`, event.target.value); return; }
+  if (event.target.id === 'scratchpad-body') {
+    const exId = event.target.dataset.exId || state.exercise?.id;
+    const val = event.target.value;
+    if (exId) setDraft(`scratch:${exId}`, val);
+    const prev = document.getElementById('scratchpad-preview');
+    if (prev) prev.innerHTML = val.trim() ? richText(val) : '<span class="tiny muted">输入文字或 $LaTeX$ 公式后，此处实时渲染预览…</span>';
+    return;
+  }
   if (event.target.id === 'reply-text' && state.attempt) { setDraft(`reply:${state.attempt.id}`, event.target.value); return; }
   if (event.target.id === 'correction-body' && state.attempt) { setDraft(`corr:${state.attempt.id}`, event.target.value); }
 });

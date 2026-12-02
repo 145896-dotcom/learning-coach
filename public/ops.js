@@ -187,16 +187,17 @@ function renderDashboard() {
     </div>
 
     <div class="panel">
-      <div class="panel-head"><h3>最近数据库备份（含每日自动备份）</h3><a class="btn btn-sm" href="/api/admin/export">${ICONS.download} 匿名导出 JSON</a></div>
+      <div class="panel-head"><h3>最近数据库备份（含每日自动备份与完整性校验）</h3><a class="btn btn-sm" href="/api/admin/export">${ICONS.download} 匿名导出 JSON</a></div>
       <div class="table-wrap"><table>
-        <thead><tr><th>文件名</th><th>大小</th><th>时间</th></tr></thead>
+        <thead><tr><th>文件名</th><th>大小</th><th>完整性校验</th><th>时间</th></tr></thead>
         <tbody>
           ${(s.backups || []).map((b) => `
             <tr>
               <td class="mono small">${esc(b.name)}</td>
               <td class="mono tiny">${Math.round((b.size || 0) / 1024)} KB</td>
+              <td>${b.integrityOk ? '<span class="badge badge-ok">PRAGMA 已校验</span>' : `<span class="badge badge-danger" title="${esc(b.integrityMessage || '')}">校验异常</span>`}</td>
               <td class="tiny mono muted">${fmtTime(b.modifiedAt)}</td>
-            </tr>`).join('') || '<tr><td colspan="3" class="empty">暂无备份</td></tr>'}
+            </tr>`).join('') || '<tr><td colspan="4" class="empty">暂无备份</td></tr>'}
         </tbody>
       </table></div>
     </div>

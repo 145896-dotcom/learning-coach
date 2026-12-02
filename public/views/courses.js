@@ -175,6 +175,18 @@ function renderLinkedBooksBar() {
   </div>`;
 }
 
+function renderScratchpad(exerciseId) {
+  const saved = getDraft(`scratch:${exerciseId}`);
+  return `
+  <details class="books-drawer scratchpad-drawer" style="margin:14px 0 0" ${saved ? 'open' : ''}>
+    <summary><span>演算草稿纸 · LaTeX 实时预览</span><span class="tiny muted">仅本机暂存，不提交判分</span></summary>
+    <div class="scratchpad-body">
+      <textarea id="scratchpad-body" data-ex-id="${exerciseId}" rows="3" placeholder="在这里列式、画边界条件或试写公式，例如：$\\int_0^1 x^2\\,dx = \\frac{1}{3}$ …">${esc(saved)}</textarea>
+      <div class="scratchpad-preview" id="scratchpad-preview">${saved ? richText(saved) : '<span class="tiny muted">输入文字或 $LaTeX$ 公式后，此处实时渲染预览…</span>'}</div>
+    </div>
+  </details>`;
+}
+
 export function renderExercise() {
   const ex = state.exercise;
   if (!ex) return '<div class="empty">未选中题目</div>';
@@ -240,6 +252,7 @@ export function renderExercise() {
       <span class="tiny muted">首次作答不可覆盖 · 订正后显示参考答案</span>
       <button class="btn btn-primary" data-action="submit-first">提交首次尝试</button>
     </div>
+    ${renderScratchpad(ex.id)}
   </div>`;
 }
 
@@ -297,6 +310,7 @@ export function renderAttempt() {
             </div>
           </div>
         </div>
+        ${renderScratchpad(ex.id)}
       </div>
 
       <div class="panel">

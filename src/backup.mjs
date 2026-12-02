@@ -1,7 +1,27 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.mjs';
 import { nowIso } from './db.mjs';
+
+const integrityCache = new Map();
+
+export function verifyBackupFile(filePath) {
+  let conn = null;
+  try {
+    conn = new DatabaseSync(filePath, { readOnly: true });
+    const row = conn.prepare('PRAGMA integrity_check(1);').get();
+    const msg = row ? String(Object.values(row)[0] || '') : '';
+    const ok = msg.toLowerCase() === 'ok';
+    return { ok, message: ok ? 'ok' : (msg || '校验失败'), checkedAt: nowIso() };
+  } catch (error) {
+    return { ok: false, message: error.message || '无法打开备份文件', checkedAt: nowIso() };
+  } finally {
+    if (conn) {
+      try { conn.close(); } catch { /* ignore */ }
+    }
+  }
+}
 
 export function createBackup(db, { label = '' } = {}) {
   if (config.dbFile === ':memory:') {
@@ -9,6 +29,7 @@ export function createBackup(db, { label = '' } = {}) {
   }
   mkdirSync(config.backupDir, { recursive: true });
   try {
+    db.exec('PRAGMA optimize;');
     db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
   } catch {
     // 忽略检查点失败，仍然复制主文件
@@ -18,6 +39,7 @@ export function createBackup(db, { label = '' } = {}) {
   const target = join(config.backupDir, name);
   copyFileSync(config.dbFile, target);
 
+  const integrity = verifyBackupFile(target);
   const counts = {};
   for (const table of ['courses', 'pack_versions', 'exercises', 'participants', 'attempts', 'scores', 'samples']) {
     try {
@@ -26,9 +48,9 @@ export function createBackup(db, { label = '' } = {}) {
       counts[table] = null;
     }
   }
-  const manifest = { createdAt: nowIso(), file: name, counts, mode: config.mode };
+  const manifest = { createdAt: nowIso(), file: name, counts, mode: config.mode, integrity };
   writeFileSync(join(config.backupDir, `${name}.json`), JSON.stringify(manifest, null, 2), 'utf8');
-  return { ok: true, file: target, name, size: statSync(target).size, manifest };
+  return { ok: true, file: target, name, size: statSync(target).size, integrity, manifest };
 }
 
 export function listBackups() {
@@ -38,7 +60,35 @@ export function listBackups() {
     .map((name) => {
       const full = join(config.backupDir, name);
       const stat = statSync(full);
-      return { name, path: full, size: stat.size, modifiedAt: stat.mtime.toISOString() };
+      const modifiedAt = stat.mtime.toISOString();
+      let integrity = null;
+      const manifestPath = `${full}.json`;
+      if (existsSync(manifestPath)) {
+        try {
+          const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
+          if (parsed && parsed.integrity && typeof parsed.integrity.ok === 'boolean') {
+            integrity = parsed.integrity;
+          }
+        } catch { /* ignore */ }
+      }
+      if (!integrity) {
+        const cacheKey = `${name}:${stat.size}:${modifiedAt}`;
+        if (integrityCache.has(cacheKey)) {
+          integrity = integrityCache.get(cacheKey);
+        } else {
+          integrity = verifyBackupFile(full);
+          if (integrityCache.size > 100) integrityCache.clear();
+          integrityCache.set(cacheKey, integrity);
+        }
+      }
+      return {
+        name,
+        path: full,
+        size: stat.size,
+        modifiedAt,
+        integrityOk: Boolean(integrity?.ok),
+        integrityMessage: integrity?.message || '',
+      };
     })
     .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
 }
