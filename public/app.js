@@ -4,6 +4,9 @@ import { mountHeroWaveCanvas, stopHeroWaveCanvas, animateTelemetry, burstSparkle
 import { mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
 import { renderShortcutsModal, handleLabAndStudyAction } from './actions/lab-actions.js';
 import { handleAiAndPinAction } from './actions/ai-actions.js';
+import {
+  stopExamTimer, resumeExamSession, saveExamDrafts, handleStudyFlowAction,
+} from './actions/study-flow-actions.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
 import {
@@ -31,11 +34,13 @@ async function loadProgress() {
     const data = await api('/api/student/progress');
     state.progress = data.courses || [];
     state.progressErrorCounts = data.errorCounts || { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
+    state.overconfidentCount = data.overconfidentCount || 0;
     state.activity = data.activity || [];
     state.streakDays = data.streakDays || 0;
   } catch {
     state.progress = [];
     state.progressErrorCounts = { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
+    state.overconfidentCount = 0;
     state.activity = [];
     state.streakDays = 0;
   }
@@ -136,74 +141,18 @@ async function loadDashboardData() {
   if (state.masteryCourse) await loadMasteryDetail(state.masteryCourse);
 }
 
-let examTick = null;
-function stopExamTimer() {
-  if (examTick) { clearInterval(examTick); examTick = null; }
-}
-function startExamTimer() {
-  stopExamTimer();
-  examTick = setInterval(() => {
-    const ex = state.examSession;
-    if (!ex || ex.result || state.nav !== 'courses' || state.subview !== 'exam') { stopExamTimer(); return; }
-    ex.timerLeftSec = Math.max(0, Math.ceil((ex.deadline - performance.now()) / 1000));
-    const el = document.getElementById('exam-timer');
-    if (el) {
-      const m = String(Math.floor(ex.timerLeftSec / 60)).padStart(2, '0');
-      const s = String(ex.timerLeftSec % 60).padStart(2, '0');
-      el.textContent = `${m}:${s}`;
-    }
-    if (ex.timerLeftSec === 0 && !state.pending) {
-      stopExamTimer();
-      render();
-      void submitExam();
-    }
-  }, 250);
-}
-
-function examAnswers(drafts) {
-  return Object.entries(drafts).map(([exerciseId, body]) => ({ exerciseId: Number(exerciseId), body }));
-}
-
-async function submitExam(button) {
-  const exam = state.examSession;
-  if (!exam || exam.result || state.pending) return;
-  const expired = performance.now() >= exam.deadline;
-  const answered = Object.values(exam.drafts).filter((body) => body.trim()).length;
-  if (!expired && answered < exam.items.length && !window.confirm(`还有 ${exam.items.length - answered} 题未作答，确认交卷吗？`)) return;
-  await withBusy(button, async () => {
-    const result = await api('/api/student/exam', {
-      method: 'POST',
-      body: { examId: exam.id, ...(expired ? {} : { answers: examAnswers(exam.drafts) }) },
-    });
-    exam.result = result;
-    if (state.examSession !== exam) return;
-    stopExamTimer();
-    render();
-    await Promise.allSettled([loadProgress(), loadReviewQueue(), loadWeeklyReport(), api('/api/student/bootstrap').then((data) => {
-      if (data.courses) state.courses = data.courses;
-    })]);
-  });
-}
-
-async function resumeExamSession(courseCode) {
-  if (!courseCode || !state.learner?.consentShare) return;
-  const data = await api('/api/student/exam/start', {
-    method: 'POST', body: { course: courseCode, count: 10, restart: false },
-  });
-  state.course = courseCode;
-  state.nav = 'courses';
-  state.subview = 'exam';
-  state.examSession = {
-    id: data.examId,
-    course: courseCode,
-    items: data.items || [],
-    deadline: performance.now() + data.remainingMs,
-    timerLeftSec: Math.ceil(data.remainingMs / 1000),
-    drafts: data.drafts,
-    pendingDrafts: {},
-    result: data.result,
+function studyFlowDeps() {
+  return {
+    render,
+    withBusy,
+    openCourse,
+    openExercise,
+    loadProgress,
+    loadReviewQueue,
+    loadRetest,
+    loadCustomQuestions,
+    loadWeeklyReport,
   };
-  if (!data.result) startExamTimer();
 }
 
 function clearSessionStoragePreservePrefs() {
@@ -238,33 +187,11 @@ function resetLearnerSessionState() {
   state.railOpen = false;
   state.focusMode = false;
   state.cmdkOpen = false;
+  state.selectedConfidence = '';
+  state.stepCheckResult = null;
   state.lab = { open: false, engine: '', mode: '', raw: '', playing: true, step: 0, p1: 50, p2: 50 };
   stopLabCanvas();
   stopHeroWaveCanvas();
-}
-
-function syncAiDraftFromDom() {
-  const saved = state.aiConfigData?.config;
-  const prev = state.aiDraft || {
-    provider: saved?.provider || 'deepseek',
-    protocol: saved?.protocol || 'openai',
-    baseUrl: saved?.baseUrl || '',
-    model: saved?.model || '',
-    apiKey: '',
-    enabled: saved ? saved.enabled : true,
-  };
-  const baseEl = document.getElementById('ai-base-url');
-  const modelEl = document.getElementById('ai-model');
-  const keyEl = document.getElementById('ai-api-key');
-  const enEl = document.getElementById('ai-enabled');
-  state.aiDraft = {
-    ...prev,
-    baseUrl: baseEl ? baseEl.value : prev.baseUrl,
-    model: modelEl ? modelEl.value : prev.model,
-    apiKey: keyEl ? keyEl.value : (prev.apiKey || ''),
-    enabled: enEl ? Boolean(enEl.checked) : prev.enabled,
-  };
-  return state.aiDraft;
 }
 
 async function restoreFromHash() {
@@ -273,7 +200,7 @@ async function restoreFromHash() {
   const [seg, arg] = h.split('/');
   try {
     if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
-    if (seg === 'exam' && arg) { await resumeExamSession(decodeURIComponent(arg)); return; }
+    if (seg === 'exam' && arg) { await resumeExamSession(decodeURIComponent(arg), studyFlowDeps()); return; }
     if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
     if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
     const simple = ['today', 'ask', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
@@ -400,6 +327,7 @@ function renderCmdBar() {
     <button class="btn btn-icon btn-ghost mobile-menu-btn" data-action="toggle-rail" aria-label="展开菜单">${ICONS.menu}</button>
     <div class="crumbs">${crumbs}</div>
     <div class="cmd-actions">
+      ${state.isOffline ? '<span class="offline-pill" title="当前处于离线状态，草稿与已缓存页面仍可访问">离线暂存中 · 草稿不丢失</span>' : ''}
       ${state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt') && state.focusMode
         ? '<button class="btn btn-sm btn-primary" data-action="toggle-focus" title="按 Esc 也可退出专注模式">退出专注</button>'
         : ''}
@@ -718,6 +646,8 @@ async function openExercise(id) {
   state.corrections = [];
   state.reference = null;
   state.summary = null;
+  state.selectedConfidence = '';
+  state.stepCheckResult = null;
   state.nav = 'courses';
   state.subview = 'exercise';
   state.railOpen = false;
@@ -771,21 +701,6 @@ root.addEventListener('click', async (event) => {
     render();
     return;
   }
-  if (action === 'exam-jump') {
-    const idx = Number(el.dataset.idx);
-    document.getElementById(`exam-q-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return;
-  }
-  if (action === 'exam-flag') {
-    const exam = state.examSession;
-    const id = el.dataset.id;
-    if (exam && id) {
-      exam.flagged = exam.flagged || {};
-      exam.flagged[id] = !exam.flagged[id];
-      render();
-    }
-    return;
-  }
   if (state.cmdkOpen && ['go-nav', 'pick-course', 'open-exercise', 'open-book', 'toggle-theme'].includes(action)) {
     state.cmdkOpen = false;
     if (action === 'toggle-theme') {
@@ -797,6 +712,7 @@ root.addEventListener('click', async (event) => {
   if (action === 'filter-progress-tag') { state.progressTagFilter = el.dataset.tag || 'all'; render(); return; }
   if (await handleLabAndStudyAction(action, el, event, { render, withBusy })) return;
   if (await handleAiAndPinAction(action, el, { render, withBusy, loadAiConfig })) return;
+  if (await handleStudyFlowAction(action, el, studyFlowDeps())) return;
   if (action === 'print-study-sheet') { window.print(); return; }
   if (action === 'open-guide') { await openGuide(Number(el.dataset.kp)); return; }
   if (action === 'close-guide') {
@@ -836,17 +752,6 @@ root.addEventListener('click', async (event) => {
       toast(`AI 老师已验算生成新题 ${data.exercise.code}，正在打开…`);
       await openCourse(courseCode);
       await openExercise(data.exercise.id);
-    });
-    return;
-  }
-  if (action === 'appeal-retest') {
-    const reason = window.prompt('请简要说明你认为判分需要 AI 重新核对的理由（至少 4 个字）：');
-    if (!reason || reason.trim().length < 4) { toast('已取消或理由过短'); return; }
-    await withBusy(el, async () => {
-      const data = await api(`/api/student/retest/${el.dataset.id}/appeal`, { method: 'POST', body: { reason: reason.trim() } });
-      toast(data.message || 'AI 复议已完成');
-      await loadRetest(state.retestCourse);
-      render();
     });
     return;
   }
@@ -891,79 +796,6 @@ root.addEventListener('click', async (event) => {
     if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
     if (state.nav === 'ai-config') { await loadAiConfig(); state.aiDraft = null; state.aiTestResult = null; state.aiFetchedModels = []; }
     render();
-    return;
-  }
-  if (action === 'ask-new') { state.activeCustomId = null; render(); return; }
-  if (action === 'ask-open') { state.activeCustomId = Number(el.dataset.id); render(); return; }
-  if (action === 'ask-create') {
-    const prompt = document.getElementById('ask-prompt')?.value.trim() || '';
-    const firstTry = document.getElementById('ask-first-try')?.value.trim() || '';
-    const courseId = document.getElementById('ask-course')?.value || '';
-    if (prompt.length < 5) { toast('请先粘贴完整题目内容', 'error'); return; }
-    if (firstTry.length < 2) { toast('请先写下你的初步思路或卡点', 'error'); return; }
-    await withBusy(el, async () => {
-      if (!state.learner?.consentShare) {
-        const agreed = document.getElementById('ask-consent-share')?.checked;
-        if (!agreed) { toast('请先勾选同意保存自带题与引导记录', 'error'); return; }
-        const saved = await api('/api/student/consent', {
-          method: 'POST', body: { share: true, textVersion: state.consentTextVersion || undefined },
-        });
-        state.learner = saved.learner;
-      }
-      const res = await api('/api/student/custom-questions', { method: 'POST', body: { prompt, firstTry, courseId } });
-      await loadCustomQuestions();
-      state.activeCustomId = res.item.id;
-      toast('AI 老师已给出第一步引导');
-      render();
-    });
-    return;
-  }
-  if (action === 'ask-send') {
-    const text = document.getElementById('ask-reply')?.value.trim() || '';
-    if (!text) { toast('请先写下你的回复', 'error'); return; }
-    await withBusy(el, async () => {
-      await api(`/api/student/custom-questions/${el.dataset.id}/message`, { method: 'POST', body: { text } });
-      await loadCustomQuestions();
-      render();
-    });
-    return;
-  }
-  if (action === 'ask-resolve') {
-    const correction = document.getElementById('ask-correction')?.value.trim() || '';
-    if (!correction) { toast('请写下你最终想通的解法或总结', 'error'); return; }
-    await withBusy(el, async () => {
-      await api(`/api/student/custom-questions/${el.dataset.id}/resolve`, { method: 'POST', body: { correction } });
-      await loadCustomQuestions();
-      toast('太棒了！已归档为已独立解决');
-      render();
-      burstSparkles(el);
-    });
-    return;
-  }
-  if (action === 'start-review') {
-    await withBusy(el, async () => {
-      const data = await api(`/api/student/review/${el.dataset.id}/start`, { method: 'POST', body: {} });
-      const item = [...(state.reviewQueue?.due || []), ...(state.reviewQueue?.upcoming || [])].find((row) => row.id === Number(el.dataset.id));
-      const courseCode = item?.courseId || state.reviewQueue?.due?.[0]?.courseId || state.course;
-      const list = await api(`/api/student/exercises?course=${encodeURIComponent(courseCode)}`);
-      state.course = courseCode;
-      state.exercises = list.exercises;
-      state.books = list.books || [];
-      state.retest = null;
-      state.reviewItemId = Number(el.dataset.id);
-      state.reviewExerciseTitle = item?.kpName || '';
-      await openExercise(data.exercise.id);
-      toast(`开始复习：${item?.kpName || '这个知识点'}`);
-    });
-    return;
-  }
-  if (action === 'resume-review') {
-    await withBusy(el, async () => {
-      await api(`/api/student/review/${el.dataset.id}/pause`, { method: 'POST', body: { paused: false } });
-      await loadReviewQueue();
-      render();
-      toast('已恢复复习');
-    });
     return;
   }
   if (action === 'read-notification') {
@@ -1072,56 +904,10 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'pick-course') { await withBusy(el, () => openCourse(el.dataset.code)); return; }
-  if (action === 'open-retest-course') {
-    stopExamTimer();
-    state.nav = 'retest';
-    state.railOpen = false;
-    state.focusMode = false;
-    await loadRetest(el.dataset.course);
-    render();
-    return;
-  }
   if (action === 'pick-error-tag') {
     const tag = el.dataset.tag || '';
     state.selectedErrorTag = state.selectedErrorTag === tag ? '' : tag;
     render();
-    return;
-  }
-  if (action === 'start-exam') {
-    const courseCode = el.dataset.course || state.course;
-    if (!courseCode) return;
-    await withBusy(el, async () => {
-      if (!state.learner.consentShare) {
-        const accepted = window.confirm('同意后，系统会保存匿名作答、自测成绩、订正与复测记录，用于生成掌握度、错题复习和周报。你可以在「隐私与同意」中撤回、导出或删除记录。是否同意保存学习记录并开始自测？');
-        if (!accepted) return;
-        const saved = await api('/api/student/consent', {
-          method: 'POST', body: { share: true, textVersion: state.consentTextVersion || undefined },
-        });
-        state.learner = saved.learner;
-      }
-      const data = await api('/api/student/exam/start', {
-        method: 'POST', body: { course: courseCode, count: 10, restart: el.dataset.restart === '1' },
-      });
-      state.course = courseCode;
-      state.nav = 'courses';
-      state.subview = 'exam';
-      state.examSession = {
-        id: data.examId,
-        course: courseCode,
-        items: data.items || [],
-        deadline: performance.now() + data.remainingMs,
-        timerLeftSec: Math.ceil(data.remainingMs / 1000),
-        drafts: data.drafts,
-        pendingDrafts: {},
-        result: data.result,
-      };
-      if (!data.result) startExamTimer();
-      render();
-    });
-    return;
-  }
-  if (action === 'submit-exam') {
-    await submitExam(el);
     return;
   }
   if (action === 'back-home') { stopExamTimer(); state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; render(); return; }
@@ -1164,9 +950,12 @@ root.addEventListener('click', async (event) => {
           body,
           mode: state.learner.consentModel ? 'model' : 'rule',
           elapsedSec,
+          confidence: state.selectedConfidence || '',
           ...(state.reviewItemId ? { reviewItemId: state.reviewItemId } : {}),
         },
       });
+      state.selectedConfidence = '';
+      state.stepCheckResult = null;
       if (data.alreadySubmitted) toast('展示已保存的首次记录');
       else {
         const hitEx = state.exercises.find((item) => item.id === state.exercise.id);
@@ -1262,6 +1051,7 @@ root.addEventListener('click', async (event) => {
     const latest = [...state.turns].reverse().find((t) => t.question)?.question;
     if (!latest) return;
     await withBusy(el, async () => {
+      if (!(await ensureShareConsent('收藏自查问题'))) return;
       await api('/api/student/favorites', { method: 'POST', body: { text: latest, courseId: state.attempt.courseId || state.course || 'english' } });
       await loadFavorites();
       toast('已加入自查收藏');
@@ -1298,50 +1088,6 @@ root.addEventListener('click', async (event) => {
       resetLearnerSessionState();
       render();
       toast('已切换退出');
-    });
-    return;
-  }
-  if (action === 'submit-retest') {
-    const cards = [...document.querySelectorAll('.retest-item-card')];
-    const isMulti = cards.length > 1;
-    let payload = null;
-    if (isMulti) {
-      const answers = [];
-      for (let i = 0; i < cards.length; i += 1) {
-        const card = cards[i];
-        const exId = Number(card.dataset.retestExId);
-        const isChoice = card.dataset.retestChoice === '1';
-        const body = isChoice
-          ? (card.querySelector(`input[name="retest-choice-${exId}"]:checked`)?.value || '')
-          : (document.getElementById(`retest-body-${exId}`)?.value || '');
-        const explanation = document.getElementById(`retest-exp-${exId}`)?.value || '';
-        if (!body.trim()) { toast(`请先完成第 ${i + 1} 题`, 'error'); return; }
-        answers.push({ exerciseId: exId, body, explanation });
-      }
-      payload = { course: state.retestCourse, answers };
-    } else {
-      const isChoice = Array.isArray(state.retest?.exercise?.options) && state.retest.exercise.options.length > 0;
-      const body = isChoice
-        ? (document.querySelector('input[name="retest-choice"]:checked')?.value || '')
-        : (document.getElementById('retest-body')?.value || '');
-      const explanation = document.getElementById('retest-explanation')?.value || '';
-      if (!body.trim()) { toast(isChoice ? '请先选一项' : '请先写下复测作答', 'error'); return; }
-      payload = { course: state.retestCourse, body, explanation };
-    }
-    await withBusy(el, async () => {
-      if (!state.learner.consentShare) {
-        const share = document.getElementById('retest-consent-share')?.checked;
-        const model = document.getElementById('retest-consent-model')?.checked;
-        if (!share) { toast('请先勾选同意把复测作答计入试点记录', 'error'); return; }
-        await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model) } });
-        state.learner.consentShare = true;
-        state.learner.consentModel = Boolean(model);
-      }
-      const data = await api('/api/student/retest', { method: 'POST', body: payload });
-      toast(data.message);
-      await loadRetest(state.retestCourse);
-      await loadProgress();
-      render();
     });
   }
 });
@@ -1501,7 +1247,7 @@ window.addEventListener('hashchange', async () => {
   if (!h) return;
   const [seg, arg] = h.split('/');
   if (seg === 'course' && arg) { await openCourse(decodeURIComponent(arg)); return; }
-  if (seg === 'exam' && arg) { await resumeExamSession(decodeURIComponent(arg)); render(); return; }
+  if (seg === 'exam' && arg) { await resumeExamSession(decodeURIComponent(arg), studyFlowDeps()); render(); return; }
   if (seg === 'exercise' && arg) { await openExercise(Number(arg)); return; }
   if (seg === 'attempt' && arg) { await openAttempt(Number(arg)); return; }
   const simple = ['today', 'ask', 'courses', 'progress', 'mastery', 'review', 'notifications', 'retest', 'favorites', 'library', 'ai-config', 'privacy'];
@@ -1515,23 +1261,6 @@ window.addEventListener('hashchange', async () => {
     render();
   }
 });
-
-async function saveExamDrafts(exam) {
-  if (exam.saving || exam.result || performance.now() >= exam.deadline) return;
-  exam.saving = true;
-  const updates = exam.pendingDrafts;
-  exam.pendingDrafts = {};
-  try {
-    await api('/api/student/exam', { method: 'PATCH', body: { examId: exam.id, answers: examAnswers(updates) } });
-  } catch (error) {
-    exam.pendingDrafts = { ...updates, ...exam.pendingDrafts };
-    if (!exam.result && error.code !== 'exam_closed') toast('作答暂未保存。请保持页面打开，或直接交卷保存。', 'error');
-    return;
-  } finally {
-    exam.saving = false;
-  }
-  if (Object.keys(exam.pendingDrafts).length) void saveExamDrafts(exam);
-}
 
 root.addEventListener('input', (event) => {
   if (event.target.id === 'cmdk-input') {
@@ -1632,5 +1361,27 @@ document.addEventListener('keydown', (event) => {
     }
   }
 });
+
+window.addEventListener('online', () => {
+  state.isOffline = false;
+  if (state.learner) {
+    toast('网络已恢复');
+    render();
+  }
+});
+
+window.addEventListener('offline', () => {
+  state.isOffline = true;
+  if (state.learner) {
+    toast('已进入离线模式，本地草稿不会丢失');
+    render();
+  }
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
 
 boot();

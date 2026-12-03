@@ -3,7 +3,7 @@ import { nowIso } from '../db.mjs';
 import { assess, chooseOption, isPass } from '../domain/checker.mjs';
 import { recordFirstAttemptMetrics, bumpAttemptMetric, upsertAttemptMetrics } from '../domain/metrics.mjs';
 import { recordScaffoldedEvidence } from '../domain/mastery.mjs';
-import { ensureReviewItems, completeReviewFromAttempt } from '../domain/review.mjs';
+import { ensureReviewItems, completeReviewFromAttempt, completeMatchingInProgressReview } from '../domain/review.mjs';
 import { recordCourseMilestone } from '../domain/ai-teacher.mjs';
 import { coachReply, summaryFor } from '../domain/coach.mjs';
 import { withAiContext } from '../ai/client.mjs';
@@ -226,13 +226,17 @@ export default function registerTraining(router) {
     const existing = loadExisting();
     if (existing) return formatExisting(existing);
 
+    const VALID_CONFIDENCE = new Set(['sure', 'unsure', 'guess']);
+    const rawConfidence = String(ctx.body?.confidence ?? '').trim();
+    const confidence = VALID_CONFIDENCE.has(rawConfidence) ? rawConfidence : '';
+
     const participant = participantFor(ctx.db, learner, exercise.courseCode);
     const createdAt = nowIso();
     let attemptId;
     try {
       const info = ctx.db.prepare(`INSERT INTO attempts
-        (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, review_item_id, created_at)
-        VALUES (?, ?, ?, ?, ?, 'first', ?, ?, 0, ?, ?)`)
+        (learner_id, participant_id, course_id, pack_version_id, exercise_id, stage, body, mode, early, confidence, review_item_id, created_at)
+        VALUES (?, ?, ?, ?, ?, 'first', ?, ?, 0, ?, ?, ?)`)
         .run(
           learner.id,
           participant?.id ?? null,
@@ -241,6 +245,7 @@ export default function registerTraining(router) {
           exerciseId,
           body,
           ctx.body?.mode === 'model' && learner.consent_model ? 'model' : 'rule',
+          confidence,
           reviewItemId,
           createdAt,
         );
@@ -261,8 +266,17 @@ export default function registerTraining(router) {
     if (reviewItemId) {
       // 复习作答：只更新复习间隔，不再生成新的错题项
       reviewResult = completeReviewFromAttempt(ctx.db, { attemptId, verdict: assessment.verdict });
-    } else if (assessment.verdict === 'deny') {
-      ensureReviewItems(ctx.db, { learnerId: learner.id, exerciseId, reason: 'first_deny' });
+    } else {
+      // 若本次从课程题单直接作答了正在进行中的复习题，自动同步结案对应复习项，杜绝死锁
+      reviewResult = completeMatchingInProgressReview(ctx.db, { learnerId: learner.id, exerciseId, attemptId, verdict: assessment.verdict });
+      if (!reviewResult && assessment.verdict === 'deny') {
+        ensureReviewItems(ctx.db, {
+          learnerId: learner.id,
+          exerciseId,
+          reason: confidence === 'sure' ? 'hyper_correction' : 'first_deny',
+          hyperCorrection: confidence === 'sure',
+        });
+      }
     }
     // 学生自配 BYOK 豁免服务端公用免费限额；仅使用服务端公用 Key 时扣减额度
     const wantsModel = ctx.body?.mode === 'model' && Boolean(learner.consent_model);
@@ -288,7 +302,7 @@ export default function registerTraining(router) {
     });
 
     return {
-      attempt: { id: attemptId, body, stage: 'first', createdAt, alreadySubmitted: false, review: Boolean(reviewItemId) },
+      attempt: { id: attemptId, body, stage: 'first', confidence, createdAt, alreadySubmitted: false, review: Boolean(reviewItemId || reviewResult?.updated) },
       assessment: {
         verdict: assessment.verdict,
         findings: (assessment.findings || []).map((f) => f.message),
@@ -309,7 +323,7 @@ export default function registerTraining(router) {
     const corrections = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'correction' ORDER BY id")
       .all(attempt.learner_id, attempt.exercise_id);
     return {
-      attempt: { id: attempt.id, body: attempt.body, stage: attempt.stage, createdAt: attempt.created_at, courseId: attempt.course_id },
+      attempt: { id: attempt.id, body: attempt.body, stage: attempt.stage, confidence: attempt.confidence || '', createdAt: attempt.created_at, courseId: attempt.course_id },
       exercise: {
         id: exercise.id,
         code: exercise.code,
@@ -465,7 +479,7 @@ export default function registerTraining(router) {
     const learner = getLearner(ctx);
     const courses = ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();
     const rows = ctx.db.prepare(`
-      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.body, a.error_tag, a.created_at, e.code, e.title, e.kind,
+      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.body, a.error_tag, a.confidence, a.created_at, e.code, e.title, e.kind,
              am.verdict AS metric_verdict,
              (SELECT COUNT(*) FROM coach_turns t WHERE t.attempt_id = a.id AND t.kind = 'hint') AS hints
       FROM attempts a
@@ -478,6 +492,7 @@ export default function registerTraining(router) {
     const byCourse = new Map();
     const dailyCounts = new Map();
     const errorCounts = { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
+    let overconfidentCount = 0;
     for (const row of rows) {
       const dayKey = String(row.created_at || '').slice(0, 10);
       if (dayKey) dailyCounts.set(dayKey, (dailyCounts.get(dayKey) || 0) + 1);
@@ -489,8 +504,10 @@ export default function registerTraining(router) {
       }
       const entry = byExercise.get(key);
       if (row.stage === 'first') {
-        entry.first = { id: row.id, createdAt: row.created_at, hints: row.hints, verdict: row.metric_verdict || null };
+        const conf = row.confidence || '';
+        entry.first = { id: row.id, createdAt: row.created_at, hints: row.hints, verdict: row.metric_verdict || null, confidence: conf };
         entry.hints = row.hints;
+        if (conf === 'sure' && row.metric_verdict === 'deny') overconfidentCount += 1;
       } else if (row.stage === 'correction') {
         entry.corrections += 1;
         if (row.body) entry.lastCorrection = String(row.body).slice(0, 160);
@@ -527,7 +544,7 @@ export default function registerTraining(router) {
       name: course.name,
       items: byCourse.has(course.code) ? [...byCourse.get(course.code).values()] : [],
     }));
-    return { courses: data, activity, streakDays, errorCounts };
+    return { courses: data, activity, streakDays, errorCounts, overconfidentCount };
   });
 
   router.get('/api/student/favorites', async (ctx) => {

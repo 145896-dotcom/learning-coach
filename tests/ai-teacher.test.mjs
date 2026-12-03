@@ -438,3 +438,54 @@ test('v5 回归：SSRF 拦 IPv6 映射与禁重定向；BYOK 自动授权写 con
   assert.ok(html.includes('<pre class="code-block"><code>echo $HOME and $USER &lt;script&gt;</code></pre>'));
   assert.ok(html.includes('<code class="inline-code">x &gt;= 0</code>'));
 });
+
+test('v12 回归：分步列式零剧透核对、高自信错题周报预警与启动自动备份补跑', async () => {
+  const { checkStepSetup, buildWeeklyReport } = await import('../src/domain/ai-teacher.mjs');
+  const { ensureRecentAutoBackup } = await import('../src/backup.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  // 1. 分步列式核对：单位缺失提醒 + 不泄露数值答案
+  const numEx = {
+    kind: 'numeric',
+    referenceAnswer: '42.5 m/s',
+    checker: { type: 'numeric', value: 42.5, unit: 'm/s' },
+  };
+  const missingUnit = checkStepSetup({ exercise: numEx, stepText: '由动能定理 v = sqrt(2gh)' });
+  assert.equal(missingUnit.status, 'check_unit');
+  assert.ok(!JSON.stringify(missingUnit).includes('42.5'), '分步核对不得泄露参考数值');
+  const withUnit = checkStepSetup({ exercise: numEx, stepText: 'v = sqrt(2gh)，单位用 m/s' });
+  assert.equal(withUnit.status, 'aligned');
+
+  // 2. 周报包含高自信错题（overconfidentMistakes）
+  const learner = makeLearner('AI-V12-CONF');
+  const ex = db.prepare(`SELECT e.id, pv.course_id, e.pack_version_id FROM exercises e
+    JOIN pack_versions pv ON pv.id = e.pack_version_id WHERE e.role = 'training' LIMIT 1`).get();
+  const now = new Date().toISOString();
+  const att = db.prepare(`INSERT INTO attempts (learner_id, course_id, pack_version_id, exercise_id, stage, body, mode, confidence, created_at)
+    VALUES (?, ?, ?, ?, 'first', 'wrong try', 'rule', 'sure', ?)`).run(learner.id, ex.course_id, ex.pack_version_id, ex.id, now);
+  db.prepare(`INSERT INTO attempt_metrics (attempt_id, verdict, findings_json, updated_at) VALUES (?, 'deny', '[]', ?)`)
+    .run(Number(att.lastInsertRowid), now);
+  const report = buildWeeklyReport(db, { learnerId: learner.id });
+  assert.ok(report.overconfidentMistakes.length >= 1, '周报应统计高自信错题列表');
+  assert.ok(String(report.advice || '').includes('很有把握') || String(report.advice || '').includes('高自信'), '周报建议应提示高自信盲区');
+
+  // 3. ensureRecentAutoBackup：缺备份时立即补跑，24h 内不重复创建
+  const { config } = await import('../src/config.mjs');
+  const prevBackupDir = config.backupDir;
+  const bDir = mkdtempSync(join(tmpdir(), 'lc-autobackup-'));
+  config.backupDir = bDir;
+  try {
+    const first = ensureRecentAutoBackup(db, { keep: 3, maxAgeMs: 24 * 3600 * 1000 });
+    assert.equal(first.ok, true);
+    assert.equal(first.skipped, false);
+    assert.ok(first.name?.endsWith('-auto.db'));
+    const second = ensureRecentAutoBackup(db, { keep: 3, maxAgeMs: 24 * 3600 * 1000 });
+    assert.equal(second.ok, true);
+    assert.equal(second.skipped, true);
+  } finally {
+    config.backupDir = prevBackupDir;
+    rmSync(bDir, { recursive: true, force: true });
+  }
+});

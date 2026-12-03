@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS attempts (
   mode            TEXT NOT NULL DEFAULT 'rule' CHECK (mode IN ('rule','model')),
   early           INTEGER NOT NULL DEFAULT 0,
   error_tag       TEXT NOT NULL DEFAULT '',
+  confidence      TEXT NOT NULL DEFAULT '',
   client_nonce    TEXT,
   created_at      TEXT NOT NULL
 );
@@ -520,6 +521,7 @@ CREATE TABLE IF NOT EXISTS custom_questions (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   learner_id  INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
   course_id   TEXT NOT NULL DEFAULT '',
+  kp_id       INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
   prompt      TEXT NOT NULL,
   first_try   TEXT NOT NULL,
   turns_json  TEXT NOT NULL DEFAULT '[]',

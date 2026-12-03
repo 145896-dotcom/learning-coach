@@ -6,6 +6,7 @@ export function renderProgressView() {
   const tagMeta = [
     ['all', '全部记录'],
     ['mistakes', '错题与待巩固'],
+    ['overconfident', '笃定却答错'],
     ['scope_missed', '审题漏限定词'],
     ['concept_confused', '概念公式记混'],
     ['boundary_missed', '临界值漏检'],
@@ -23,6 +24,7 @@ export function renderProgressView() {
     items: c.items.filter((item) => {
       if (tagFilter === 'all') return true;
       if (tagFilter === 'mistakes') return Boolean(item.errorTag) || item.first?.verdict === 'deny' || item.corrections > 0;
+      if (tagFilter === 'overconfident') return item.first?.confidence === 'sure' && item.first?.verdict === 'deny';
       return item.errorTag === tagFilter;
     }),
   })).filter((c) => c.items.length > 0);

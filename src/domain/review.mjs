@@ -39,25 +39,71 @@ export function scheduleReview({ stability = 0, difficulty = 0.3, rating = 3 } =
   return { stability: nextStability, difficulty: nextDifficulty, intervalDays, lapses };
 }
 
-/** 给一次训练失败（或提示后才订正）挂复习项。已有项只更新源题，不重置到期日。 */
-export function ensureReviewItems(db, { learnerId, exerciseId, reason = 'wrong' } = {}) {
+/** 给一次训练失败（或提示后才订正）挂复习项。已有项只更新源题，不重置到期日；若为高自信错题（hyperCorrection），立即进入今日优先复习。 */
+export function ensureReviewItems(db, { learnerId, exerciseId, reason = 'wrong', hyperCorrection = false } = {}) {
   const kps = kpsForExercise(db, exerciseId);
   if (!kps.length) return 0;
   const now = nowIso();
-  const dueAt = addDays(now, REVIEW_INTERVALS[0]);
+  const dueAt = hyperCorrection ? now : addDays(now, REVIEW_INTERVALS[0]);
+  const initDifficulty = hyperCorrection ? 0.55 : 0.3;
   let created = 0;
   for (const kp of kps) {
     const existing = db.prepare('SELECT * FROM review_items WHERE learner_id = ? AND kp_id = ?').get(learnerId, kp.kp_id);
     if (existing) {
-      db.prepare('UPDATE review_items SET source_exercise_id = ?, updated_at = ? WHERE id = ?').run(exerciseId, now, existing.id);
+      if (hyperCorrection && existing.state !== 'paused') {
+        const nextDiff = Math.max(Number(existing.difficulty || 0.3), initDifficulty);
+        db.prepare("UPDATE review_items SET source_exercise_id = ?, difficulty = ?, due_at = CASE WHEN due_at > ? THEN ? ELSE due_at END, updated_at = ? WHERE id = ?")
+          .run(exerciseId, nextDiff, now, now, now, existing.id);
+      } else {
+        db.prepare('UPDATE review_items SET source_exercise_id = ?, updated_at = ? WHERE id = ?').run(exerciseId, now, existing.id);
+      }
       continue;
     }
     db.prepare(`INSERT INTO review_items (learner_id, kp_id, source_exercise_id, due_at, stability, difficulty, reps, lapses, state, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 0, 0.3, 0, 0, 'due', ?, ?)`)
-      .run(learnerId, kp.kp_id, exerciseId, dueAt, now, now);
+                VALUES (?, ?, ?, ?, 0, ?, 0, 0, 'due', ?, ?)`)
+      .run(learnerId, kp.kp_id, exerciseId, dueAt, initDifficulty, now, now);
     created += 1;
   }
   return created;
+}
+
+/** 按知识点直接建立或刷新复习项（用于“问自己的题”归档沉淀为间隔复习卡）。 */
+export function ensureReviewItemByKp(db, { learnerId, kpId, days = REVIEW_INTERVALS[0] } = {}) {
+  const kp = db.prepare('SELECT id FROM knowledge_points WHERE id = ?').get(Number(kpId));
+  if (!kp) return { ok: false, reason: '知识点不存在' };
+  const now = nowIso();
+  const dueAt = addDays(now, Math.max(0, Number(days) || 0));
+  const existing = db.prepare('SELECT * FROM review_items WHERE learner_id = ? AND kp_id = ?').get(learnerId, kp.id);
+  if (existing) {
+    if (existing.state === 'blocked' || existing.state === 'paused') {
+      db.prepare("UPDATE review_items SET state = 'due', due_at = ?, updated_at = ? WHERE id = ?").run(dueAt, now, existing.id);
+    } else {
+      db.prepare('UPDATE review_items SET updated_at = ? WHERE id = ?').run(now, existing.id);
+    }
+    return { ok: true, id: existing.id, created: false, dueAt: existing.state === 'due' ? existing.due_at : dueAt };
+  }
+  const info = db.prepare(`INSERT INTO review_items (learner_id, kp_id, source_exercise_id, due_at, stability, difficulty, reps, lapses, state, created_at, updated_at)
+                           VALUES (?, ?, NULL, ?, 0, 0.35, 0, 0, 'due', ?, ?)`)
+    .run(learnerId, kp.id, dueAt, now, now);
+  return { ok: true, id: Number(info.lastInsertRowid), created: true, dueAt };
+}
+
+/** 将处于 blocked 的复习项唤醒回 due（新题入库 / 题包发布后立即生效）。 */
+export function unblockReviewItemsForKp(db, { kpId = null, courseCode = null } = {}) {
+  const now = nowIso();
+  if (kpId) {
+    const info = db.prepare("UPDATE review_items SET state = 'due', due_at = ?, updated_at = ? WHERE kp_id = ? AND state = 'blocked'")
+      .run(now, now, Number(kpId));
+    return Number(info.changes) || 0;
+  }
+  if (courseCode) {
+    const info = db.prepare(`
+      UPDATE review_items SET state = 'due', due_at = ?, updated_at = ?
+      WHERE state = 'blocked' AND kp_id IN (SELECT id FROM knowledge_points WHERE course_id = ?)
+    `).run(now, now, courseCode);
+    return Number(info.changes) || 0;
+  }
+  return 0;
 }
 
 /** 选一道同知识点、该学生还没做过首答的训练题（优先 pair_code 兄弟题）。 */
@@ -94,21 +140,41 @@ export function startReview(db, { learnerId, itemId, now = new Date() } = {}) {
   if (item.state === 'paused') return { ok: false, reason: '这条知识点复习已暂停' };
   const iso = now.toISOString();
   if (item.chosen_exercise_id) {
-    const exercise = db.prepare('SELECT id, code, title FROM exercises WHERE id = ?').get(item.chosen_exercise_id);
+    const exercise = db.prepare(`
+      SELECT e.id, e.code, e.title
+      FROM exercises e
+      JOIN pack_versions p ON p.id = e.pack_version_id
+      WHERE e.id = ? AND p.status = 'published' AND e.role = 'training'
+        AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.learner_id = ? AND a.exercise_id = e.id AND a.stage = 'first')
+    `).get(item.chosen_exercise_id, learnerId);
     if (exercise) {
       db.prepare("UPDATE review_items SET state = 'in_progress', started_at = ?, updated_at = ? WHERE id = ?").run(iso, iso, item.id);
-      return { ok: true, item, exercise };
+      return { ok: true, item: db.prepare('SELECT * FROM review_items WHERE id = ?').get(item.id), exercise };
     }
+    // 已选题目因跨入口首答或题包下架而失效：清空 chosen_exercise_id 并重选新题，杜绝死锁
+    db.prepare('UPDATE review_items SET chosen_exercise_id = NULL, updated_at = ? WHERE id = ?').run(iso, item.id);
   }
   const exercise = chooseReviewExercise(db, { learnerId, kpId: item.kp_id, sourceExerciseId: item.source_exercise_id });
   if (!exercise) {
-    db.prepare("UPDATE review_items SET state = 'blocked', due_at = ?, updated_at = ? WHERE id = ?")
+    db.prepare("UPDATE review_items SET chosen_exercise_id = NULL, state = 'blocked', due_at = ?, updated_at = ? WHERE id = ?")
       .run(addDays(iso, REVIEW_BLOCK_DAYS), iso, item.id);
     return { ok: false, reason: '这个知识点暂时没有没做过的题，已顺延 7 天，等教师补充题目', blocked: true };
   }
   db.prepare("UPDATE review_items SET chosen_exercise_id = ?, state = 'in_progress', started_at = ?, updated_at = ? WHERE id = ?")
     .run(exercise.id, iso, iso, item.id);
   return { ok: true, item: db.prepare('SELECT * FROM review_items WHERE id = ?').get(item.id), exercise };
+}
+
+/** 跨入口（课程题单 / 限时自测）首次作答命中正在进行的复习题时，自动结案对应复习项，防止死锁。 */
+export function completeMatchingInProgressReview(db, { learnerId, exerciseId, attemptId, verdict } = {}) {
+  const hit = db.prepare(`
+    SELECT id FROM review_items
+    WHERE learner_id = ? AND state = 'in_progress' AND chosen_exercise_id = ?
+    LIMIT 1
+  `).get(learnerId, exerciseId);
+  if (!hit) return null;
+  db.prepare('UPDATE attempts SET review_item_id = ? WHERE id = ? AND review_item_id IS NULL').run(hit.id, attemptId);
+  return completeReviewFromAttempt(db, { attemptId, verdict });
 }
 
 /** 复习作答提交后更新间隔并留日志。 */
@@ -155,7 +221,19 @@ export function studentReviewQueue(db, learnerId, now = new Date()) {
     WHERE r.learner_id = ?
     ORDER BY r.state = 'paused', r.due_at, r.id
   `).all(learnerId);
-  const due = rows.filter((row) => ['due', 'in_progress'].includes(row.state) && row.due_at <= iso);
+  // 自动唤醒：若 blocked 项所在知识点已有未做新题，或顺延到期且存在新题，自动恢复为 due
+  for (const row of rows) {
+    if (row.state === 'blocked') {
+      const candidate = chooseReviewExercise(db, { learnerId, kpId: row.kp_id, sourceExerciseId: row.source_exercise_id });
+      if (candidate) {
+        const nextDue = row.due_at > iso ? iso : row.due_at;
+        db.prepare("UPDATE review_items SET state = 'due', due_at = ?, updated_at = ? WHERE id = ?").run(nextDue, iso, row.id);
+        row.state = 'due';
+        row.due_at = nextDue;
+      }
+    }
+  }
+  const due = rows.filter((row) => row.state === 'in_progress' || (row.state === 'due' && row.due_at <= iso));
   const upcoming = rows.filter((row) => row.state === 'due' && row.due_at > iso);
   const paused = rows.filter((row) => row.state === 'paused');
   const blocked = rows.filter((row) => row.state === 'blocked');
@@ -193,7 +271,7 @@ export function teacherReviewDue(db, courseCode, now = new Date()) {
     JOIN learners l ON l.id = r.learner_id
     WHERE k.course_id = ?
   `).all(courseCode);
-  const due = rows.filter((row) => ['due', 'in_progress'].includes(row.state) && row.due_at <= iso);
+  const due = rows.filter((row) => row.state === 'in_progress' || (row.state === 'due' && row.due_at <= iso));
   const upcoming = rows.filter((row) => row.state === 'due' && row.due_at > iso);
   const blocked = rows.filter((row) => row.state === 'blocked');
   const paused = rows.filter((row) => row.state === 'paused');

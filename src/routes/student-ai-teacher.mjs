@@ -22,7 +22,9 @@ import {
   generateVerifiedVariant,
   buildWeeklyReport,
   buildCourseDiagnostic,
+  checkStepSetup,
 } from '../domain/ai-teacher.mjs';
+import { ensureReviewItemByKp } from '../domain/review.mjs';
 import { getLearner, loadCourse, listTurns, parseExercise, appendTurn } from './shared.mjs';
 
 function hasPersonalByok(db, learnerId) {
@@ -194,9 +196,10 @@ export default function registerAiTeacher(router) {
     const learner = getLearner(ctx);
     const result = saveLearnerAiConfig(ctx.db, learner.id, ctx.body || {});
     if (!result.ok) throw new HttpError(400, 'invalid_ai_config', result.reason);
+    const freshLearner = ctx.db.prepare('SELECT consent_model FROM learners WHERE id = ?').get(learner.id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), 'student', learner.anon_code, 'save_ai_config', result.config.provider, JSON.stringify({ model: result.config.model, enabled: result.config.enabled }));
-    return { ok: true, config: result.config };
+    return { ok: true, config: result.config, consentModel: Boolean(freshLearner?.consent_model) };
   });
 
   router.delete('/api/student/ai-config', async (ctx) => {
@@ -204,7 +207,24 @@ export default function registerAiTeacher(router) {
     deleteLearnerAiConfig(ctx.db, learner.id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), 'student', learner.anon_code, 'delete_ai_config', 'learner', '{}');
-    return { ok: true };
+    return { ok: true, consentModel: Boolean(learner.consent_model) };
+  });
+
+  // 7.5 公式与多步推导分步拆空微支架（仅限已发布训练题，零剧透）
+  router.post('/api/student/exercise/:id/step-check', async (ctx) => {
+    const row = ctx.db.prepare(`
+      SELECT e.*, p.status AS pack_status
+      FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id
+      WHERE e.id = ?
+    `).get(Number(ctx.params.id));
+    if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    if (row.pack_status !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
+    if (row.role !== 'training') throw new HttpError(403, 'retest_locked', '独立留存测验不提供分步核对支架');
+    const stepText = String(ctx.body?.stepText || '').trim();
+    if (!stepText) throw new HttpError(400, 'empty_step', '请先写下你的第一步列式、量纲或关键判断思路');
+    if (stepText.length > 1200) throw new HttpError(400, 'too_long', '单步核对内容请控制在 1200 字以内');
+    const exercise = parseExercise(row);
+    return checkStepSetup({ exercise, stepText });
   });
 
   router.post('/api/student/ai-config/test', async (ctx) => {
@@ -222,11 +242,19 @@ export default function registerAiTeacher(router) {
   // 8. 自带题目苏格拉底陪练（必须先写初步尝试，AI 老师不直接给答案）
   router.get('/api/student/custom-questions', async (ctx) => {
     const learner = getLearner(ctx);
-    const rows = ctx.db.prepare('SELECT * FROM custom_questions WHERE learner_id = ? ORDER BY id DESC LIMIT 30').all(learner.id);
+    const rows = ctx.db.prepare(`
+      SELECT cq.*, kp.name AS kp_name
+      FROM custom_questions cq
+      LEFT JOIN knowledge_points kp ON kp.id = cq.kp_id
+      WHERE cq.learner_id = ?
+      ORDER BY cq.id DESC LIMIT 30
+    `).all(learner.id);
     return {
       items: rows.map((r) => ({
         id: r.id,
         courseId: r.course_id,
+        kpId: r.kp_id || null,
+        kpName: r.kp_name || '',
         prompt: r.prompt,
         firstTry: r.first_try,
         turns: (() => { try { return JSON.parse(r.turns_json); } catch { return []; } })(),
@@ -320,8 +348,20 @@ export default function registerAiTeacher(router) {
     if (!row) throw new HttpError(404, 'not_found', '没有这道自带题目');
     const correction = String(ctx.body?.correction || '').trim();
     if (!correction) throw new HttpError(400, 'correction_required', '请写下你最终想通的解答或总结');
-    ctx.db.prepare('UPDATE custom_questions SET correction = ?, resolved = 1, updated_at = ? WHERE id = ?')
-      .run(correction.slice(0, 3000), nowIso(), row.id);
-    return { ok: true };
+    const courseId = typeof ctx.body?.courseId === 'string' && ctx.body.courseId.trim() ? ctx.body.courseId.trim() : row.course_id;
+    let kpId = Number(ctx.body?.kpId) || null;
+    if (kpId) {
+      const kp = ctx.db.prepare('SELECT id, course_id FROM knowledge_points WHERE id = ?').get(kpId);
+      if (!kp || (courseId && kp.course_id !== courseId)) kpId = null;
+    }
+    const addToReview = Boolean(ctx.body?.addToReview);
+    ctx.db.prepare('UPDATE custom_questions SET course_id = ?, kp_id = ?, correction = ?, resolved = 1, updated_at = ? WHERE id = ?')
+      .run(courseId, kpId, correction.slice(0, 3000), nowIso(), row.id);
+    let reviewQueued = false;
+    if (addToReview && kpId) {
+      const rv = ensureReviewItemByKp(ctx.db, { learnerId: learner.id, kpId });
+      reviewQueued = Boolean(rv.ok);
+    }
+    return { ok: true, kpId, reviewQueued };
   });
 }

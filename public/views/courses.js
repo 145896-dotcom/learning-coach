@@ -253,10 +253,31 @@ export function renderExercise() {
       <div class="tiny muted" style="margin-top:8px">同意文本版本 ${esc(state.consentTextVersion || '')} · 可在「隐私与同意」页撤回</div>
     </div>` : ''}
 
-    <div class="row" style="justify-content:space-between">
-      <span class="tiny muted">首次作答不可覆盖 · 订正后显示参考答案</span>
+    <div class="field" style="margin-bottom:12px">
+      <div class="confidence-bar" role="group" aria-label="作答信心校准（可选）">
+        <span class="tiny muted">信心自评（可选）：</span>
+        ${[
+          ['sure', '笃定'],
+          ['unsure', '半信半疑'],
+          ['guess', '纯蒙'],
+        ].map(([val, label]) => `
+          <button type="button" class="conf-pill ${state.selectedConfidence === val ? 'active' : ''}" data-action="pick-confidence" data-confidence="${val}">${label}</button>`).join('')}
+        <span class="tiny muted" style="margin-left:auto">笃定却答错会优先进入今日复习</span>
+      </div>
+    </div>
+
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div class="row tight">
+        <button type="button" class="btn btn-sm btn-ghost" data-action="step-check" title="不透露答案，只核对你的第一步列式、量纲或变量名是否走偏">🧭 核对第一步列式/量纲</button>
+        <span class="tiny muted">首次作答不可覆盖 · 订正后显示参考答案</span>
+      </div>
       <button class="btn btn-primary" data-action="submit-first">提交首次尝试</button>
     </div>
+    ${state.stepCheckResult && state.stepCheckResult.exerciseId === ex.id ? `
+    <div class="step-check-box ${state.stepCheckResult.status === 'aligned' ? 'is-aligned' : 'is-warn'}">
+      <strong>${state.stepCheckResult.status === 'aligned' ? '✓ 方向与结构已核对' : '🧭 第一步核对提醒'}</strong>
+      <div class="small" style="margin-top:4px">${richText(state.stepCheckResult.feedback)}</div>
+    </div>` : ''}
     ${renderScratchpad(ex.id)}
   </div>`;
 }
@@ -289,6 +310,7 @@ export function renderAttempt() {
           <div class="row tight">
             ${renderLabLauncherBtn(state.course || ex.courseId)}
             <button class="btn btn-sm btn-ghost" data-action="toggle-focus">${state.focusMode ? '退出专注' : '专注模式'}</button>
+            ${attempt.confidence === 'sure' && state.assessment?.verdict === 'deny' ? '<span class="badge badge-danger" title="你提交前标记为笃定，但首答未通过，已优先排入今日复习">高自信盲区</span>' : ''}
             ${verdictBadge(state.assessment?.verdict, ex.kind)}
           </div>
         </div>

@@ -170,6 +170,12 @@ test('前端 data-action 契约扫描：模板里声明的每个按钮动作都�
   const staffHandlers = collectHandlers(staffFiles);
   const missingStaff = staffActions.filter((a) => !staffHandlers.has(a));
   assert.deepEqual(missingStaff, [], `教师端发现未处理的 data-action：${missingStaff.join(', ')}`);
+
+  const opsFiles = [join(ROOT, 'public', 'ops.js')];
+  const opsActions = collectActions(opsFiles);
+  const opsHandlers = collectHandlers(opsFiles);
+  const missingOps = opsActions.filter((a) => !opsHandlers.has(a));
+  assert.deepEqual(missingOps, [], `运维台发现未处理的 data-action：${missingOps.join(', ')}`);
   state.shortcutsOpen = true;
   assertBalancedDivs(renderShortcutsModal(), 'renderShortcutsModal');
   state.shortcutsOpen = false;
@@ -227,4 +233,46 @@ test('多学科交互沙盒：公式识别过滤单字母、复测与未交卷�
   state.assessment = { verdict: 'accept', findings: [] };
   assertBalancedDivs(renderAttempt(), 'renderAttempt(withLab)');
   state.lab.open = false;
+});
+
+test('v12 前端契约：教师新面板闭合平衡、PWA 清单与 SW 隔离 /api、清理死代码', async () => {
+  const {
+    renderDraftExerciseEditor,
+    renderNewExerciseForm,
+    renderAiVariantsBox,
+    renderProjectorView,
+  } = await import('../public/staff/panels.js');
+
+  assertBalancedDivs(renderDraftExerciseEditor({
+    id: 1, code: 'PH-1', title: '测试题', material: '题干', question: '问题',
+    referenceAnswer: '10 m/s', referenceExplanation: '解析',
+    checker: { type: 'numeric', value: 10, unit: 'm/s' },
+    hints: [{ level: 1, text: '提示' }],
+  }), 'renderDraftExerciseEditor');
+  assertBalancedDivs(renderNewExerciseForm({ packId: 1 }), 'renderNewExerciseForm');
+  assertBalancedDivs(renderAiVariantsBox({
+    items: [{
+      id: 9, code: 'AI-1', courseId: 'physics', title: '变式题', material: '材料',
+      question: '求加速度', signedOffBy: null, kpNames: ['牛顿第二定律'],
+    }],
+  }), 'renderAiVariantsBox');
+  assertBalancedDivs(renderProjectorView({
+    courseName: '大学物理',
+    courseCode: 'physics',
+    ins: {
+      totalFirst: 20,
+      errorBreakdown: [{ tag: 'boundary_missed', count: 6 }],
+      exercises: [{
+        code: 'PH-1', title: '振子', attempted: 20, firstDeny: 9, needsHelp: 4,
+        material: '简谐振动 $F=-kx$', question: '求最大速度',
+      }],
+    },
+  }), 'renderProjectorView');
+
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'public', 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.start_url, '/');
+  const swText = readFileSync(join(ROOT, 'public', 'sw.js'), 'utf8');
+  assert.ok(swText.includes("url.pathname.startsWith('/api/')"), 'Service Worker 必须跳过 /api/ 路由');
+  const appText = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
+  assert.ok(!appText.includes('function syncAiDraftFromDom'), 'app.js 中不应残留重复的 syncAiDraftFromDom');
 });

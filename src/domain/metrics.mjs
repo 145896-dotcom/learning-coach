@@ -90,7 +90,7 @@ function verdictFallback(exerciseRow, body) {
 export function trainingInsights(db, courseCode) {
   const firstAttempts = db.prepare(`
     SELECT a.id, a.exercise_id, a.learner_id, a.body, a.created_at,
-           e.code, e.title, e.kind, e.checker_json,
+           e.code, e.title, e.kind, e.material, e.question, e.checker_json,
            m.verdict AS m_verdict, m.hint_count, m.rounds, m.duration_sec
     FROM attempts a
     JOIN exercises e ON e.id = a.exercise_id
@@ -127,6 +127,8 @@ export function trainingInsights(db, courseCode) {
         code: row.code,
         title: row.title,
         kind: row.kind,
+        material: String(row.material || '').slice(0, 360),
+        question: String(row.question || '').slice(0, 260),
         attempted: 0,
         firstPass: 0,
         firstDeny: 0,
@@ -167,6 +169,26 @@ export function trainingInsights(db, courseCode) {
     WHERE a.course_id = ? AND a.stage = 'retest_first' AND s.verdict = 'pending'
   `).get(courseCode).n;
 
+  const ERROR_LABELS = {
+    scope_missed: '审题漏限定词',
+    concept_confused: '概念公式记混',
+    boundary_missed: '临界值漏检',
+    calc_typo: '计算或拼写笔误',
+  };
+  let errorBreakdown = [];
+  try {
+    errorBreakdown = db.prepare(`
+      SELECT error_tag AS tag, COUNT(*) AS count
+      FROM attempts
+      WHERE course_id = ? AND stage = 'correction' AND error_tag != ''
+      GROUP BY error_tag ORDER BY count DESC
+    `).all(courseCode).map((r) => ({
+      tag: r.tag,
+      label: ERROR_LABELS[r.tag] || r.tag,
+      count: Number(r.count) || 0,
+    }));
+  } catch { /* 老库兼容 */ }
+
   return {
     totals: {
       attempted: firstAttempts.length,
@@ -175,6 +197,7 @@ export function trainingInsights(db, courseCode) {
       pendingGrading,
     },
     exercises,
+    errorBreakdown,
   };
 }
 

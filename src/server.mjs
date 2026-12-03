@@ -4,7 +4,7 @@ import { openDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
 import { COURSES } from './seed/content.mjs';
 import { notificationCycle } from './domain/notifications.mjs';
-import { runAutoBackup } from './backup.mjs';
+import { runAutoBackup, ensureRecentAutoBackup } from './backup.mjs';
 
 const db = openDatabase();
 
@@ -54,6 +54,19 @@ notifyTimer.unref();
 
 // 每日自动备份数据库（默认保留最近 7 份 -auto.db，不动手动备份）
 const backupKeep = Math.max(1, Number(process.env.AUTO_BACKUP_KEEP || 7));
+// 启动延迟 3 秒检查：若超过 24 小时无自动备份则立即补跑一次，适配本地桌面启停场景
+const startupBackupTimer = setTimeout(() => {
+  try {
+    const res = ensureRecentAutoBackup(db, { keep: backupKeep });
+    if (res.ok && !res.skipped) {
+      console.log(`[backup] 启动补跑自动备份完成：${res.name}（清理旧备份 ${res.pruned?.removed || 0} 份）`);
+    }
+  } catch (error) {
+    console.error('[backup] 启动自动备份失败：', error.message);
+  }
+}, 3000);
+startupBackupTimer.unref();
+
 const backupTimer = setInterval(() => {
   try {
     const res = runAutoBackup(db, { keep: backupKeep });
@@ -66,6 +79,7 @@ backupTimer.unref();
 
 function shutdown(signal) {
   console.log(`\n收到 ${signal}，正在关闭…`);
+  clearTimeout(startupBackupTimer);
   clearInterval(notifyTimer);
   clearInterval(backupTimer);
   server.close(() => {

@@ -118,6 +118,22 @@ export function runAutoBackup(db, { keep = 7 } = {}) {
   return { ...created, pruned };
 }
 
+/**
+ * 启动检查：若尚无 -auto.db 自动备份，或最近一份自动备份距今超过 maxAgeMs（默认 24h），立即补跑一次。
+ * 解决非 24 小时常驻（本地/桌面每日启停）场景下定时备份永不触发的问题。
+ */
+export function ensureRecentAutoBackup(db, { keep = 7, maxAgeMs = 24 * 3600 * 1000, now = Date.now() } = {}) {
+  const latestAuto = listBackups().find((item) => item.name.endsWith('-auto.db')) || null;
+  if (latestAuto) {
+    const ageMs = now - Date.parse(latestAuto.modifiedAt);
+    if (Number.isFinite(ageMs) && ageMs < maxAgeMs) {
+      return { ok: true, skipped: true, latest: latestAuto.name, ageMs };
+    }
+  }
+  const res = runAutoBackup(db, { keep });
+  return { ...res, skipped: false };
+}
+
 export function restoreBackup(sourcePath) {
   if (!existsSync(sourcePath)) throw new Error(`备份文件不存在：${sourcePath}`);
   if (!config.dbFile.endsWith('.db')) throw new Error('当前数据库路径不支持恢复');

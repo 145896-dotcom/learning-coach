@@ -1,6 +1,7 @@
 import { ICONS } from './lib/icons.js';
 import { themeToggleButton } from './lib/theme.js';
 import { esc, fmtTime, toLocalInput, pct, renderSignificanceHint, hasUnbalancedDollar, staffPreviewRichText } from './staff/helpers.js';
+import { renderDraftExerciseEditor, renderNewExerciseForm, renderAiVariantsBox, renderProjectorView } from './staff/panels.js';
 
 const root = document.getElementById('root');
 const toastEl = document.getElementById('toast');
@@ -13,6 +14,8 @@ const state = {
   courseSub: 'packs',
   reviewFilter: 'needs',
   insightsExercise: null,
+  projectorMode: false,
+  showNewExercise: false,
   lastValidation: null,
   data: {},
   loginError: '',
@@ -355,6 +358,7 @@ async function loadCourse() {
     } else {
       detail.packExercises = { pack: null, exercises: [], signoff: { signed: 0, total: 0 } };
     }
+    detail.aiVariants = await api(`/api/teacher/ai-variants?course=${encodeURIComponent(state.course)}`).then((d) => d.items || []).catch(() => []);
   }
   renderCoursePanel(courses, detail);
 }
@@ -479,7 +483,9 @@ function renderCoursePanel(courses, detail) {
     const windowNote = win
       ? `<p class="tiny muted" style="margin-bottom:12px">应测时刻后 ${win.onTimeGraceHours} 小时内算按时；之后至应测后 ${win.lateHours} 小时为迟测窗口（照常判分、单列统计，不进按时达标率分子）。</p>`
       : '';
-    if (drill) {
+    if (state.projectorMode) {
+      tableHtml = renderProjectorView({ courseName: detail.stats.course.name, courseCode: state.course, ins });
+    } else if (drill) {
       tableHtml = `
         ${metricCards}
         <div class="row" style="margin-bottom:12px">
@@ -508,6 +514,9 @@ function renderCoursePanel(courses, detail) {
         </div>`;
     } else {
       tableHtml = `
+        <div class="row" style="justify-content:flex-end;margin-top:10px">
+          <button class="btn btn-sm btn-primary" data-action="toggle-projector">🖥️ 课堂 5 分钟投屏讲评</button>
+        </div>
         ${metricCards}
         ${windowNote}
         <div class="table-wrap">
@@ -602,7 +611,7 @@ function renderCoursePanel(courses, detail) {
                 <td><div class="tag-grid">
                   ${data.kps.map((kp) => `<label><input type="checkbox" data-kp-exercise="${ex.id}" value="${kp.id}" ${ex.kpIds.includes(kp.id) ? 'checked' : ''}>${esc(kp.name)}</label>`).join('')}
                 </div></td>
-                <td><input type="number" min="1" max="5" step="1" value="${ex.kpIds.length === 1 && ex.weights[ex.kpIds[0]] >= 1 ? ex.weights[ex.kpIds[0]] : ''}" data-kp-weight="${ex.id}" style="width:64px" placeholder="—"></td>
+                <td><input type="number" min="1" max="5" step="1" value="${(ex.kpIds.map((id) => ex.weights[id]).find((w) => w >= 1) || '')}" data-kp-weight="${ex.id}" style="width:64px" placeholder="—"></td>
                 <td><button class="btn btn-sm btn-primary" data-action="save-kp-tags" data-id="${ex.id}">保存标签</button></td>
               </tr>`).join('') || '<tr><td colspan="5" class="empty">当前题包还没有题目</td></tr>'}
           </tbody>
@@ -612,39 +621,17 @@ function renderCoursePanel(courses, detail) {
     const pe = detail.packExercises || { pack: null, exercises: [], signoff: { signed: 0, total: 0 } };
     const isDraft = pe.pack?.status === 'draft';
     const editing = (pe.exercises || []).find((ex) => ex.id === state.editingExerciseId) || null;
-    const editorHtml = editing ? `
-      <div class="panel" style="margin-bottom:16px;border-color:var(--accent)">
-        <div class="panel-head">
-          <h3>${isDraft ? '编辑草稿题' : '查看题目（只读）'} · <span class="mono">${esc(editing.code)}</span></h3>
-          <div class="row tight">
-            ${isDraft && !editing.signed ? `<button class="btn btn-sm" data-action="signoff-one" data-pack="${pe.pack.id}" data-id="${editing.id}">签认此题</button>` : ''}
-            <button class="btn btn-sm btn-ghost" data-action="close-ex-editor">关闭</button>
-          </div>
-        </div>
-        ${!isDraft ? '<div class="notice notice-warn" style="margin-bottom:12px">当前版本不是草稿，无法直接修改；请点右上角「新建草稿」后再编辑。</div>' : ''}
-        <div class="field"><span>标题</span><input type="text" id="ex-edit-title" value="${esc(editing.title)}" ${isDraft ? '' : 'disabled'}></div>
-        <div class="field"><span>材料 / 题面背景</span><textarea id="ex-edit-material" rows="3" ${isDraft ? '' : 'disabled'}>${esc(editing.material)}</textarea></div>
-        <div class="field"><span>问题</span><textarea id="ex-edit-question" rows="2" ${isDraft ? '' : 'disabled'}>${esc(editing.question)}</textarea></div>
-        <div class="field"><span>作答要求</span><input type="text" id="ex-edit-requirement" value="${esc(editing.requirement)}" ${isDraft ? '' : 'disabled'}></div>
-        <div class="field"><span>讲评 / 参考解析</span><textarea id="ex-edit-commentary" rows="3" ${isDraft ? '' : 'disabled'}>${esc(editing.commentary)}</textarea></div>
-        <div class="staff-preview-box" id="ex-live-preview">
-          <div class="row" style="justify-content:space-between;margin-bottom:8px">
-            <span class="tiny muted">学生端实时排版预览（支持 $LaTeX$ 公式与代码块）</span>
-            ${hasUnbalancedDollar(`${editing.material}\n${editing.question}\n${editing.commentary}`) ? '<span class="badge badge-warn">检测到未闭合的 $ 公式符</span>' : '<span class="badge badge-ok">公式语法闭合正常</span>'}
-          </div>
-          <div style="font-weight:620;margin-bottom:6px">${esc(editing.title)}</div>
-          <div class="material-box">${staffPreviewRichText(editing.material)}</div>
-          ${editing.question ? `<p class="small" style="margin:8px 0 0">${staffPreviewRichText(editing.question)}</p>` : ''}
-        </div>
-        ${isDraft ? `<div class="row" style="justify-content:flex-end;margin-top:12px">
-          <button class="btn btn-primary" data-action="save-exercise" data-id="${editing.id}">保存修改</button>
-        </div>` : ''}
-      </div>` : '';
+    const editorHtml = renderDraftExerciseEditor({ pe, editing, isDraft });
+    const newFormHtml = renderNewExerciseForm({ pe, show: state.showNewExercise });
+    const variantsHtml = renderAiVariantsBox(detail.aiVariants || []);
     tableHtml = `
-      ${pe.pack ? `<div class="notice ${isDraft ? 'notice-info' : 'notice-warn'}" style="margin-bottom:12px">
-        当前查看 <strong>v${pe.pack.versionNo}</strong>（${pe.pack.status === 'draft' ? '草稿，可直接编辑' : '非草稿，只读'}）· 已签认 ${pe.signoff.signed}/${pe.signoff.total} 题
+      ${pe.pack ? `<div class="notice ${isDraft ? 'notice-info' : 'notice-warn'} row" style="justify-content:space-between;margin-bottom:12px;align-items:center">
+        <span>当前查看 <strong>v${pe.pack.versionNo}</strong>（${pe.pack.status === 'draft' ? '草稿，可直接编辑与新增' : '非草稿，只读'}）· 已签认 ${pe.signoff.signed}/${pe.signoff.total} 题</span>
+        ${isDraft ? `<button class="btn btn-sm btn-primary" data-action="toggle-new-ex">${state.showNewExercise ? '收起新建表单' : '+ 新增草稿题'}</button>` : ''}
       </div>` : ''}
+      ${newFormHtml}
       ${editorHtml}
+      ${variantsHtml}
       <div class="table-wrap">
         <table>
           <thead><tr><th>题号</th><th>标题</th><th>角色 / 类型</th><th>签认</th><th>操作</th></tr></thead>
@@ -942,8 +929,51 @@ root.addEventListener('click', async (event) => {
     if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
     return;
   }
+  if (action === 'toggle-projector') {
+    state.projectorMode = !state.projectorMode;
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'toggle-new-ex') {
+    state.showNewExercise = !state.showNewExercise;
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'create-exercise') {
+    const packId = Number(el.dataset.pack);
+    const title = document.getElementById('new-ex-title')?.value.trim() || '';
+    const question = document.getElementById('new-ex-question')?.value.trim() || '';
+    if (!title || !question) { toast('请填写标题和问题', 'error'); return; }
+    const payload = {
+      code: document.getElementById('new-ex-code')?.value.trim() || '',
+      role: document.getElementById('new-ex-role')?.value || 'training',
+      kind: document.getElementById('new-ex-kind')?.value || 'choice',
+      title,
+      material: document.getElementById('new-ex-material')?.value || '',
+      question,
+      commentary: document.getElementById('new-ex-commentary')?.value || '',
+    };
+    try {
+      const d = await api(`/api/teacher/packs/${packId}/exercises`, { method: 'POST', body: payload });
+      state.showNewExercise = false;
+      state.editingExerciseId = d.exercise?.id || null;
+      toast(`已创建草稿题 ${d.exercise?.code || ''}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'adopt-ai-variant') {
+    const exId = Number(el.dataset.id);
+    try {
+      const d = await api(`/api/teacher/ai-variants/${exId}/adopt`, { method: 'POST', body: {} });
+      toast(`已采纳 ${d.code} 并签认至草稿 v${d.draftVersionNo}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
   if (action === 'save-exercise') {
     const id = Number(el.dataset.id);
+    const currentEx = (state.data.course?.packExercises?.exercises || []).find((x) => x.id === id) || null;
     const payload = {
       title: document.getElementById('ex-edit-title')?.value ?? '',
       material: document.getElementById('ex-edit-material')?.value ?? '',
@@ -951,6 +981,48 @@ root.addEventListener('click', async (event) => {
       requirement: document.getElementById('ex-edit-requirement')?.value ?? '',
       commentary: document.getElementById('ex-edit-commentary')?.value ?? '',
     };
+    if (currentEx) {
+      const nextChecker = { ...(currentEx.checker || {}) };
+      if (currentEx.kind === 'choice') {
+        const optEls = [...document.querySelectorAll('[data-ex-opt]')];
+        if (optEls.length) nextChecker.options = optEls.map((inp) => ({ id: inp.dataset.exOpt, text: inp.value.trim() }));
+        const ans = document.getElementById('ex-edit-answer')?.value;
+        if (ans) nextChecker.answer = ans;
+        payload.checker = nextChecker;
+      } else if (currentEx.kind === 'numeric') {
+        const expVal = Number(document.getElementById('ex-edit-expected')?.value);
+        const tolVal = Number(document.getElementById('ex-edit-tolerance')?.value);
+        if (Number.isFinite(expVal)) nextChecker.expected = expVal;
+        if (Number.isFinite(tolVal)) nextChecker.tolerance = tolVal;
+        nextChecker.unit = document.getElementById('ex-edit-unit')?.value.trim() || '';
+        payload.checker = nextChecker;
+      } else if (currentEx.kind === 'program') {
+        const rawFields = document.getElementById('ex-edit-fields')?.value || '';
+        const fields = rawFields.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
+        if (fields.length) nextChecker.fields = fields;
+        const pExp = document.getElementById('ex-edit-prog-expected')?.value.trim();
+        if (pExp) nextChecker.expected = pExp;
+        payload.checker = nextChecker;
+      }
+      const h1 = document.getElementById('ex-edit-hint1')?.value.trim();
+      const h2 = document.getElementById('ex-edit-hint2')?.value.trim();
+      if (h1 !== undefined || h2 !== undefined) {
+        const prevH = currentEx.hints || {};
+        payload.hints = {
+          ...prevH,
+          level1: typeof prevH.level1 === 'object' && prevH.level1 ? { ...prevH.level1, text: h1 || '' } : { text: h1 || '', question: '看完提示，你打算先改哪一处？' },
+          level2: typeof prevH.level2 === 'object' && prevH.level2 ? { ...prevH.level2, text: h2 || '' } : { text: h2 || '', question: '看完提示，你打算先改哪一处？' },
+        };
+      }
+      const rawRubric = document.getElementById('ex-edit-rubric')?.value.trim();
+      if (rawRubric) {
+        const labels = rawRubric.split(/[,，;；]+/).map((s) => s.trim()).filter(Boolean).slice(0, 3);
+        const keys = ['k', 'l', 'm'];
+        if (labels.length) {
+          payload.rubric = { ...(currentEx.rubric || {}), items: labels.map((label, idx) => ({ key: keys[idx], label })) };
+        }
+      }
+    }
     try {
       await api(`/api/teacher/exercises/${id}`, { method: 'PATCH', body: payload });
       toast('题目已保存（签认状态将自动更新）');
@@ -1021,12 +1093,17 @@ root.addEventListener('click', async (event) => {
   if (action === 'save-kp-tags') {
     const exerciseId = Number(el.dataset.id);
     const kpIds = [...document.querySelectorAll(`[data-kp-exercise="${exerciseId}"]:checked`)].map((input) => Number(input.value));
-    const weightRaw = Number(document.querySelector(`[data-kp-weight="${exerciseId}"]`)?.value || 0);
-    const weights = {};
-    for (const id of kpIds) weights[id] = weightRaw >= 1 && weightRaw <= 5 ? weightRaw : 0;
+    const weightInput = document.querySelector(`[data-kp-weight="${exerciseId}"]`)?.value.trim() || '';
+    const body = { kpIds };
+    if (weightInput !== '') {
+      const weightRaw = Number(weightInput);
+      const weights = {};
+      for (const id of kpIds) weights[id] = weightRaw >= 1 && weightRaw <= 5 ? weightRaw : 0;
+      body.weights = weights;
+    }
     try {
-      await api(`/api/teacher/exercises/${exerciseId}/knowledge`, { method: 'PATCH', body: { kpIds, weights } });
-      toast('标签已保存');
+      await api(`/api/teacher/exercises/${exerciseId}/knowledge`, { method: 'PATCH', body });
+      toast('标签已保存（已有考点权重与评分项映射已保留）');
       await loadCourse();
     } catch (error) { toast(error.message, 'error'); }
     return;

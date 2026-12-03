@@ -69,6 +69,8 @@ const COLUMN_ADDITIONS = [
   ['learner_ai_configs', 'last_test_message', "TEXT NOT NULL DEFAULT ''"],
   ['learners', 'pin_hash', "TEXT NOT NULL DEFAULT ''"],
   ['attempts', 'error_tag', "TEXT NOT NULL DEFAULT ''"],
+  ['attempts', 'confidence', "TEXT NOT NULL DEFAULT ''"],
+  ['custom_questions', 'kp_id', 'INTEGER'],
 ];
 
 function ensureColumns(db) {

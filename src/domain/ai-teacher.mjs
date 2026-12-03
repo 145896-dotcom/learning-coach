@@ -12,6 +12,7 @@ import { gradeWithAi } from '../ai/grader.mjs';
 import { assess } from './checker.mjs';
 import { retestGate } from './retest.mjs';
 import { recordIndependentEvidence } from './mastery.mjs';
+import { unblockReviewItemsForKp } from './review.mjs';
 
 function safeJson(text, fallback) {
   try { return text ? JSON.parse(text) : fallback; } catch { return fallback; }
@@ -406,6 +407,8 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
   );
   const exerciseId = Number(info.lastInsertRowid);
   db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 3, ?)').run(exerciseId, kp.id, 'k');
+  // 新题入库后立即唤醒同考点处于 blocked（题池待补）的复习项，确保刷新后即可「开始复习」
+  unblockReviewItemsForKp(db, { kpId: kp.id });
   log('accepted', `双模型验算一致（${makerAnswer}）`, exerciseId);
 
   return {
@@ -517,8 +520,31 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
   const corrCount = byStage.correction || 0;
   const retestCount = byStage.retest_first || 0;
 
+  let overconfidentMistakes = [];
+  try {
+    overconfidentMistakes = db.prepare(`
+      SELECT a.id AS attempt_id, a.exercise_id, a.course_id, e.code, e.title, c.name AS course_name, a.created_at
+      FROM attempts a
+      JOIN attempt_metrics am ON am.attempt_id = a.id
+      JOIN exercises e ON e.id = a.exercise_id
+      JOIN courses c ON c.code = a.course_id
+      WHERE a.learner_id = ? AND a.stage = 'first' AND a.confidence = 'sure' AND am.verdict = 'deny'
+      ORDER BY a.id DESC LIMIT 4
+    `).all(learnerId).map((r) => ({
+      attemptId: r.attempt_id,
+      exerciseId: r.exercise_id,
+      courseId: r.course_id,
+      courseName: r.course_name,
+      code: r.code,
+      title: r.title,
+      createdAt: r.created_at,
+    }));
+  } catch { /* 老库兼容 */ }
+
   let advice = '先选一门正在学的课程，看 3 分钟微讲义再做 2 道训练题，系统会自动为你安排 48 小时留存测评。';
-  if (illusionWarnings.length > 0) {
+  if (overconfidentMistakes.length > 0) {
+    advice = `检测到 ${overconfidentMistakes.length} 道「笃定却答错」的高自信盲区题（如《${overconfidentMistakes[0].courseName}》${overconfidentMistakes[0].code}），已优先推入今日复习，建议立刻复盘纠偏。`;
+  } else if (illusionWarnings.length > 0) {
     advice = `本周在「${illusionWarnings[0].kpName}」上存在「假性掌握」风险（练时顺手、独立留存待检验），建议按时完成 48h 无提示测验。`;
   } else if (weakKps.length > 0) {
     advice = `本周最值得攻克的薄弱点是《${weakKps[0].courseName}》的「${weakKps[0].kpName}」，建议先读微讲义再刷 2 道同考点题。`;
@@ -593,6 +619,7 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
     periodDays: 7,
     stats: { firstAttempts: firstCount, corrections: corrCount, retests: retestCount, totalMastered: mastered.length },
     illusionWarnings,
+    overconfidentMistakes,
     weakKps,
     errorBreakdown,
     retestAlerts,
@@ -681,4 +708,72 @@ export async function generateFeynmanChallenge({ exercise, attempt, allowModel =
     challengeQuestion: '如果由你给他讲懂这道题，哪一个前提条件或反例最能一针见血地纠正他的误区？',
   };
   return { ...fallback, source: 'rule' };
+}
+
+/* ---------------- 7. 公式与多步推导「分步拆空微支架」（零剧透） ---------------- */
+
+export function checkStepSetup({ exercise, stepText } = {}) {
+  const text = String(stepText || '').trim();
+  if (!text) return { ok: false, status: 'empty', feedback: '请先写下你的第一步列式、量纲或关键判断思路。' };
+  const checker = exercise?.checker || {};
+  const kind = exercise?.kind || 'open';
+  const mat = `${exercise?.material || ''} ${exercise?.question || ''} ${exercise?.requirement || ''}`;
+
+  if (kind === 'numeric') {
+    const expectedUnit = String(checker.unit || '').trim();
+    const hasFormulaOrNum = /[=+\-*/^\\]|\\frac|\\int|\\lim|\d/.test(text);
+    if (!hasFormulaOrNum) {
+      return { ok: true, status: 'refine', feedback: '建议先写出你打算使用的核心公式或代入的已知量（如位移、时间、质量等），再检查量纲。' };
+    }
+    if (expectedUnit) {
+      const unitAliases = {
+        'm/s': /m\/s|米\/秒|m\s*\*\s*s\^-1|m·s/i,
+        'm/s^2': /m\/s\^?2|米\/秒/i,
+        'J': /\bJ\b|焦|N·m/i,
+        'V': /\bV\b|伏/i,
+        'N': /\bN\b|牛/i,
+        'mol/L': /mol\/L|mol·L/i,
+        '%': /%|百分/i,
+      };
+      const pattern = unitAliases[expectedUnit] || new RegExp(expectedUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      if (!pattern.test(text)) {
+        return {
+          ok: true,
+          status: 'check_unit',
+          feedback: `列式方向已记录！提醒核对量纲：本题最终目标单位为「${expectedUnit}」，请确认各已知量已换算到同一单位制且正负方向一致。`,
+        };
+      }
+    }
+    return {
+      ok: true,
+      status: 'aligned',
+      feedback: '第一步列式与单位制方向看起来合理！请继续化简并代入已知条件算出最终数值（本核对不会提前透露答案）。',
+    };
+  }
+
+  if (kind === 'program') {
+    const fields = Array.isArray(checker.fields) && checker.fields.length ? checker.fields : (checker.field ? [checker.field] : []);
+    const missing = fields.filter((f) => !new RegExp(`\\b${String(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text));
+    if (missing.length) {
+      return {
+        ok: true,
+        status: 'missing_var',
+        feedback: `变量名检查：题干要求的判断变量包含 ${missing.map((m) => `\`${m}\``).join('、')}，你当前的第一步式子里还没有出现。`,
+      };
+    }
+    if (!/(<=|>=|==|!=|<|>)/.test(text)) {
+      return { ok: true, status: 'refine', feedback: '已包含目标变量，下一步请明确写出比较运算符（如 `<`、`<=`、`>=`）并特别核对临界等号是否包含。' };
+    }
+    return { ok: true, status: 'aligned', feedback: '变量名与比较结构已对齐！请用临界值和临界值 ±1 各手算一遍，确认等号边界无误后再提交。' };
+  }
+
+  const needsTwoParts = /两条|两项|分别|一方面|不仅/.test(mat);
+  if (needsTwoParts && text.length < 18) {
+    return { ok: true, status: 'refine', feedback: '审题提醒：本题要求包含多个要点（如“有依据的判断”与“待查证的判断”），目前第一步偏短，建议把两部分框架先列齐。' };
+  }
+  return {
+    ok: true,
+    status: 'aligned',
+    feedback: '思路框架清晰！提交前再回头核对一遍题干里的限定词（如时间、范围、主语或前提条件），防止过度推断。',
+  };
 }

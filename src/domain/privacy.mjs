@@ -43,10 +43,11 @@ export function exportLearnerData(db, learnerId) {
     ? db.prepare('SELECT * FROM notifications WHERE learner_id = ? ORDER BY id').all(learnerId)
     : [];
   const customQuestions = hasTable(db, 'custom_questions')
-    ? db.prepare('SELECT id, course_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at FROM custom_questions WHERE learner_id = ? ORDER BY id').all(learnerId)
+    ? db.prepare('SELECT id, course_id, kp_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at FROM custom_questions WHERE learner_id = ? ORDER BY id').all(learnerId)
       .map((row) => ({
         id: row.id,
         courseId: row.course_id,
+        kpId: row.kp_id || null,
         prompt: row.prompt,
         firstTry: row.first_try,
         turns: (() => { try { return JSON.parse(row.turns_json || '[]'); } catch { return []; } })(),
@@ -80,7 +81,8 @@ export function exportLearnerData(db, learnerId) {
     },
     attempts: attempts.map((row) => ({
       id: row.id, courseId: row.course_id, exerciseId: row.exercise_id, stage: row.stage,
-      body: row.body, explanation: row.explanation, mode: row.mode, early: row.early, late: row.late, createdAt: row.created_at,
+      body: row.body, explanation: row.explanation, mode: row.mode, early: row.early, late: row.late,
+      errorTag: row.error_tag || '', confidence: row.confidence || '', createdAt: row.created_at,
     })),
     scores: scores.map((row) => ({ attemptId: row.attempt_id, verdict: row.verdict, k: row.k, l: row.l, m: row.m, evidence: row.evidence, source: row.source, createdAt: row.created_at })),
     coachTurns: turns.map((row) => ({ attemptId: row.attempt_id, kind: row.kind, content: row.content, source: row.source, createdAt: row.created_at })),

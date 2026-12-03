@@ -139,6 +139,32 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
     }
     return true;
   }
+  if (action === 'pick-confidence') {
+    const val = el.dataset.confidence || '';
+    state.selectedConfidence = state.selectedConfidence === val ? '' : val;
+    render();
+    return true;
+  }
+  if (action === 'step-check') {
+    const ex = state.exercise;
+    if (!ex) return true;
+    const padEl = document.getElementById('scratchpad-body');
+    const firstEl = document.getElementById('first-body');
+    const stepText = (padEl?.value || firstEl?.value || '').trim();
+    if (!stepText) {
+      const drawer = padEl?.closest('.scratchpad-drawer');
+      if (drawer) drawer.open = true;
+      (firstEl || padEl)?.focus();
+      toast('请先在作答框或下方演算草稿纸里写下第一步列式/思路，再点击核对', 'error');
+      return true;
+    }
+    await withBusy(el, async () => {
+      const res = await api(`/api/student/exercise/${ex.id}/step-check`, { method: 'POST', body: { stepText } });
+      state.stepCheckResult = { exerciseId: ex.id, ...res };
+      render();
+    });
+    return true;
+  }
   if (action === 'feynman-challenge') {
     await withBusy(el, async () => {
       const data = await api(`/api/student/attempts/${state.attempt.id}/feynman`, { method: 'POST', body: {} });

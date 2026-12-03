@@ -3,7 +3,7 @@ import { ICONS } from './lib/icons.js';
 import { themeToggleButton } from './lib/theme.js';
 
 const root = document.getElementById('root');
-const state = { user: null, system: null, error: '' };
+const state = { user: null, system: null, audits: [], auditQuery: '', error: '' };
 
 function renderSparkline(values) {
   const pts = values.length ? values : [0, 0, 0, 0, 0, 0, 0];
@@ -82,6 +82,7 @@ function renderDashboard() {
       <div class="row tight">
         ${themeToggleButton()}
         <button class="btn btn-sm" data-action="ops-refresh">${ICONS.refresh} 刷新</button>
+        <button class="btn btn-sm" data-action="ops-test-notify">提醒通道自检</button>
         <button class="btn btn-sm btn-primary" data-action="ops-backup">${ICONS.database} 立即备份</button>
         <a class="btn btn-sm btn-ghost" href="/staff.html">教学端</a>
         <a class="btn btn-sm btn-ghost" href="/">学生端</a>
@@ -186,26 +187,64 @@ function renderDashboard() {
       </table></div>
     </div>
 
-    <div class="panel">
-      <div class="panel-head"><h3>最近数据库备份（含每日自动备份与完整性校验）</h3><a class="btn btn-sm" href="/api/admin/export">${ICONS.download} 匿名导出 JSON</a></div>
+    <div class="panel" style="margin-bottom:18px">
+      <div class="panel-head">
+        <h3>最近数据库备份（含每日自动备份与完整性校验）</h3>
+        <div class="row tight">
+          <a class="btn btn-sm" href="/api/admin/export">${ICONS.download} 匿名导出 JSON</a>
+          <button class="btn btn-sm" data-action="ops-export-full">${ICONS.download} 完整导出（写审计）</button>
+        </div>
+      </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>文件名</th><th>大小</th><th>完整性校验</th><th>时间</th></tr></thead>
+        <thead><tr><th>文件名</th><th>大小</th><th>完整性校验</th><th>说明</th><th>时间</th></tr></thead>
         <tbody>
           ${(s.backups || []).map((b) => `
             <tr>
               <td class="mono small">${esc(b.name)}</td>
               <td class="mono tiny">${Math.round((b.size || 0) / 1024)} KB</td>
               <td>${b.integrityOk ? '<span class="badge badge-ok">PRAGMA 已校验</span>' : `<span class="badge badge-danger" title="${esc(b.integrityMessage || '')}">校验异常</span>`}</td>
+              <td class="tiny muted">${esc(b.integrityMessage || 'ok')}</td>
               <td class="tiny mono muted">${fmtTime(b.modifiedAt)}</td>
-            </tr>`).join('') || '<tr><td colspan="4" class="empty">暂无备份</td></tr>'}
+            </tr>`).join('') || '<tr><td colspan="5" class="empty">暂无备份</td></tr>'}
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>系统审计日志（最近 80 条）</h3>
+        <input id="ops-audit-q" type="search" placeholder="筛选 action / actor / target…" value="${esc(state.auditQuery)}" style="max-width:240px">
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>目标</th><th>摘要</th></tr></thead>
+        <tbody id="ops-audit-body">
+          ${renderAuditRows()}
         </tbody>
       </table></div>
     </div>
   </div>`;
 }
 
+function renderAuditRows() {
+  const q = (state.auditQuery || '').trim().toLowerCase();
+  const rows = (state.audits || []).filter((r) => !q || `${r.action} ${r.actor_type} ${r.actor_id} ${r.target_type} ${r.target_id} ${r.detail_json || ''}`.toLowerCase().includes(q));
+  return rows.map((r) => `
+    <tr>
+      <td class="tiny mono muted">${fmtTime(r.created_at)}</td>
+      <td class="mono tiny">${esc(`${r.actor_type || ''}:${r.actor_id || ''}`)}</td>
+      <td class="mono small">${esc(r.action || '')}</td>
+      <td class="mono tiny">${esc(`${r.target_type || ''}:${r.target_id || ''}`)}</td>
+      <td class="tiny muted">${esc(String(r.detail_json || '').slice(0, 90))}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="empty">暂无匹配审计日志</td></tr>';
+}
+
 async function loadSystem() {
-  state.system = await api('/api/admin/system');
+  const [sys, auditRes] = await Promise.all([
+    api('/api/admin/system'),
+    api('/api/admin/audit?limit=80').catch(() => ({ logs: [] })),
+  ]);
+  state.system = sys;
+  state.audits = auditRes.logs || auditRes.items || [];
   renderDashboard();
 }
 
@@ -243,6 +282,20 @@ root.addEventListener('click', async (event) => {
   if (!el) return;
   const action = el.dataset.action;
   if (action === 'ops-refresh') { await loadSystem(); toast('已刷新'); return; }
+  if (action === 'ops-test-notify') {
+    try {
+      const res = await api('/api/teacher/notifications/test', { method: 'POST', body: {} });
+      toast(res.ok ? `提醒通道正常：${res.channel || '站内+配置通道'}` : (res.message || '提醒通道检测未通过'), res.ok ? 'ok' : 'error');
+    } catch (err) { toast(err.message || '自检失败', 'error'); }
+    return;
+  }
+  if (action === 'ops-export-full') {
+    const reason = window.prompt('完整导出将写入审计日志。请输入导出用途说明（至少 4 个字）：');
+    if (!reason || reason.trim().length < 4) { toast('已取消完整导出'); return; }
+    window.open(`/api/admin/export?full=1&reason=${encodeURIComponent(reason.trim())}`, '_blank', 'noopener');
+    setTimeout(() => { loadSystem().catch(() => {}); }, 800);
+    return;
+  }
   if (action === 'ops-backup') {
     try { const d = await api('/api/admin/backup', { method: 'POST', body: {} }); toast(`已备份：${d.backup.name}`); await loadSystem(); }
     catch (err) { toast(err.message, 'error'); }
@@ -252,7 +305,16 @@ root.addEventListener('click', async (event) => {
     await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {});
     state.user = null;
     state.system = null;
+    state.audits = [];
     renderLogin();
+  }
+});
+
+root.addEventListener('input', (event) => {
+  if (event.target.id === 'ops-audit-q') {
+    state.auditQuery = event.target.value;
+    const body = document.getElementById('ops-audit-body');
+    if (body) body.innerHTML = renderAuditRows();
   }
 });
 

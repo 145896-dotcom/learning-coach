@@ -32,16 +32,33 @@ export function renderAskView() {
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h3>写下你最终想通的解答</h3><span class="tiny muted">完成后归档</span></div>
+        <div class="panel-head">
+          <h3>写下你最终想通的解答</h3>
+          <span class="tiny muted">${active.kpName ? `已关联考点：${esc(active.kpName)}` : '完成后归档并可加入复习'}</span>
+        </div>
         ${active.resolved ? `
           <div class="material-box" style="border-left-color:var(--ok)">${richText(active.correction)}</div>
-        ` : `
+        ` : (() => {
+          const courseKps = active.courseId ? (state.askCourseKps?.[active.courseId] || []) : [];
+          return `
           <div class="field">
             <textarea id="ask-correction" rows="3" placeholder="想通以后，把你自己的完整解法或订正写在这里…"></textarea>
           </div>
+          ${courseKps.length ? `
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+            <select id="ask-resolve-kp" aria-label="关联知识点" style="max-width:260px">
+              <option value="">关联课程知识点（可选）</option>
+              ${courseKps.map((k) => `<option value="${k.id}" ${active.kpId === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}
+            </select>
+            <label class="row tight small">
+              <input type="checkbox" id="ask-add-review" checked>
+              <span>归档后加入间隔复习队列</span>
+            </label>
+          </div>` : ''}
           <div class="row" style="justify-content:flex-end">
             <button class="btn btn-primary" data-action="ask-resolve" data-id="${active.id}">标记为已想通</button>
-          </div>`}
+          </div>`;
+        })()}
       </div>
     </div>
 

@@ -117,7 +117,7 @@ export function renderAiConfigView() {
 
     <label class="row" style="align-items:center;gap:8px;margin-bottom:16px">
       <input type="checkbox" id="ai-enabled" ${draft.enabled ? 'checked' : ''}>
-      <span class="small">保存后立即启用我的专属 AI 老师（用于苏格拉底追问、3 分钟微讲义、同构例题拆解与开放题判分）</span>
+      <span class="small">保存后立即启用我的专属 AI 老师（将同步开启「允许使用外部 AI 模型」隐私授权，可随时在「隐私与同意」页关闭）</span>
     </label>
 
     ${testRes ? `

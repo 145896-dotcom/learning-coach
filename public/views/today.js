@@ -148,6 +148,11 @@ export function renderTodayView() {
           <span class="tiny muted mono">近 7 天：首答 ${report.stats.firstAttempts} 题 · 订正 ${report.stats.corrections} 次 · 独立掌握 ${report.stats.totalMastered} 项</span>
         </div>
         <p class="small" style="margin:0;color:var(--ink)">${esc(report.advice)}</p>
+        ${(report.overconfidentMistakes || []).length ? `
+        <div class="row tight" style="margin-top:8px;flex-wrap:wrap">
+          <span class="badge badge-danger">高自信盲区（笃定却答错）</span>
+          ${report.overconfidentMistakes.slice(0, 2).map((m) => `<button class="chip chip-btn" data-action="resume-attempt" data-id="${m.attemptId}">${esc(m.code)} · ${esc(m.title.slice(0, 18))}</button>`).join('')}
+        </div>` : ''}
         ${(report.illusionWarnings || []).length ? `
         <div class="row tight" style="margin-top:10px;flex-wrap:wrap">
           <span class="badge badge-warn">假性掌握预警</span>

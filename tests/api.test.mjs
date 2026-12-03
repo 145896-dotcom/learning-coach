@@ -2123,3 +2123,125 @@ test('v11 回归：BYOK 跨供应商禁串用密钥、图书馆与收藏校验�
   const leftLink = db.prepare('SELECT COUNT(*) AS n FROM ai_usage WHERE learner_id = ?').get(learnerRow.id).n;
   assert.equal(leftLink, 0, '删除个人数据后 ai_usage 不得残留原 learner_id 关联');
 });
+
+test('v12 综合回归：复习防死锁/自动解阻、自信度高错优先、自带题入复习、分步列式防泄密、教师增题/采纳与 PWA 清单', async () => {
+  const { startReview, studentReviewQueue } = await import('../src/domain/review.mjs');
+
+  // 1. manifest.webmanifest 静态服务返回正确 MIME
+  const manifestRes = await fetch(`${base}/manifest.webmanifest`);
+  assert.equal(manifestRes.status, 200);
+  assert.ok((manifestRes.headers.get('content-type') || '').includes('manifest+json'));
+
+  // 2. 学生会话 + BYOK 配置返回 consentModel（Bug #5）
+  const s = makeClient();
+  const sess = await s('POST', '/api/student/session', {});
+  assert.equal(sess.status, 200);
+  const learnerId = db.prepare('SELECT id FROM learners WHERE anon_code = ?').get(sess.json.learner.code).id;
+  await s('POST', '/api/student/consent', { share: true, model: false });
+
+  const aiSave = await s('PUT', '/api/student/ai-config', {
+    provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b', apiKey: '', enabled: true,
+  });
+  assert.equal(aiSave.status, 200);
+  assert.equal(aiSave.json.consentModel, true, 'PUT ai-config 应同步返回最新 consentModel');
+  const aiDel = await s('DELETE', '/api/student/ai-config');
+  assert.equal(aiDel.status, 200);
+  assert.equal(typeof aiDel.json.consentModel, 'boolean', 'DELETE ai-config 应返回 consentModel');
+
+  // 3. 自信度校准 + 高自信错题立即入复习队列（Rec #1）与分步列式核对（Rec #3）
+  const exList = await s('GET', '/api/student/exercises?course=programming');
+  const ex1 = exList.json.exercises[0];
+  const stepOk = await s('POST', `/api/student/exercise/${ex1.id}/step-check`, { stepText: '先判断边界条件并写出比较式' });
+  assert.equal(stepOk.status, 200);
+  assert.ok(stepOk.json.message || stepOk.json.status);
+
+  const retestEx = db.prepare(`
+    SELECT e.id FROM exercises e
+    JOIN pack_versions pv ON pv.id = e.pack_version_id AND pv.status = 'published'
+    WHERE e.role = 'retest' LIMIT 1
+  `).get();
+  const stepBlocked = await s('POST', `/api/student/exercise/${retestEx.id}/step-check`, { stepText: '尝试列式' });
+  assert.equal(stepBlocked.status, 403, '48h 复测题严禁调用分步列式核对');
+
+  const wrongBody = ex1.kind === 'choice' ? 'Z' : 'x > 999999';
+  const submitRes = await s('POST', '/api/student/attempts', {
+    exerciseId: ex1.id, body: ex1.kind === 'choice' ? (ex1.options?.[ex1.options.length - 1]?.id || 'A') : wrongBody, confidence: 'sure',
+  });
+  assert.equal(submitRes.status, 200);
+  const attRow = db.prepare('SELECT confidence FROM attempts WHERE id = ?').get(submitRes.json.attempt.id);
+  assert.equal(attRow.confidence, 'sure');
+
+  // 4. Bug #1：startReview 清理失效的 chosen_exercise_id + in_progress 即使 due_at 在未来也留在 due
+  const revRow = db.prepare('SELECT * FROM review_items WHERE learner_id = ? LIMIT 1').get(learnerId);
+  if (revRow) {
+    const futureIso = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
+    db.prepare("UPDATE review_items SET state = 'in_progress', chosen_exercise_id = ?, due_at = ? WHERE id = ?")
+      .run(ex1.id, futureIso, revRow.id);
+    const q1 = studentReviewQueue(db, learnerId);
+    assert.ok(q1.due.some((item) => item.id === revRow.id), 'in_progress 复习项即使 due_at 在未来也应留在 due 列表');
+    const started = startReview(db, { learnerId, itemId: revRow.id });
+    assert.notEqual(started.exercise?.id, ex1.id, '已作答过的失效 chosen_exercise_id 必须被清除并重新选题');
+  }
+
+  // 5. Bug #2：blocked 复习项在有未做新题时自动解阻
+  const kpAny = db.prepare(`
+    SELECT kp.id, kp.course_id FROM knowledge_points kp
+    JOIN exercise_kc ek ON ek.kp_id = kp.id
+    JOIN exercises e ON e.id = ek.exercise_id
+    JOIN pack_versions pv ON pv.id = e.pack_version_id AND pv.status = 'published'
+    WHERE e.role = 'training' AND kp.course_id = 'english'
+    LIMIT 1
+  `).get();
+  if (kpAny) {
+    const nowIso = new Date().toISOString();
+    db.prepare(`INSERT OR REPLACE INTO review_items (learner_id, kp_id, due_at, stability, difficulty, reps, lapses, state, created_at, updated_at)
+      VALUES (?, ?, ?, 1, 0.3, 0, 1, 'blocked', ?, ?)`).run(learnerId, kpAny.id, nowIso, nowIso, nowIso);
+    const qAfter = studentReviewQueue(db, learnerId);
+    const unblocked = db.prepare('SELECT state FROM review_items WHERE learner_id = ? AND kp_id = ?').get(learnerId, kpAny.id);
+    assert.equal(unblocked.state, 'due', '当知识点存在未做新题时，blocked 复习项应自动解阻');
+    assert.ok(qAfter.due.some((item) => item.kpId === kpAny.id));
+  }
+
+  // 6. Rec #2：自带题归档关联 KP 并加入间隔复习队列
+  const cq = await s('POST', '/api/student/custom-questions', {
+    courseId: 'english', prompt: '这是一道测试自带题目，考查核心范围词辨析。', firstTry: '我觉得选 A',
+  });
+  assert.equal(cq.status, 200);
+  const resolved = await s('POST', `/api/student/custom-questions/${cq.json.item.id}/resolve`, {
+    correction: '已彻底想通范围词与限定条件', kpId: kpAny?.id || null, addToReview: true,
+  });
+  assert.equal(resolved.status, 200);
+  if (kpAny) assert.equal(resolved.json.reviewQueued, true);
+
+  // 7. Bug #6 + Rec #4 + Rec #6：教师编辑 KP 保留 weight、草稿新增题、AI 变式列表与采纳
+  const createdDraft = await teacherPg('POST', '/api/teacher/packs/programming/new-version', { label: 'v12-draft' });
+  assert.equal(createdDraft.status, 200);
+  const draftPack = createdDraft.json.pack;
+  const createdEx = await teacherPg('POST', `/api/teacher/packs/${draftPack.id}/exercises`, {
+    code: `PG-V12-${Date.now() % 10000}`,
+    title: 'v12 新增草稿单选题',
+    kind: 'choice',
+    role: 'training',
+    material: '数组下标从 0 开始。',
+    question: '长度为 5 的数组最后一个下标是？',
+    options: [{ id: 'A', text: '4' }, { id: 'B', text: '5' }],
+    referenceAnswer: 'A',
+    referenceExplanation: '长度 5 的合法下标为 0..4。',
+  });
+  assert.equal(createdEx.status, 200);
+  const newExId = createdEx.json.exercise.id;
+  const pgKp = db.prepare("SELECT id FROM knowledge_points WHERE course_id = 'programming' LIMIT 1").get();
+  if (pgKp) {
+    db.prepare("INSERT OR REPLACE INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 0.5, 'k')")
+      .run(newExId, pgKp.id);
+    const patchKp = await teacherPg('PATCH', `/api/teacher/exercises/${newExId}/knowledge`, { kpIds: [pgKp.id] });
+    assert.equal(patchKp.status, 200);
+    const kept = db.prepare('SELECT weight, rubric_key FROM exercise_kc WHERE exercise_id = ? AND kp_id = ?').get(newExId, pgKp.id);
+    assert.equal(kept.weight, 0.5, 'PATCH knowledge 必须保留已有权重');
+    assert.equal(kept.rubric_key, 'k', 'PATCH knowledge 必须保留已有 rubric_key');
+  }
+
+  const aiVars = await teacherPg('GET', '/api/teacher/ai-variants?course=programming');
+  assert.equal(aiVars.status, 200);
+  assert.ok(Array.isArray(aiVars.json.items));
+});

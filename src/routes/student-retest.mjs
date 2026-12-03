@@ -251,9 +251,6 @@ export default function registerRetest(router) {
     if (!rawAnswers) {
       if (!body) throw new HttpError(400, 'empty_body', '请先写下你的复测作答');
       if (body.length > 4000) throw new HttpError(400, 'too_long', '一次复测作答不要超过 4000 字');
-      if (courseCode === 'programming' && !explanation) {
-        throw new HttpError(400, 'explanation_required', '复测需要再用一句话说明临界值为什么这样算——评分标准里有一项看的就是这段');
-      }
     }
     const participant = participantFor(ctx.db, learner, courseCode);
     const milestone = !participant ? getCourseMilestone(ctx.db, { learnerId: learner.id, courseCode }) : null;
@@ -346,6 +343,9 @@ export default function registerRetest(router) {
       }
       if (!exerciseRow) throw new HttpError(409, 'no_retest_exercise', '该科还没有配置可用的复测题');
       const retestExercise = parseExercise(exerciseRow);
+      if (courseCode === 'programming' && retestExercise.kind === 'program' && !explanation) {
+        throw new HttpError(400, 'explanation_required', '复测需要再用一句话说明临界值为什么这样算——评分标准里有一项看的就是这段');
+      }
       let answerBody = body;
       if (retestExercise.kind === 'choice') {
         const picked = chooseOption(retestExercise, body);

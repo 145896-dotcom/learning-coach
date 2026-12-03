@@ -1,0 +1,341 @@
+import { state, api, toast } from '../lib/core.js';
+import { burstSparkles } from '../lib/motion.js';
+
+let examTick = null;
+
+export function stopExamTimer() {
+  if (examTick) {
+    clearInterval(examTick);
+    examTick = null;
+  }
+}
+
+export function examAnswers(drafts) {
+  return Object.entries(drafts || {}).map(([exerciseId, body]) => ({ exerciseId: Number(exerciseId), body }));
+}
+
+export function startExamTimer({ render, withBusy, loadProgress, loadReviewQueue, loadWeeklyReport }) {
+  stopExamTimer();
+  examTick = setInterval(() => {
+    const ex = state.examSession;
+    if (!ex || ex.result || state.nav !== 'courses' || state.subview !== 'exam') {
+      stopExamTimer();
+      return;
+    }
+    ex.timerLeftSec = Math.max(0, Math.ceil((ex.deadline - performance.now()) / 1000));
+    const el = document.getElementById('exam-timer');
+    if (el) {
+      const m = String(Math.floor(ex.timerLeftSec / 60)).padStart(2, '0');
+      const s = String(ex.timerLeftSec % 60).padStart(2, '0');
+      el.textContent = `${m}:${s}`;
+    }
+    if (ex.timerLeftSec === 0 && !state.pending) {
+      stopExamTimer();
+      render();
+      void submitExam(null, { render, withBusy, loadProgress, loadReviewQueue, loadWeeklyReport });
+    }
+  }, 250);
+}
+
+export async function submitExam(button, { render, withBusy, loadProgress, loadReviewQueue, loadWeeklyReport }) {
+  const exam = state.examSession;
+  if (!exam || exam.result || state.pending) return;
+  const expired = performance.now() >= exam.deadline;
+  const answered = Object.values(exam.drafts || {}).filter((body) => String(body || '').trim()).length;
+  if (!expired && answered < exam.items.length && !window.confirm(`还有 ${exam.items.length - answered} 题未作答，确认交卷吗？`)) return;
+  await withBusy(button, async () => {
+    const result = await api('/api/student/exam', {
+      method: 'POST',
+      body: { examId: exam.id, ...(expired ? {} : { answers: examAnswers(exam.drafts) }) },
+    });
+    exam.result = result;
+    if (state.examSession !== exam) return;
+    stopExamTimer();
+    render();
+    await Promise.allSettled([
+      loadProgress(),
+      loadReviewQueue(),
+      loadWeeklyReport(),
+      api('/api/student/bootstrap').then((data) => {
+        if (data.courses) state.courses = data.courses;
+      }),
+    ]);
+  });
+}
+
+export async function resumeExamSession(courseCode, deps) {
+  if (!courseCode || !state.learner?.consentShare) return;
+  const data = await api('/api/student/exam/start', {
+    method: 'POST', body: { course: courseCode, count: 10, restart: false },
+  });
+  state.course = courseCode;
+  state.nav = 'courses';
+  state.subview = 'exam';
+  state.examSession = {
+    id: data.examId,
+    course: courseCode,
+    items: data.items || [],
+    deadline: performance.now() + data.remainingMs,
+    timerLeftSec: Math.ceil(data.remainingMs / 1000),
+    drafts: data.drafts,
+    pendingDrafts: {},
+    result: data.result,
+  };
+  if (!data.result) startExamTimer(deps);
+}
+
+export async function saveExamDrafts(exam) {
+  if (exam.saving || exam.result || performance.now() >= exam.deadline) return;
+  exam.saving = true;
+  const updates = exam.pendingDrafts;
+  exam.pendingDrafts = {};
+  try {
+    await api('/api/student/exam', { method: 'PATCH', body: { examId: exam.id, answers: examAnswers(updates) } });
+  } catch (error) {
+    exam.pendingDrafts = { ...updates, ...exam.pendingDrafts };
+    if (!exam.result && error.code !== 'exam_closed') toast('作答暂未保存。请保持页面打开，或直接交卷保存。', 'error');
+    return;
+  } finally {
+    exam.saving = false;
+  }
+  if (Object.keys(exam.pendingDrafts).length) void saveExamDrafts(exam);
+}
+
+export async function ensureAskCourseKps(courseId) {
+  if (!courseId) return;
+  state.askCourseKps = state.askCourseKps || {};
+  if (Array.isArray(state.askCourseKps[courseId])) return;
+  try {
+    const diag = await api(`/api/student/ai-teacher/diagnostic?course=${encodeURIComponent(courseId)}`);
+    state.askCourseKps[courseId] = diag.kps || [];
+  } catch {
+    state.askCourseKps[courseId] = [];
+  }
+}
+
+export async function handleStudyFlowAction(action, el, deps) {
+  const {
+    render,
+    withBusy,
+    openExercise,
+    loadProgress,
+    loadReviewQueue,
+    loadRetest,
+    loadCustomQuestions,
+    loadWeeklyReport,
+  } = deps;
+
+  if (action === 'exam-jump') {
+    const idx = Number(el.dataset.idx);
+    document.getElementById(`exam-q-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return true;
+  }
+  if (action === 'exam-flag') {
+    const exam = state.examSession;
+    const id = el.dataset.id;
+    if (exam && id) {
+      exam.flagged = exam.flagged || {};
+      exam.flagged[id] = !exam.flagged[id];
+      render();
+    }
+    return true;
+  }
+  if (action === 'start-exam') {
+    const courseCode = el.dataset.course || state.course;
+    if (!courseCode) return true;
+    await withBusy(el, async () => {
+      if (!state.learner.consentShare) {
+        const accepted = window.confirm('同意后，系统会保存匿名作答、自测成绩、订正与复测记录，用于生成掌握度、错题复习和周报。你可以在「隐私与同意」中撤回、导出或删除记录。是否同意保存学习记录并开始自测？');
+        if (!accepted) return;
+        const saved = await api('/api/student/consent', {
+          method: 'POST', body: { share: true, textVersion: state.consentTextVersion || undefined },
+        });
+        state.learner = saved.learner;
+      }
+      const data = await api('/api/student/exam/start', {
+        method: 'POST', body: { course: courseCode, count: 10, restart: el.dataset.restart === '1' },
+      });
+      state.course = courseCode;
+      state.nav = 'courses';
+      state.subview = 'exam';
+      state.examSession = {
+        id: data.examId,
+        course: courseCode,
+        items: data.items || [],
+        deadline: performance.now() + data.remainingMs,
+        timerLeftSec: Math.ceil(data.remainingMs / 1000),
+        drafts: data.drafts,
+        pendingDrafts: {},
+        result: data.result,
+      };
+      if (!data.result) startExamTimer({ render, withBusy, loadProgress, loadReviewQueue, loadWeeklyReport });
+      render();
+    });
+    return true;
+  }
+  if (action === 'submit-exam') {
+    await submitExam(el, { render, withBusy, loadProgress, loadReviewQueue, loadWeeklyReport });
+    return true;
+  }
+  if (action === 'open-retest-course') {
+    stopExamTimer();
+    state.nav = 'retest';
+    state.railOpen = false;
+    state.focusMode = false;
+    await loadRetest(el.dataset.course);
+    render();
+    return true;
+  }
+  if (action === 'appeal-retest') {
+    const reason = window.prompt('请简要说明你认为判分需要 AI 重新核对的理由（至少 4 个字）：');
+    if (!reason || reason.trim().length < 4) { toast('已取消或理由过短'); return true; }
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/retest/${el.dataset.id}/appeal`, { method: 'POST', body: { reason: reason.trim() } });
+      toast(data.message || 'AI 复议已完成');
+      await loadRetest(state.retestCourse);
+      render();
+    });
+    return true;
+  }
+  if (action === 'submit-retest') {
+    const cards = [...document.querySelectorAll('.retest-item-card')];
+    const isMulti = cards.length > 1;
+    let payload = null;
+    if (isMulti) {
+      const answers = [];
+      for (let i = 0; i < cards.length; i += 1) {
+        const card = cards[i];
+        const exId = Number(card.dataset.retestExId);
+        const isChoice = card.dataset.retestChoice === '1';
+        const body = isChoice
+          ? (card.querySelector(`input[name="retest-choice-${exId}"]:checked`)?.value || '')
+          : (document.getElementById(`retest-body-${exId}`)?.value || '');
+        const explanation = document.getElementById(`retest-exp-${exId}`)?.value || '';
+        if (!body.trim()) { toast(`请先完成第 ${i + 1} 题`, 'error'); return true; }
+        answers.push({ exerciseId: exId, body, explanation });
+      }
+      payload = { course: state.retestCourse, answers };
+    } else {
+      const isChoice = Array.isArray(state.retest?.exercise?.options) && state.retest.exercise.options.length > 0;
+      const body = isChoice
+        ? (document.querySelector('input[name="retest-choice"]:checked')?.value || '')
+        : (document.getElementById('retest-body')?.value || '');
+      const explanation = document.getElementById('retest-explanation')?.value || '';
+      if (!body.trim()) { toast(isChoice ? '请先选一项' : '请先写下复测作答', 'error'); return true; }
+      payload = { course: state.retestCourse, body, explanation };
+    }
+    await withBusy(el, async () => {
+      if (!state.learner.consentShare) {
+        const share = document.getElementById('retest-consent-share')?.checked;
+        const model = document.getElementById('retest-consent-model')?.checked;
+        if (!share) { toast('请先勾选同意把复测作答计入试点记录', 'error'); return; }
+        await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model) } });
+        state.learner.consentShare = true;
+        state.learner.consentModel = Boolean(model);
+      }
+      const data = await api('/api/student/retest', { method: 'POST', body: payload });
+      toast(data.message);
+      await loadRetest(state.retestCourse);
+      await loadProgress();
+      render();
+    });
+    return true;
+  }
+  if (action === 'start-review') {
+    await withBusy(el, async () => {
+      const data = await api(`/api/student/review/${el.dataset.id}/start`, { method: 'POST', body: {} });
+      const item = [...(state.reviewQueue?.due || []), ...(state.reviewQueue?.upcoming || [])].find((row) => row.id === Number(el.dataset.id));
+      const courseCode = item?.courseId || state.reviewQueue?.due?.[0]?.courseId || state.course;
+      const list = await api(`/api/student/exercises?course=${encodeURIComponent(courseCode)}`);
+      state.course = courseCode;
+      state.exercises = list.exercises;
+      state.books = list.books || [];
+      state.retest = null;
+      state.reviewItemId = Number(el.dataset.id);
+      state.reviewExerciseTitle = item?.kpName || '';
+      await openExercise(data.exercise.id);
+      toast(`开始复习：${item?.kpName || '这个知识点'}`);
+    });
+    return true;
+  }
+  if (action === 'resume-review') {
+    await withBusy(el, async () => {
+      await api(`/api/student/review/${el.dataset.id}/pause`, { method: 'POST', body: { paused: false } });
+      await loadReviewQueue();
+      render();
+      toast('已恢复复习');
+    });
+    return true;
+  }
+  if (action === 'ask-new') {
+    state.activeCustomId = null;
+    render();
+    return true;
+  }
+  if (action === 'ask-open') {
+    const id = Number(el.dataset.id);
+    state.activeCustomId = id;
+    const active = (state.customQuestions || []).find((i) => i.id === id);
+    if (active?.courseId && !active.resolved) await ensureAskCourseKps(active.courseId);
+    render();
+    return true;
+  }
+  if (action === 'ask-create') {
+    const prompt = document.getElementById('ask-prompt')?.value.trim() || '';
+    const firstTry = document.getElementById('ask-first-try')?.value.trim() || '';
+    const courseId = document.getElementById('ask-course')?.value || '';
+    if (prompt.length < 5) { toast('请先粘贴完整题目内容', 'error'); return true; }
+    if (firstTry.length < 2) { toast('请先写下你的初步思路或卡点', 'error'); return true; }
+    await withBusy(el, async () => {
+      if (!state.learner?.consentShare) {
+        const agreed = document.getElementById('ask-consent-share')?.checked;
+        if (!agreed) { toast('请先勾选同意保存自带题与引导记录', 'error'); return; }
+        const saved = await api('/api/student/consent', {
+          method: 'POST', body: { share: true, textVersion: state.consentTextVersion || undefined },
+        });
+        state.learner = saved.learner;
+      }
+      const res = await api('/api/student/custom-questions', { method: 'POST', body: { prompt, firstTry, courseId } });
+      await loadCustomQuestions();
+      state.activeCustomId = res.item.id;
+      if (courseId) await ensureAskCourseKps(courseId);
+      toast('AI 老师已给出第一步引导');
+      render();
+    });
+    return true;
+  }
+  if (action === 'ask-send') {
+    const text = document.getElementById('ask-reply')?.value.trim() || '';
+    if (!text) { toast('请先写下你的回复', 'error'); return true; }
+    await withBusy(el, async () => {
+      await api(`/api/student/custom-questions/${el.dataset.id}/message`, { method: 'POST', body: { text } });
+      await loadCustomQuestions();
+      render();
+    });
+    return true;
+  }
+  if (action === 'ask-resolve') {
+    const correction = document.getElementById('ask-correction')?.value.trim() || '';
+    if (!correction) { toast('请写下你最终想通的解法或总结', 'error'); return true; }
+    const kpVal = document.getElementById('ask-resolve-kp')?.value || '';
+    const kpId = kpVal ? Number(kpVal) : null;
+    const addToReview = Boolean(document.getElementById('ask-add-review')?.checked);
+    await withBusy(el, async () => {
+      const res = await api(`/api/student/custom-questions/${el.dataset.id}/resolve`, {
+        method: 'POST',
+        body: { correction, ...(kpId ? { kpId, addToReview } : {}) },
+      });
+      await loadCustomQuestions();
+      if (res.reviewQueued) {
+        await loadReviewQueue();
+        toast('太棒了！已归档并加入间隔复习队列');
+      } else {
+        toast('太棒了！已归档为已独立解决');
+      }
+      render();
+      burstSparkles(el);
+    });
+    return true;
+  }
+  return false;
+}

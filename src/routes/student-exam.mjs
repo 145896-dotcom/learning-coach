@@ -4,7 +4,7 @@ import { assess, chooseOption } from '../domain/checker.mjs';
 import { ruleFirstTurn } from '../domain/coach.mjs';
 import { recordFirstAttemptMetrics } from '../domain/metrics.mjs';
 import { recordScaffoldedEvidence } from '../domain/mastery.mjs';
-import { ensureReviewItems } from '../domain/review.mjs';
+import { ensureReviewItems, completeMatchingInProgressReview } from '../domain/review.mjs';
 import { recordCourseMilestone } from '../domain/ai-teacher.mjs';
 import { activePack, appendTurn, getLearner, parseExercise } from './shared.mjs';
 
@@ -99,6 +99,7 @@ function finishExam(db, learner, exam, exercises, drafts, now) {
       attemptId = Number(info.lastInsertRowid);
       recordFirstAttemptMetrics(db, attemptId, assessment, Math.round(elapsedSec / answered));
       recordScaffoldedEvidence(db, attemptId, assessment.verdict === 'accept' ? 1 : 0);
+      completeMatchingInProgressReview(db, { learnerId: learner.id, exerciseId: id, attemptId, verdict: assessment.verdict });
       const turn = ruleFirstTurn(exercise, assessment);
       appendTurn(db, attemptId, { kind: 'feedback', observation: turn.observation, question: turn.question, source: 'rule' });
     }

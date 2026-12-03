@@ -147,7 +147,8 @@ export async function handleAiAndPinAction(action, el, { render, withBusy, loadA
     };
     await withBusy(el, async () => {
       const savedRes = await api('/api/student/ai-config', { method: 'PUT', body: payload });
-      if (savedRes.config?.enabled && state.learner) state.learner.consentModel = true;
+      if (state.learner && savedRes.consentModel !== undefined) state.learner.consentModel = Boolean(savedRes.consentModel);
+      if (state.privacy && savedRes.consentModel !== undefined) state.privacy.model = Boolean(savedRes.consentModel);
       const testRes = await api('/api/student/ai-config/test', { method: 'POST', body: payload });
       state.aiTestResult = testRes;
       await loadAiConfig();
@@ -169,7 +170,8 @@ export async function handleAiAndPinAction(action, el, { render, withBusy, loadA
     };
     await withBusy(el, async () => {
       const res = await api('/api/student/ai-config', { method: 'PUT', body: payload });
-      if (res.config?.enabled && state.learner) state.learner.consentModel = true;
+      if (state.learner && res.consentModel !== undefined) state.learner.consentModel = Boolean(res.consentModel);
+      if (state.privacy && res.consentModel !== undefined) state.privacy.model = Boolean(res.consentModel);
       await loadAiConfig();
       state.aiDraft = null;
       toast('AI API 配置已加密保存并启用');
@@ -180,11 +182,13 @@ export async function handleAiAndPinAction(action, el, { render, withBusy, loadA
   if (action === 'ai-delete') {
     if (!window.confirm('确认清除已保存的个人 AI API 配置与密钥？')) return true;
     await withBusy(el, async () => {
-      await api('/api/student/ai-config', { method: 'DELETE' });
+      const res = await api('/api/student/ai-config', { method: 'DELETE' });
+      if (state.learner && res.consentModel !== undefined) state.learner.consentModel = Boolean(res.consentModel);
+      if (state.privacy && res.consentModel !== undefined) state.privacy.model = Boolean(res.consentModel);
       await loadAiConfig();
       state.aiDraft = null;
       state.aiTestResult = null;
-      toast('已清除个人 AI API 配置');
+      toast('已清除个人 AI API 配置（隐私授权可在「隐私与同意」页调整）');
       render();
     });
     return true;
