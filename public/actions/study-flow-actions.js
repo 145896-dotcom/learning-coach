@@ -337,5 +337,75 @@ export async function handleStudyFlowAction(action, el, deps) {
     });
     return true;
   }
+  if (action === 'start-daily-mix') {
+    await withBusy(el, async () => {
+      const items = [];
+      const seen = new Set();
+      // 1. 优先编排 1 道到期复习题
+      const dueItem = state.reviewQueue?.due?.[0];
+      if (dueItem) {
+        try {
+          const started = await api(`/api/student/review/${dueItem.id}/start`, { method: 'POST', body: {} });
+          if (started.exercise?.id) {
+            seen.add(started.exercise.id);
+            items.push({ exerciseId: started.exercise.id, courseCode: dueItem.courseId, tag: `到期复习 · ${dueItem.kpName}`, reviewItemId: dueItem.id });
+          }
+        } catch { /* 跳过无可用新题的复习项 */ }
+      }
+      // 2. 编排掌握度推荐薄弱题
+      const rec = state.masteryDetail?.recommend;
+      if (rec?.exerciseId && !seen.has(rec.exerciseId) && items.length < 3) {
+        seen.add(rec.exerciseId);
+        items.push({ exerciseId: rec.exerciseId, courseCode: state.masteryCourse || state.courses[0]?.code, tag: `薄弱考点 · ${rec.kpName}` });
+      }
+      // 3. 从活跃已发布课程补齐至 3 道未做新题
+      const activeCourses = (state.courses || []).filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0);
+      for (const c of activeCourses) {
+        if (items.length >= 3) break;
+        const list = await api(`/api/student/exercises?course=${encodeURIComponent(c.code)}`).catch(() => null);
+        for (const ex of (list?.exercises || []).filter((e) => !e.attempted)) {
+          if (seen.has(ex.id)) continue;
+          seen.add(ex.id);
+          items.push({ exerciseId: ex.id, courseCode: c.code, tag: `新题探索 · ${c.name}` });
+          if (items.length >= 3) break;
+        }
+      }
+      if (!items.length) { toast('暂时没有可编排的新题，去探索课程挑一题吧'); return; }
+      state.dailyMix = { items, index: 0 };
+      const first = items[0];
+      state.course = first.courseCode;
+      state.reviewItemId = first.reviewItemId || null;
+      const list = await api(`/api/student/exercises?course=${encodeURIComponent(first.courseCode)}`).catch(() => null);
+      if (list) { state.exercises = list.exercises || []; state.books = list.books || []; }
+      await openExercise(first.exerciseId);
+      toast(`已开启今日 ${items.length} 题智能连练`);
+    });
+    return true;
+  }
+  if (action === 'next-daily-mix') {
+    const mix = state.dailyMix;
+    if (!mix || mix.index + 1 >= mix.items.length) {
+      state.dailyMix = null;
+      toast('恭喜完成本轮今日智能连练！');
+      render();
+      return true;
+    }
+    await withBusy(el, async () => {
+      mix.index += 1;
+      const next = mix.items[mix.index];
+      state.course = next.courseCode;
+      state.reviewItemId = next.reviewItemId || null;
+      const list = await api(`/api/student/exercises?course=${encodeURIComponent(next.courseCode)}`).catch(() => null);
+      if (list) { state.exercises = list.exercises || []; state.books = list.books || []; }
+      await openExercise(next.exerciseId);
+    });
+    return true;
+  }
+  if (action === 'exit-daily-mix') {
+    state.dailyMix = null;
+    toast('已退出智能连练');
+    render();
+    return true;
+  }
   return false;
 }

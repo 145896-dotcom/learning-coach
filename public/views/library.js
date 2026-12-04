@@ -170,7 +170,10 @@ export function renderAllNotesItems() {
             <button class="chip chip-btn" data-action="open-book" data-id="${n.bookId}">《${esc(n.bookTitle)}》↗</button>
             ${n.chapter ? `<span class="chip">${esc(n.chapter)}</span>` : ''}
           </div>
-          <span class="tiny muted">${fmtTime(n.createdAt)}</span>
+          <div class="row tight">
+            <span class="tiny muted">${fmtTime(n.createdAt)}</span>
+            <button class="btn btn-xs btn-ghost" data-action="delete-note" data-id="${n.id}" aria-label="删除笔记">删除</button>
+          </div>
         </div>
         <div class="small" style="white-space:pre-wrap">${esc(n.body)}</div>
       </div>`).join('')}
@@ -184,7 +187,8 @@ function renderAllNotesBoard() {
       <input type="text" id="all-notes-q" aria-label="检索全部读书笔记" placeholder="按书名、章节或笔记关键词检索…" value="${esc(state.allNotesQuery || '')}">
       <span class="search-kbd">/</span>
     </div>
-    <button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>
+    <button class="btn btn-sm" data-action="export-notes-md">导出 Markdown</button>
+    <button class="btn btn-sm" data-action="print-study-sheet">打印 / PDF</button>
   </div>
   <div id="all-notes-results">${renderAllNotesItems()}</div>`;
 }
@@ -388,10 +392,15 @@ export function closeBook() {
 }
 
 async function refreshBookDetail() {
-  if (!state.bookDetail?.book?.id) return;
-  const data = await api(`/api/books/${state.bookDetail.book.id}`);
-  state.bookDetail = data;
-  await loadShelf();
+  const jobs = [loadShelf()];
+  if (state.libraryTab === 'notes' || (state.allBookNotes && state.allBookNotes.length)) {
+    jobs.push(loadAllBookNotes());
+  }
+  if (state.bookDetail?.book?.id) {
+    const data = await api(`/api/books/${state.bookDetail.book.id}`);
+    state.bookDetail = data;
+  }
+  await Promise.allSettled(jobs);
   triggerRender();
 }
 

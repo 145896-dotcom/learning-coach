@@ -3,10 +3,23 @@ import { config } from './config.mjs';
 import { openDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
 import { COURSES } from './seed/content.mjs';
+import { seedDatabase } from './seed/run.mjs';
+import { seedKnowledgePoints } from './seed/knowledge-points.mjs';
 import { notificationCycle } from './domain/notifications.mjs';
 import { runAutoBackup, ensureRecentAutoBackup } from './backup.mjs';
 
 const db = openDatabase();
+
+// 冷启动自举：演示模式下若全新空库直接 npm start，自动初始化题库与知识点，避免 17 门课全空
+if (config.mode === 'demo') {
+  const userCnt = db.prepare('SELECT COUNT(*) AS n FROM users').get()?.n || 0;
+  const exCnt = db.prepare('SELECT COUNT(*) AS n FROM exercises').get()?.n || 0;
+  if (userCnt === 0 && exCnt === 0) {
+    console.log('[boot] 检测到全新空库，正在自动初始化演示题库与知识点…');
+    seedDatabase(db);
+    seedKnowledgePoints(db);
+  }
+}
 
 // 课程目录跟随源码：改标题/摘要或新增课程不用重建数据库
 const syncCourse = db.prepare(`

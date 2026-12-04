@@ -209,6 +209,7 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
         if (it.errorTag && tagLabels[it.errorTag]) flags.push(tagLabels[it.errorTag]);
         if (it.corrections > 0) flags.push(`已订正 ${it.corrections} 次`);
         lines.push(`- **${it.code}** ${it.title}${flags.length ? `（${flags.join(' / ')}）` : ''}`);
+        if (it.personalNote) lines.push(`  - 考前备忘：${it.personalNote}`);
         if (it.lastCorrection) lines.push(`  - 订正小结：${it.lastCorrection}`);
       }
       lines.push('');
@@ -220,6 +221,49 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     toast('已导出 Markdown 考前复盘讲义');
+    return true;
+  }
+  if (action === 'export-notes-md') {
+    const notes = state.allBookNotes || [];
+    if (!notes.length) { toast('当前没有可导出的读书笔记', 'error'); return true; }
+    const byBook = new Map();
+    for (const n of notes) {
+      const k = n.bookTitle || `书目 #${n.bookId}`;
+      if (!byBook.has(k)) byBook.set(k, []);
+      byBook.get(k).push(n);
+    }
+    const lines = [
+      `# 电子图书馆 · 个人读书笔记集（${state.learner?.code || ''}）`,
+      '',
+      `> 导出时间：${new Date().toLocaleString()} · 共 ${notes.length} 条笔记`,
+      '',
+    ];
+    for (const [title, list] of byBook.entries()) {
+      lines.push(`## 《${title}》`, '');
+      for (const n of list) {
+        lines.push(`- ${n.chapter ? `**[${n.chapter}]** ` : ''}${n.body}`);
+      }
+      lines.push('');
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `learning-coach-book-notes-${state.learner?.code || 'notes'}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast('已导出 Markdown 读书笔记集');
+    return true;
+  }
+  if (action === 'save-ex-note') {
+    const exId = Number(el.dataset.id || state.exercise?.id);
+    if (!exId) return true;
+    const note = document.getElementById('ex-personal-note')?.value.trim() || '';
+    await withBusy(el, async () => {
+      const res = await api(`/api/student/exercise/${exId}/note`, { method: 'PUT', body: { note } });
+      state.personalNote = res.note || '';
+      toast(state.personalNote ? '随题备忘贴已保存' : '随题备忘贴已清空');
+      render();
+    });
     return true;
   }
   if (action === 'attach-scratchpad') {

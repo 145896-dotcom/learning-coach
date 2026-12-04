@@ -431,6 +431,7 @@ function renderCoursePanel(courses, detail) {
                 <td class="nowrap">
                   ${(p.status === 'draft' || p.status === 'paused') && signoff.signed < signoff.total ? `<button class="btn btn-sm" data-action="signoff" data-id="${p.id}">签认全部</button>` : ''}
                   ${p.status === 'draft' || p.status === 'paused' ? `<button class="btn btn-sm" data-action="validate-pack" data-id="${p.id}">质量门</button>` : ''}
+                  ${p.status === 'draft' ? `<button class="btn btn-sm" data-action="diff-pack" data-id="${p.id}">版本对比</button>` : ''}
                   ${p.status === 'draft' ? `<button class="btn btn-sm btn-primary" data-action="publish" data-id="${p.id}">发布</button>` : ''}
                   ${p.status === 'published' ? `<button class="btn btn-sm" data-action="pause" data-id="${p.id}">暂停</button>` : ''}
                   ${(p.status === 'archived' || p.status === 'paused') ? `<button class="btn btn-sm" data-action="rollback" data-id="${p.id}">回滚</button>` : ''}
@@ -440,6 +441,23 @@ function renderCoursePanel(courses, detail) {
           </tbody>
         </table>
       </div>
+      ${state.packDiff && state.packDiff.packId ? `
+      <div class="panel" style="margin-top:14px">
+        <div class="panel-head">
+          <h3>版本差异对比：草稿 v${state.packDiff.versionNo} vs 线上 ${state.packDiff.baseVersionNo ? `v${state.packDiff.baseVersionNo}` : '（无历史线上版）'}</h3>
+          <button class="btn btn-xs btn-ghost" data-action="close-pack-diff">关闭</button>
+        </div>
+        <div class="row tight" style="margin-bottom:10px;flex-wrap:wrap">
+          <span class="badge badge-ok">新增 ${state.packDiff.added.length} 题</span>
+          <span class="badge badge-warn">修改 ${state.packDiff.modified.length} 题</span>
+          <span class="badge badge-danger">删除 ${state.packDiff.removed.length} 题</span>
+          <span class="badge badge-neutral">未变 ${state.packDiff.unchangedCount} 题</span>
+        </div>
+        ${state.packDiff.added.length ? `<div class="small" style="margin-bottom:6px"><strong>+ 新增：</strong>${state.packDiff.added.slice(0, 12).map((x) => `${esc(x.code)} ${esc(x.title)}`).join('；')}</div>` : ''}
+        ${state.packDiff.modified.length ? `<div class="small" style="margin-bottom:6px"><strong>~ 修改：</strong>${state.packDiff.modified.slice(0, 12).map((x) => `${esc(x.code)}（${esc(x.changedFields.join(','))}）`).join('；')}</div>` : ''}
+        ${state.packDiff.removed.length ? `<div class="small"><strong>- 删除：</strong>${state.packDiff.removed.slice(0, 12).map((x) => `${esc(x.code)} ${esc(x.title)}`).join('；')}</div>` : ''}
+        ${!state.packDiff.added.length && !state.packDiff.modified.length && !state.packDiff.removed.length ? '<div class="tiny muted">当前草稿与线上已发布版本内容完全一致。</div>' : ''}
+      </div>` : ''}
       ${validation ? `
       <div class="panel" style="margin-top:14px">
         <div class="panel-head"><h3>质量门结果 v${detail.packs.find((p) => p.id === validation.packId)?.version_no ?? ''}</h3>
@@ -1181,6 +1199,19 @@ root.addEventListener('click', async (event) => {
       toast(d.validation.ok ? `质量门通过（警告 ${d.validation.warnings.length}）` : `质量门阻断：严重 ${d.validation.severe.length} 个`);
       await loadTab();
     } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'diff-pack') {
+    const packId = Number(el.dataset.id);
+    try {
+      state.packDiff = await api(`/api/teacher/packs/${packId}/diff`);
+      if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'close-pack-diff') {
+    state.packDiff = null;
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
     return;
   }
   if (action === 'publish' || action === 'pause' || action === 'rollback') {

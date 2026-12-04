@@ -287,4 +287,10 @@ test('v12 前端契约：教师新面板闭合平衡、PWA 清单与 SW 隔离 /
   const { presetParamsFromExercise } = await import('../public/lib/interactive-lab.js');
   const probPreset = presetParamsFromExercise({ material: '已知事件发生概率 0.75', question: '求期望' }, { engine: 'probability', mode: 'binomial' });
   assert.equal(probPreset.p1, 75, '概率题干数值应自动映射为动态沙盒初始滑块值');
+
+  // v14：smoke-library.mjs 不再硬编码端口，ci.yml 不再用 || true 屏蔽图书馆冒烟
+  const smokeLib = readFileSync(join(ROOT, 'scripts', 'smoke-library.mjs'), 'utf8');
+  assert.ok(smokeLib.includes('process.argv[2]'), 'smoke-library.mjs 必须读取命令行端口参数');
+  const ciYml = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.ok(!ciYml.includes('smoke-library.mjs http://127.0.0.1:5199 || true'), 'CI 不得用 || true 掩盖图书馆冒烟失败');
 });

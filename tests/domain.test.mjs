@@ -1000,3 +1000,32 @@ test('题库与知识点数据卫生体检：零前导斜杠知识点/题名、�
     }
   }
 });
+
+test('v14 判定引擎：数值题单位指数/分数/科学计数法/百分数，程序题自动临界值反例网格与根目录卫生', async () => {
+  const { existsSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  // 1. 数值题：m/s^2 单位指数不污染答案，支持分数、科学计数法与百分数
+  const accelEx = { kind: 'numeric', checker: { kind: 'numeric', expected: 5, tolerance: 0.01, unit: 'm/s^2' } };
+  assert.equal(assess(accelEx, '5 m/s^2').verdict, 'accept', '5 m/s^2 不应把指数 2 当成答案');
+  assert.equal(assess(accelEx, '5 m/s²').verdict, 'accept', '上标 m/s² 应与 m/s^2 等效');
+
+  const fracEx = { kind: 'numeric', checker: { kind: 'numeric', expected: 0.3333, tolerance: 0.005, unit: '' } };
+  assert.equal(assess(fracEx, '答案：1/3').verdict, 'accept', '最简分数 1/3 应准确解析');
+
+  const sciEx = { kind: 'numeric', checker: { kind: 'numeric', expected: 0.0025, tolerance: 0.0001, unit: '' } };
+  assert.equal(assess(sciEx, '2.5e-3').verdict, 'accept', '2.5e-3 应准确解析');
+  assert.equal(assess(sciEx, '2.5×10^-3').verdict, 'accept', '2.5×10^-3 应准确解析');
+
+  const pctEx = { kind: 'numeric', checker: { kind: 'numeric', expected: 0.75, tolerance: 0.01, unit: '' } };
+  assert.equal(assess(pctEx, '75%').verdict, 'accept', '百分数 75% 应准确解析为 0.75');
+
+  // 2. 程序题：无预置 cases/lists 时依据 checker.expected 自动构造临界网格，绝不真空假通过
+  const progEx = { kind: 'program', checker: { kind: 'program', fields: ['score'], expected: 'score >= 60' } };
+  assert.equal(assess(progEx, 'score >= 60').verdict, 'accept');
+  const wrongProg = assess(progEx, 'score > 60');
+  assert.equal(wrongProg.verdict, 'deny', '漏掉边界 60 必须被自动临界网格拦截');
+  assert.equal(assess(progEx, 'score == -999').verdict, 'deny', '无预置 cases 时乱写表达式绝不能假通过');
+
+  // 3. 根目录不应残留孤立坏文件 access-section.js
+  assert.equal(existsSync(fileURLToPath(new URL('../access-section.js', import.meta.url))), false);
+});

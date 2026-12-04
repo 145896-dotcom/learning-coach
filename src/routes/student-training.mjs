@@ -322,6 +322,8 @@ export default function registerTraining(router) {
     const assessment = attempt.stage === 'first' ? assess(exercise, attempt.body) : null;
     const corrections = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'correction' ORDER BY id")
       .all(attempt.learner_id, attempt.exercise_id);
+    const noteRow = ctx.db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?')
+      .get(attempt.learner_id, attempt.exercise_id);
     return {
       attempt: { id: attempt.id, body: attempt.body, stage: attempt.stage, confidence: attempt.confidence || '', createdAt: attempt.created_at, courseId: attempt.course_id },
       exercise: {
@@ -341,9 +343,30 @@ export default function registerTraining(router) {
       assessment: assessment ? { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message), detail: assessment.detail } : null,
       turns: listTurns(ctx.db, attempt.id),
       corrections: corrections.map((c) => ({ id: c.id, body: c.body, errorTag: c.error_tag || '', createdAt: c.created_at })),
+      personalNote: noteRow?.note || '',
       // 已经订正过的，回看时也一并给出参考答案
       reference: corrections.length > 0 && attempt.stage === 'first' ? revealFor(exercise) : null,
     };
+  });
+
+  router.put('/api/student/exercise/:id/note', async (ctx) => {
+    const learner = getLearner(ctx);
+    if (!learner.consent_share) throw new HttpError(409, 'consent_required', '请先同意保存匿名学习记录，再保存随题备忘贴');
+    const exId = Number(ctx.params.id);
+    const ex = ctx.db.prepare('SELECT id, role FROM exercises WHERE id = ?').get(exId);
+    if (!ex) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    if (ex.role === 'retest') throw new HttpError(403, 'retest_locked', '复测题不支持随题备忘贴');
+    const note = String(ctx.body?.note ?? '').trim().slice(0, 500);
+    if (!note) {
+      ctx.db.prepare('DELETE FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?').run(learner.id, exId);
+      return { ok: true, note: '' };
+    }
+    ctx.db.prepare(`
+      INSERT INTO exercise_notes (learner_id, exercise_id, note, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(learner_id, exercise_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at
+    `).run(learner.id, exId, note, nowIso());
+    return { ok: true, note };
   });
 
   router.post('/api/student/attempts/:id/hint', async (ctx) => {
@@ -489,6 +512,10 @@ export default function registerTraining(router) {
       ORDER BY a.id
     `).all(learner.id);
 
+    const noteByEx = new Map(
+      ctx.db.prepare('SELECT exercise_id, note FROM exercise_notes WHERE learner_id = ?').all(learner.id)
+        .map((r) => [r.exercise_id, r.note]),
+    );
     const byCourse = new Map();
     const dailyCounts = new Map();
     const errorCounts = { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
@@ -500,7 +527,7 @@ export default function registerTraining(router) {
       const byExercise = byCourse.get(row.course_id);
       const key = row.exercise_id;
       if (!byExercise.has(key)) {
-        byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '' });
+        byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '', personalNote: noteByEx.get(key) || '' });
       }
       const entry = byExercise.get(key);
       if (row.stage === 'first') {

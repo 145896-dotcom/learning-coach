@@ -46,7 +46,7 @@ jobs:
             sleep 1
           done
           node scripts/smoke.mjs http://127.0.0.1:5199
-          node scripts/smoke-library.mjs http://127.0.0.1:5199 || true
+          node scripts/smoke-library.mjs http://127.0.0.1:5199
       - name: 失败时上传日志
         if: failure()
         uses: actions/upload-artifact@v4

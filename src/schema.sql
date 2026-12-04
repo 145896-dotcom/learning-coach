@@ -531,3 +531,14 @@ CREATE TABLE IF NOT EXISTS custom_questions (
   updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_custom_questions_learner ON custom_questions(learner_id, id DESC);
+
+-- 随题个人考前备忘贴（每道题一句给考前自己的提醒）
+CREATE TABLE IF NOT EXISTS exercise_notes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  learner_id  INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+  note        TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT NOT NULL,
+  UNIQUE (learner_id, exercise_id)
+);
+CREATE INDEX IF NOT EXISTS ix_exercise_notes_learner ON exercise_notes(learner_id);

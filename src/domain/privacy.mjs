@@ -57,6 +57,18 @@ export function exportLearnerData(db, learnerId) {
         updatedAt: row.updated_at,
       }))
     : [];
+  const exerciseNotes = hasTable(db, 'exercise_notes')
+    ? db.prepare(`
+      SELECT en.exercise_id, e.code, en.note, en.updated_at
+      FROM exercise_notes en LEFT JOIN exercises e ON e.id = en.exercise_id
+      WHERE en.learner_id = ? ORDER BY en.id
+    `).all(learnerId).map((row) => ({
+      exerciseId: row.exercise_id,
+      code: row.code || '',
+      note: row.note,
+      updatedAt: row.updated_at,
+    }))
+    : [];
   const courseMilestones = hasTable(db, 'course_milestones')
     ? db.prepare('SELECT course_id, completed_count, completed_at, retest_attempt_id, updated_at FROM course_milestones WHERE learner_id = ? ORDER BY course_id').all(learnerId)
       .map((row) => ({
@@ -100,6 +112,7 @@ export function exportLearnerData(db, learnerId) {
     reviewLogs,
     notifications,
     customQuestions,
+    exerciseNotes,
     courseMilestones,
     examSessions: db.prepare(`
       SELECT course_id, exercise_ids, started_at_ms, deadline_at_ms, drafts_json, result_json
@@ -207,7 +220,7 @@ export function importLearnerStudyPack(db, learnerId, pack) {
   const now = nowIso();
   const validCourses = new Set(db.prepare('SELECT code FROM courses').all().map((r) => r.code));
   const validBooks = new Set(db.prepare('SELECT id FROM books').all().map((r) => r.id));
-  const imported = { favorites: 0, customQuestions: 0, shelf: 0, bookNotes: 0 };
+  const imported = { favorites: 0, customQuestions: 0, shelf: 0, bookNotes: 0, exerciseNotes: 0 };
 
   db.exec('BEGIN');
   try {
@@ -278,6 +291,25 @@ export function importLearnerStudyPack(db, learnerId, pack) {
           .run(learnerId, bookId, chapter, body, now, now);
         existingNotes.add(`${bookId}::${body}`);
         imported.bookNotes += 1;
+      }
+    }
+
+    if (Array.isArray(pack.exerciseNotes) && hasTable(db, 'exercise_notes')) {
+      for (const en of pack.exerciseNotes.slice(0, 200)) {
+        const note = String(en?.note || '').trim().slice(0, 500);
+        if (!note) continue;
+        let exId = Number(en?.exerciseId) || 0;
+        if (exId && !db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exId)) exId = 0;
+        if (!exId && en?.code) {
+          exId = db.prepare('SELECT id FROM exercises WHERE code = ? ORDER BY id DESC LIMIT 1').get(String(en.code))?.id || 0;
+        }
+        if (!exId) continue;
+        db.prepare(`
+          INSERT INTO exercise_notes (learner_id, exercise_id, note, updated_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(learner_id, exercise_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at
+        `).run(learnerId, exId, note, now);
+        imported.exerciseNotes += 1;
       }
     }
 

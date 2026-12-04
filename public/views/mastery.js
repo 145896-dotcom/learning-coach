@@ -71,7 +71,7 @@ export function renderProgressView() {
           return `
           <button class="issue-row" data-action="resume-attempt" data-id="${item.first?.id || ''}">
             <span class="issue-code">${esc(item.code)}</span>
-            <span class="issue-title">${esc(item.title)}${tagFilter !== 'all' && item.lastCorrection ? `<span class="tiny muted" style="display:block;margin-top:2px">订正小结：${esc(item.lastCorrection)}</span>` : ''}</span>
+            <span class="issue-title">${esc(item.title)}${item.personalNote ? `<span class="tiny" style="display:block;margin-top:2px;color:var(--accent-bright)">📌 备忘：${esc(item.personalNote)}</span>` : ''}${tagFilter !== 'all' && item.lastCorrection ? `<span class="tiny muted" style="display:block;margin-top:2px">订正小结：${esc(item.lastCorrection)}</span>` : ''}</span>
             <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
             ${errBadge}
             ${firstBadge}

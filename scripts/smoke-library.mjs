@@ -1,5 +1,5 @@
 // 电子图书馆端到端冒烟：书架 → 笔记 → 借阅 → 归还 → 清理
-const base = 'http://127.0.0.1:5178';
+const base = process.argv[2] || 'http://127.0.0.1:5178';
 const jar = new Map();
 
 async function call(method, path, body) {
@@ -30,11 +30,17 @@ const list = await call('GET', '/api/books');
 ok('书目检索', list.json.total >= 20, `${list.json.total} 本`);
 const bookId = list.json.books[0].id;
 
+const needConsent = await call('PUT', `/api/books/${bookId}/shelf`, { status: 'reading' });
+ok('未同意前书架写操作返回 409', needConsent.status === 409, `status=${needConsent.status}`);
+
+const consent = await call('POST', '/api/student/consent', { share: true, model: false });
+ok('开启匿名学习记录同意', consent.status === 200);
+
 const empty = await call('GET', '/api/books/shelf');
 ok('空书架', empty.json.items.length === 0);
 
 const shelf = await call('PUT', `/api/books/${bookId}/shelf`, { status: 'reading' });
-ok('加入书架（在读）', shelf.status === 200 && shelf.json.shelf.status === 'reading', JSON.stringify(shelf.json.shelf));
+ok('加入书架（在读）', shelf.status === 200 && shelf.json?.shelf?.status === 'reading', JSON.stringify(shelf.json));
 
 const detail = await call('GET', `/api/books/${bookId}`);
 ok('详情带书架与阅读入口', detail.json.shelf?.status === 'reading' && detail.json.links.length >= 2, `${detail.json.links.length} 个入口`);

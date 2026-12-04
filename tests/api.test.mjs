@@ -2331,3 +2331,38 @@ test('v13 综合回归：CSRF/Content-Type 防护、通道自检 ok、备份下�
   const favs = await s('GET', '/api/student/favorites');
   assert.ok(favs.json.favorites.some((f) => f.text.includes('以偏概全')));
 });
+
+test('v14 综合回归：随题考前备忘贴、导出导入迁移与教师题包版本 Diff 对比', async () => {
+  // 1. 随题备忘贴保存、读取与学习包导入导出
+  const s = makeClient();
+  await s('POST', '/api/student/session', {});
+  await s('POST', '/api/student/consent', { share: true });
+  const exList = await s('GET', '/api/student/exercises?course=english');
+  const ex = exList.json.exercises[0];
+  const att = await s('POST', '/api/student/attempts', { exerciseId: ex.id, body: 'Twelve of the 20 students wanted longer hours.' });
+  assert.equal(att.status, 200);
+
+  const savedNote = await s('PUT', `/api/student/exercise/${ex.id}/note`, { note: '考前提醒：注意限定词 all 与 some' });
+  assert.equal(savedNote.status, 200);
+  assert.equal(savedNote.json.note, '考前提醒：注意限定词 all 与 some');
+
+  const detail = await s('GET', `/api/student/attempts/${att.json.attempt.id}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.personalNote, '考前提醒：注意限定词 all 与 some');
+
+  const prog = await s('GET', '/api/student/progress');
+  const progItem = prog.json.courses.find((c) => c.code === 'english')?.items.find((i) => i.exerciseId === ex.id);
+  assert.equal(progItem?.personalNote, '考前提醒：注意限定词 all 与 some');
+
+  // 2. 教师题包草稿 vs 线上版本 Diff 对比
+  const draftRes = await teacherPg('POST', '/api/teacher/packs/programming/new-version', { label: 'v14-diff-test' });
+  assert.equal(draftRes.status, 200);
+  const draftId = draftRes.json.pack.id;
+  await teacherPg('POST', `/api/teacher/packs/${draftId}/exercises`, {
+    code: `PG-DIFF-${Date.now() % 10000}`, title: 'Diff 新增题', kind: 'open', role: 'training', question: '测试新增？',
+  });
+  const diff = await teacherPg('GET', `/api/teacher/packs/${draftId}/diff`);
+  assert.equal(diff.status, 200);
+  assert.ok(diff.json.added.some((x) => x.title === 'Diff 新增题'));
+  assert.ok(diff.json.baseVersionNo >= 1);
+});

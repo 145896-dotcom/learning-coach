@@ -7,6 +7,7 @@
 // - 整包哈希 = 各题哈希按 order 拼接再 sha256，发布时落库，便于审计与回滚比对。
 
 import { createHash } from 'node:crypto';
+import { parseCondition } from './expression.mjs';
 
 /** 稳定序列化：对象键排序、数组保持顺序，保证同一内容哈希稳定。 */
 export function canonicalJson(value) {
@@ -140,6 +141,17 @@ export function validatePack(db, packVersionId, { courseCode = null, pilotKcs = 
     if (row.kind === 'program') {
       const fields = checker.fields || (checker.field ? [checker.field] : []);
       if (!fields.length) severe.push({ code: 'program_fields_missing', message: `${label} 程序题缺少 fields` });
+      const hasCases = (Array.isArray(checker.cases) && checker.cases.length > 0) || (Array.isArray(checker.lists) && checker.lists.length > 0);
+      const expectedExpr = typeof checker.expected === 'string' ? checker.expected.trim() : '';
+      if (!hasCases && !expectedExpr) {
+        severe.push({ code: 'program_checker_empty', message: `${label} 程序题缺少测试用例或参考条件表达式 expected` });
+      } else if (!hasCases && expectedExpr && fields.length) {
+        try {
+          parseCondition(expectedExpr, { allowedFields: fields });
+        } catch (err) {
+          severe.push({ code: 'program_expected_invalid', message: `${label} 参考条件表达式无法解析：${err.message}` });
+        }
+      }
     }
     const rubric = safeParse(row.rubric_json, {});
     const items = Array.isArray(rubric.items) ? rubric.items.filter((item) => item && item.key) : [];

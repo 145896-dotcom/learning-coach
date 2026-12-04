@@ -285,6 +285,60 @@ export default function register(router) {
     };
   });
 
+  router.get('/api/teacher/packs/:id/diff', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    const base = ctx.db.prepare(`
+      SELECT * FROM pack_versions WHERE course_id = ? AND status = 'published' AND id <> ?
+      ORDER BY version_no DESC LIMIT 1
+    `).get(pack.course_id, pack.id);
+    const curRows = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(pack.id);
+    if (!base) {
+      return {
+        packId: pack.id,
+        versionNo: pack.version_no,
+        baseVersionNo: null,
+        added: curRows.map((r) => ({ code: r.code, title: r.title, role: r.role, kind: r.kind })),
+        removed: [],
+        modified: [],
+        unchangedCount: 0,
+      };
+    }
+    const baseRows = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(base.id);
+    const baseByCode = new Map(baseRows.map((r) => [r.code, r]));
+    const curByCode = new Map(curRows.map((r) => [r.code, r]));
+    const added = [];
+    const removed = [];
+    const modified = [];
+    let unchangedCount = 0;
+    const fieldsToCheck = ['title', 'material', 'question', 'requirement', 'commentary', 'checker_json', 'hints_json', 'rubric_json', 'role', 'kind'];
+    for (const r of curRows) {
+      const prev = baseByCode.get(r.code);
+      if (!prev) {
+        added.push({ code: r.code, title: r.title, role: r.role, kind: r.kind });
+      } else {
+        const changed = fieldsToCheck.filter((f) => String(prev[f] || '') !== String(r[f] || ''));
+        if (changed.length) modified.push({ code: r.code, title: r.title, changedFields: changed });
+        else unchangedCount += 1;
+      }
+    }
+    for (const prev of baseRows) {
+      if (!curByCode.has(prev.code)) {
+        removed.push({ code: prev.code, title: prev.title, role: prev.role, kind: prev.kind });
+      }
+    }
+    return {
+      packId: pack.id,
+      versionNo: pack.version_no,
+      baseVersionNo: base.version_no,
+      added,
+      removed,
+      modified,
+      unchangedCount,
+    };
+  });
+
   router.post('/api/teacher/packs/:id/exercises', async (ctx) => {
     const user = requireUser(ctx, ['teacher', 'admin']);
     const pack = packRow(ctx.db, ctx.params.id);

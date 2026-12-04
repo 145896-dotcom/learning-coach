@@ -119,6 +119,7 @@ export function renderTodayView() {
       <p>你好，${esc(state.learner?.code || '')} · 静心练习，稳步留存。</p>
     </div>
     <div class="row">
+      <button class="btn btn-sm btn-primary" data-action="start-daily-mix" title="自动编排 3 道题（复习 + 薄弱点 + 新题）连续练习">🚀 今日 3 题智能连练</button>
       <button class="btn btn-sm" data-action="go-nav" data-nav="courses">全部课程 ${ICONS.arrowRight}</button>
       <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="library">教材库</button>
     </div>

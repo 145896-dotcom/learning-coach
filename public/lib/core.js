@@ -88,6 +88,8 @@ export const state = {
   selectedErrorTag: '',
   selectedConfidence: '',
   stepCheckResult: null,
+  personalNote: '',
+  dailyMix: null,
   askCourseKps: {},
   isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
   examSession: null,

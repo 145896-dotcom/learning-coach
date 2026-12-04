@@ -188,6 +188,24 @@ function renderScratchpad(exerciseId) {
   </details>`;
 }
 
+function renderDailyMixBar() {
+  const mix = state.dailyMix;
+  if (!mix || !Array.isArray(mix.items) || !mix.items.length) return '';
+  const cur = mix.items[mix.index] || mix.items[0];
+  const hasNext = mix.index + 1 < mix.items.length;
+  return `
+    <div class="notice notice-info row" style="justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <div class="row tight">
+        <span class="badge badge-info">🚀 智能连练 ${mix.index + 1} / ${mix.items.length}</span>
+        <span class="small">${esc(cur?.tag || '精选练习')}</span>
+      </div>
+      <div class="row tight">
+        ${hasNext ? `<button type="button" class="btn btn-xs btn-primary" data-action="next-daily-mix">下一题 (${mix.index + 2}/${mix.items.length}) →</button>` : '<span class="badge badge-ok">最后一题</span>'}
+        <button type="button" class="btn btn-xs btn-ghost" data-action="exit-daily-mix">退出连练</button>
+      </div>
+    </div>`;
+}
+
 export function renderExercise() {
   const ex = state.exercise;
   if (!ex) return '<div class="empty">未选中题目</div>';
@@ -199,6 +217,7 @@ export function renderExercise() {
     </div>` : '';
   return `
   <div class="panel">
+    ${renderDailyMixBar()}
     ${reviewBanner}
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <div class="row tight">
@@ -450,6 +469,18 @@ export function renderAttempt() {
           <button class="btn btn-primary" data-action="send-message">发送想法</button>
         </div>` : '<div class="empty">还没有可回答的追问，先提交首次尝试。</div>'}
       </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>📌 随题考前备忘贴</h3>
+          <span class="tiny muted">永久绑定此题 · 随避坑单导出</span>
+        </div>
+        <div class="row" style="gap:8px">
+          <input type="text" id="ex-personal-note" class="grow" maxlength="500" value="${esc(state.personalNote || '')}" placeholder="给考前的自己留一句话，例如：注意单位换算 / 别漏等于号…">
+          <button type="button" class="btn btn-sm" data-action="save-ex-note" data-id="${ex.id}">保存备忘</button>
+        </div>
+      </div>
+      ${renderDailyMixBar()}
     </div>
   </div>`;
 }

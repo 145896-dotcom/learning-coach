@@ -38,7 +38,45 @@ function programAssess(body, checker) {
 
   const cases = Array.isArray(checker.cases) ? checker.cases : [];
   const lists = Array.isArray(checker.lists) ? checker.lists : [];
-  const run = runCases(program, cases);
+
+  // 当教师新建草稿程序题仅填写参考条件 checker.expected 而未手写 cases/lists 时，
+  // 自动从参考式常数生成临界采样网格做真值表等价比对，杜绝无用例时的 100% 真空假通过。
+  let syntheticCases = [];
+  if (cases.length === 0 && lists.length === 0 && typeof checker.expected === 'string' && checker.expected.trim()) {
+    try {
+      const refProg = parseCondition(checker.expected.trim(), { allowedFields: fields });
+      const activeFields = (refProg.fields && refProg.fields.length) ? refProg.fields : (fields.length ? fields : ['x']);
+      const nums = [...checker.expected.matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0])).filter(Number.isFinite);
+      const baseVals = new Set([0, 1, -1]);
+      for (const n of nums.slice(0, 6)) {
+        baseVals.add(n - 1);
+        baseVals.add(n);
+        baseVals.add(n + 1);
+      }
+      const valArr = [...baseVals].sort((a, b) => a - b).slice(0, 8);
+      const rows = [];
+      const buildGrid = (idx, cur) => {
+        if (rows.length >= 64) return;
+        if (idx >= activeFields.length) { rows.push({ ...cur }); return; }
+        for (const v of valArr) {
+          cur[activeFields[idx]] = v;
+          buildGrid(idx + 1, cur);
+          if (rows.length >= 64) return;
+        }
+      };
+      buildGrid(0, {});
+      syntheticCases = rows.map((row) => ({
+        label: activeFields.map((f) => `${f}=${row[f]}`).join(', '),
+        row,
+        expected: Boolean(refProg.evaluate(row)),
+      }));
+    } catch {
+      // 参考表达式无法解析时保留空数组
+    }
+  }
+
+  const effectiveCases = cases.length > 0 ? cases : syntheticCases;
+  const run = runCases(program, effectiveCases);
   const findings = [];
 
   const listResults = lists.map((list) => {
@@ -135,6 +173,52 @@ function choiceAssess(body, checker) {
   };
 }
 
+function normalizeSuperscripts(s) {
+  return String(s || '')
+    .replace(/²/g, '^2')
+    .replace(/³/g, '^3')
+    .replace(/⁻¹/g, '^-1')
+    .replace(/⁻²/g, '^-2')
+    .replace(/×/g, '*')
+    .replace(/−/g, '-');
+}
+
+function escapeRegExp(s) {
+  return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractNumericCandidates(scope, expectedUnit = '') {
+  let cleaned = normalizeSuperscripts(scope);
+  // 先剥离预期单位（例如 m/s^2、cm^3），避免单位中的指数被误提取为答案数值
+  if (expectedUnit) {
+    const normUnit = normalizeSuperscripts(expectedUnit).trim();
+    if (normUnit) cleaned = cleaned.replace(new RegExp(escapeRegExp(normUnit), 'gi'), ' ');
+  }
+  // 同时剥离常见物理/化学复合单位幂次后缀（如 m/s^2, cm^3, s^-1, kg·m^2）
+  cleaned = cleaned.replace(/\b(?:m\/s|km\/h|cm|mm|dm|km|m|s|kg|g|mol|L)\s*\^\s*-?\d+/gi, ' ');
+
+  const out = [];
+  // 依次匹配：a*10^b 科学计数法、e 科学计数法、分数 a/b、百分数 a%、普通小数/整数
+  const tokenRe = /(-?\d+(?:\.\d+)?)\s*\*\s*10\s*\^\s*\(?(-?\d+)\)?|(-?\d+(?:\.\d+)?)[eE]([+-]?\d+)|(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)|(-?\d+(?:\.\d+)?)\s*%|(-?\d+(?:\.\d+)?)/g;
+  for (const m of cleaned.matchAll(tokenRe)) {
+    let val = NaN;
+    if (m[1] !== undefined && m[2] !== undefined) {
+      val = Number(m[1]) * (10 ** Number(m[2]));
+    } else if (m[3] !== undefined && m[4] !== undefined) {
+      val = Number(`${m[3]}e${m[4]}`);
+    } else if (m[5] !== undefined && m[6] !== undefined) {
+      const den = Number(m[6]);
+      if (den !== 0) val = Number(m[5]) / den;
+    } else if (m[7] !== undefined) {
+      val = Number(m[7]) / 100;
+    } else if (m[8] !== undefined) {
+      val = Number(m[8]);
+    }
+    if (Number.isFinite(val)) out.push(val);
+  }
+  return out;
+}
+
 function numericAssess(body, checker) {
   const text = String(body ?? '').trim();
   if (!text) {
@@ -147,9 +231,9 @@ function numericAssess(body, checker) {
   }
 
   // 只认“最终答案”：有“答案：”就取标记后的数，否则取最后一个数
-  const marker = /答\s*案\s*[：:=]\s*([^\n]{0,60})/.exec(text);
+  const marker = /答\s*案\s*[：:=]\s*([^\n]{0,80})/.exec(text);
   const scope = marker ? marker[1] : text;
-  const numbers = [...scope.matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+  const numbers = extractNumericCandidates(scope, checker.unit || '');
   const expected = Number(checker.expected);
   const tolerance = Number(checker.tolerance ?? checker.tol ?? 0.01);
   const alternatives = (checker.alternatives || []).map(Number);
@@ -165,7 +249,9 @@ function numericAssess(body, checker) {
   }
 
   const candidate = numbers[numbers.length - 1];
-  const unitOk = !checker.unit || text.includes(checker.unit);
+  const normText = normalizeSuperscripts(text).toLowerCase();
+  const normUnit = normalizeSuperscripts(checker.unit || '').toLowerCase();
+  const unitOk = !normUnit || normText.includes(normUnit);
   const matched = near(candidate, expected) || alternatives.some((a) => near(candidate, a));
 
   if (matched && unitOk) {

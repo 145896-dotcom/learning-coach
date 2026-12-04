@@ -193,6 +193,8 @@ function resetLearnerSessionState() {
   state.cmdkOpen = false;
   state.selectedConfidence = '';
   state.stepCheckResult = null;
+  state.personalNote = '';
+  state.dailyMix = null;
   state.lab = { open: false, engine: '', mode: '', raw: '', playing: true, step: 0, p1: 50, p2: 50 };
   stopLabCanvas();
   stopHeroWaveCanvas();
@@ -518,8 +520,20 @@ function renderCmdkItems() {
     .filter((b) => `${b.title} ${b.authors || ''}`.toLowerCase().includes(q))
     .slice(0, 4)
     .map((b) => ({ label: `《${b.title}》`, hint: b.authors || '教材库', action: 'open-book', attr: `data-id="${b.id}"` })) : [];
+  const askItems = q ? (state.customQuestions || [])
+    .filter((cq) => `${cq.prompt} ${cq.correction || ''}`.toLowerCase().includes(q))
+    .slice(0, 3)
+    .map((cq) => ({ label: `自带题：${cq.prompt.slice(0, 32)}`, hint: cq.resolved ? '已解决' : '陪练中', action: 'ask-open', attr: `data-id="${cq.id}"` })) : [];
+  const favItems = q ? (state.favorites || [])
+    .filter((f) => `${f.text} ${f.courseId || ''}`.toLowerCase().includes(q))
+    .slice(0, 3)
+    .map((f) => ({ label: `收藏：${f.text.slice(0, 34)}`, hint: '自查收藏', action: 'go-nav', attr: 'data-nav="favorites"' })) : [];
+  const noteItems = q ? (state.allBookNotes || [])
+    .filter((n) => `${n.bookTitle || ''} ${n.chapter || ''} ${n.body || ''}`.toLowerCase().includes(q))
+    .slice(0, 3)
+    .map((n) => ({ label: `笔记：${n.body.slice(0, 32)}`, hint: `《${n.bookTitle || '教材'}》`, action: 'open-book', attr: `data-id="${n.bookId}"` })) : [];
 
-  const matched = [...exItems, ...bookItems, ...navItems, ...courseItems]
+  const matched = [...exItems, ...askItems, ...noteItems, ...favItems, ...bookItems, ...navItems, ...courseItems]
     .filter((it) => !q || `${it.label} ${it.hint}`.toLowerCase().includes(q))
     .slice(0, 12);
   if (!matched.length) return '<div class="empty" style="padding:24px 12px">没有匹配的页面或课程</div>';
@@ -661,6 +675,7 @@ async function openExercise(id) {
   state.summary = null;
   state.selectedConfidence = '';
   state.stepCheckResult = null;
+  state.personalNote = '';
   state.nav = 'courses';
   state.subview = 'exercise';
   state.railOpen = false;
@@ -677,6 +692,7 @@ async function openAttempt(id) {
   state.turns = data.turns;
   state.assessment = data.assessment;
   state.corrections = data.corrections;
+  state.personalNote = data.personalNote || '';
   state.reference = data.reference || null;
   state.summary = null;
   state.nav = 'courses';
@@ -714,8 +730,9 @@ root.addEventListener('click', async (event) => {
     render();
     return;
   }
-  if (state.cmdkOpen && ['go-nav', 'pick-course', 'open-exercise', 'open-book', 'toggle-theme'].includes(action)) {
+  if (state.cmdkOpen && ['go-nav', 'pick-course', 'open-exercise', 'open-book', 'ask-open', 'toggle-theme'].includes(action)) {
     state.cmdkOpen = false;
+    if (action === 'ask-open') state.nav = 'ask';
     if (action === 'toggle-theme') {
       render();
       return;

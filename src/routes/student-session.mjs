@@ -140,7 +140,7 @@ export default function registerSession(router) {
     touchLearner(ctx.db, learner);
     setCookie(ctx.res, LEARNER_COOKIE, signLearnerCookie(ctx.db, learner.anon_code), {
       maxAge: LEARNER_COOKIE_MAX_AGE,
-      secure: ctx.config.mode === 'pilot' && ctx.isHttps,
+      secure: Boolean(ctx.isHttps),
     });
     return { learner: publicLearner(learner, ctx.db), created: !wanted };
   });
