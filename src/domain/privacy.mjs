@@ -197,3 +197,94 @@ export function purgeExpiredLearners(db, { days = config.dataRetentionDays, now 
   }
   return { candidates, deleted, dryRun: !apply, cutoff, days: safeDays };
 }
+
+/**
+ * 个人学习成长包跨设备导入恢复（仅恢复可迁移的个人笔记、收藏、书架与自带题；
+ * 严格禁止导入任何复测成绩、掌握度证据或首答记录，守住学术诚信边界）。
+ */
+export function importLearnerStudyPack(db, learnerId, pack) {
+  if (!pack || typeof pack !== 'object') return { ok: false, reason: '导入包格式无效' };
+  const now = nowIso();
+  const validCourses = new Set(db.prepare('SELECT code FROM courses').all().map((r) => r.code));
+  const validBooks = new Set(db.prepare('SELECT id FROM books').all().map((r) => r.id));
+  const imported = { favorites: 0, customQuestions: 0, shelf: 0, bookNotes: 0 };
+
+  db.exec('BEGIN');
+  try {
+    if (Array.isArray(pack.favorites)) {
+      const existing = new Set(
+        db.prepare('SELECT course_id, text FROM favorites WHERE learner_id = ?').all(learnerId)
+          .map((r) => `${r.course_id}::${r.text}`),
+      );
+      for (const f of pack.favorites.slice(0, 200)) {
+        const text = String(f?.text || '').trim().slice(0, 300);
+        const courseId = validCourses.has(f?.courseId) ? f.courseId : 'english';
+        if (!text || existing.has(`${courseId}::${text}`)) continue;
+        db.prepare('INSERT INTO favorites (learner_id, course_id, text, created_at) VALUES (?, ?, ?, ?)')
+          .run(learnerId, courseId, text, now);
+        existing.add(`${courseId}::${text}`);
+        imported.favorites += 1;
+      }
+    }
+
+    if (Array.isArray(pack.customQuestions) && hasTable(db, 'custom_questions')) {
+      const existing = new Set(
+        db.prepare('SELECT prompt FROM custom_questions WHERE learner_id = ?').all(learnerId)
+          .map((r) => r.prompt),
+      );
+      for (const q of pack.customQuestions.slice(0, 100)) {
+        const prompt = String(q?.prompt || '').trim().slice(0, 3000);
+        const firstTry = String(q?.firstTry || '').trim().slice(0, 2000);
+        if (prompt.length < 5 || !firstTry || existing.has(prompt)) continue;
+        const courseId = validCourses.has(q?.courseId) ? q.courseId : '';
+        const turns = Array.isArray(q?.turns) ? q.turns.slice(0, 30) : [];
+        const correction = String(q?.correction || '').trim().slice(0, 3000);
+        const resolved = q?.resolved && correction ? 1 : 0;
+        db.prepare(`
+          INSERT INTO custom_questions (learner_id, course_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(learnerId, courseId, prompt, firstTry, JSON.stringify(turns), correction, resolved, now, now);
+        existing.add(prompt);
+        imported.customQuestions += 1;
+      }
+    }
+
+    const shelfList = Array.isArray(pack.library?.shelf) ? pack.library.shelf : [];
+    for (const s of shelfList.slice(0, 100)) {
+      const bookId = Number(s?.book_id ?? s?.bookId);
+      if (!validBooks.has(bookId)) continue;
+      const status = ['want', 'reading', 'done'].includes(s?.status) ? s.status : 'want';
+      const progress = Math.max(0, Math.min(100, Math.round(Number(s?.progress) || 0)));
+      db.prepare(`
+        INSERT INTO book_shelf (learner_id, book_id, status, progress, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(learner_id, book_id) DO UPDATE SET status = excluded.status, progress = excluded.progress, updated_at = excluded.updated_at
+      `).run(learnerId, bookId, status, progress, now);
+      imported.shelf += 1;
+    }
+
+    const notesList = Array.isArray(pack.library?.notes) ? pack.library.notes : [];
+    if (notesList.length) {
+      const existingNotes = new Set(
+        db.prepare('SELECT book_id, body FROM book_notes WHERE learner_id = ?').all(learnerId)
+          .map((r) => `${r.book_id}::${r.body}`),
+      );
+      for (const n of notesList.slice(0, 200)) {
+        const bookId = Number(n?.book_id ?? n?.bookId);
+        const body = String(n?.body || '').trim().slice(0, 2000);
+        const chapter = String(n?.chapter || '').trim().slice(0, 120);
+        if (!validBooks.has(bookId) || !body || existingNotes.has(`${bookId}::${body}`)) continue;
+        db.prepare('INSERT INTO book_notes (learner_id, book_id, chapter, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(learnerId, bookId, chapter, body, now, now);
+        existingNotes.add(`${bookId}::${body}`);
+        imported.bookNotes += 1;
+      }
+    }
+
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return { ok: true, imported };
+}

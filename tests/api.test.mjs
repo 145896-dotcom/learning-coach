@@ -2245,3 +2245,89 @@ test('v12 综合回归：复习防死锁/自动解阻、自信度高错优先、
   assert.equal(aiVars.status, 200);
   assert.ok(Array.isArray(aiVars.json.items));
 });
+
+test('v13 综合回归：CSRF/Content-Type 防护、通道自检 ok、备份下载、草稿题删除与学习包安全导入', async () => {
+  // 1. Bug #5：跨站 Sec-Fetch-Site / 错配 Origin 返回 403，非 JSON Content-Type 返回 415
+  const csrfSfs = await fetch(`${base}/api/student/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
+    body: '{}',
+  });
+  assert.equal(csrfSfs.status, 403);
+
+  const csrfOrigin = await fetch(`${base}/api/student/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://evil.example.com' },
+    body: '{}',
+  });
+  assert.equal(csrfOrigin.status, 403);
+
+  const badCt = await fetch(`${base}/api/student/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: '{"code":"X"}',
+  });
+  assert.equal(badCt.status, 415);
+
+  // 2. Bug #3：通知通道自检返回顶层 ok: true
+  const notifyTest = await admin('POST', '/api/teacher/notifications/test', {});
+  assert.equal(notifyTest.status, 200);
+  assert.equal(notifyTest.json.ok, true);
+
+  // 3. Bug #2 + Rec #8：完整导出记录 reason 到审计；管理员备份与安全下载 .db
+  const expFull = await admin('GET', '/api/admin/export?full=1&reason=v13-audit-check');
+  assert.equal(expFull.status, 200);
+  const auditRes = await admin('GET', '/api/admin/audit?limit=10');
+  assert.equal(auditRes.status, 200);
+  assert.ok(auditRes.json.audits.some((a) => a.action === 'admin_export_full' && a.detail?.reason === 'v13-audit-check'));
+
+  const { config } = await import('../src/config.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const prevBackupDir = config.backupDir;
+  const bDir = mkdtempSync(join(tmpdir(), 'lc-v13-dl-'));
+  config.backupDir = bDir;
+  try {
+    const bk = await admin('POST', '/api/admin/backup', {});
+    assert.equal(bk.status, 200);
+    assert.equal(bk.json.backup.ok, true);
+    const dl = await admin('GET', `/api/admin/backups/${encodeURIComponent(bk.json.backup.name)}/download`);
+    assert.equal(dl.status, 200);
+    const badDl = await admin('GET', '/api/admin/backups/..%2Fsecret.db/download');
+    assert.equal(badDl.status, 400);
+  } finally {
+    config.backupDir = prevBackupDir;
+    rmSync(bDir, { recursive: true, force: true });
+  }
+
+  // 4. Rec #7：教师可删除草稿题，但禁止删除已发布题
+  const pubEx = db.prepare("SELECT e.id FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE p.course_id = 'programming' AND p.status = 'published' LIMIT 1").get();
+  const delPub = await teacherPg('DELETE', `/api/teacher/exercises/${pubEx.id}`);
+  assert.equal(delPub.status, 409);
+
+  const newDraft = await teacherPg('POST', '/api/teacher/packs/programming/new-version', { label: 'v13-del-test' });
+  const created = await teacherPg('POST', `/api/teacher/packs/${newDraft.json.pack.id}/exercises`, {
+    code: `PG-DEL-${Date.now() % 10000}`, title: '待删草稿题', kind: 'open', role: 'training', question: '测试删除？',
+  });
+  const delDraft = await teacherPg('DELETE', `/api/teacher/exercises/${created.json.exercise.id}`);
+  assert.equal(delDraft.status, 200);
+  assert.equal(delDraft.json.ok, true);
+
+  // 5. Rec #6：个人学习包导入恢复收藏/自带题，但绝不导入伪造复测成绩
+  const s = makeClient();
+  await s('POST', '/api/student/session', {});
+  await s('POST', '/api/student/consent', { share: true });
+  const imp = await s('POST', '/api/student/data/import', {
+    pack: {
+      favorites: [{ courseId: 'english', text: '导入的自查问题：有没有以偏概全？' }],
+      customQuestions: [{ courseId: 'physics', prompt: '导入自带题：求简谐振子最大速度', firstTry: 'v = wA' }],
+      scores: [{ attemptId: 999999, verdict: 'pass' }],
+    },
+  });
+  assert.equal(imp.status, 200);
+  assert.equal(imp.json.imported.favorites, 1);
+  assert.equal(imp.json.imported.customQuestions, 1);
+  const favs = await s('GET', '/api/student/favorites');
+  assert.ok(favs.json.favorites.some((f) => f.text.includes('以偏概全')));
+});

@@ -328,10 +328,11 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
   }
 
   const log = (verdict, reason, exerciseId = null) => {
+    const activeModel = modelStatus().model || config.ai.model || null;
     db.prepare(`
       INSERT INTO ai_generated_log (course_id, kp_id, exercise_id, maker_model, checker_model, verdict, reason, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(courseCode, kp.id, exerciseId, config.ai.model || null, config.ai.model || null, verdict, reason, nowIso());
+    `).run(courseCode, kp.id, exerciseId, activeModel, activeModel, verdict, reason, nowIso());
   };
 
   if (!allowModel || !modelStatus().configured) {

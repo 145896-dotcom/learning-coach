@@ -81,6 +81,10 @@ export function readBody(req, limit = config.maxBodyBytes) {
 }
 
 export async function readJson(req) {
+  const ct = String(req.headers['content-type'] || '').trim().toLowerCase();
+  if (ct && !ct.includes('application/json') && !ct.includes('+json')) {
+    throw new HttpError(415, 'unsupported_media_type', '请求体必须使用 application/json 格式');
+  }
   const raw = await readBody(req);
   if (raw.length === 0) return {};
   let parsed;

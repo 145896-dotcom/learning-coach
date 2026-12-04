@@ -1,22 +1,22 @@
-// 静态检查：app.js 里所有 state.xxx 引用都必须先在 const state 里定义。
-// 这个 bug（state.library 未定义导致 .length 崩溃）就是这类问题，写个检查防止再犯。
-import { readFileSync } from 'node:fs';
+// 静态检查：学生端所有模块（app.js / lib / actions / views）里引用的 state.xxx
+// 都必须先在 public/lib/core.js 的 export const state 里声明初始值。
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
-const source = readFileSync('public/app.js', 'utf8');
+const coreSource = readFileSync('public/lib/core.js', 'utf8');
+const start = coreSource.indexOf('export const state = {');
+if (start < 0) throw new Error('在 public/lib/core.js 中找不到 export const state 定义');
 
-// 取出 state 对象字面量的顶层键
-const start = source.indexOf('const state = {');
-if (start < 0) throw new Error('找不到 state 定义');
 let depth = 0;
 let end = -1;
-for (let i = source.indexOf('{', start); i < source.length; i += 1) {
-  if (source[i] === '{') depth += 1;
-  else if (source[i] === '}') {
+for (let i = coreSource.indexOf('{', start); i < coreSource.length; i += 1) {
+  if (coreSource[i] === '{') depth += 1;
+  else if (coreSource[i] === '}') {
     depth -= 1;
     if (depth === 0) { end = i; break; }
   }
 }
-const body = source.slice(source.indexOf('{', start) + 1, end);
+const body = coreSource.slice(coreSource.indexOf('{', start) + 1, end);
 const declared = new Set();
 let level = 0;
 for (const line of body.split('\n')) {
@@ -29,26 +29,47 @@ for (const line of body.split('\n')) {
   level -= (line.match(/[}\])]/g) || []).length;
 }
 
-// 收集引用
+function walkJs(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) out.push(...walkJs(full));
+    else if (name.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
+const files = [
+  'public/app.js',
+  ...walkJs('public/lib'),
+  ...walkJs('public/actions'),
+  ...walkJs('public/views'),
+];
+
 const refs = new Map();
-const re = /state\.([A-Za-z_$][\w$]*)/g;
-let match;
-while ((match = re.exec(source)) !== null) {
-  const name = match[1];
-  const line = source.slice(0, match.index).split('\n').length;
-  if (!refs.has(name)) refs.set(name, []);
-  refs.get(name).push(line);
+// 只匹配独立的 state.xxx（排除 item.state.xxx 等属性访问）
+const re = /(?<![.\w$])state\.([A-Za-z_$][\w$]*)/g;
+for (const file of files) {
+  const src = readFileSync(file, 'utf8');
+  let match;
+  while ((match = re.exec(src)) !== null) {
+    const name = match[1];
+    const line = src.slice(0, match.index).split('\n').length;
+    if (!refs.has(name)) refs.set(name, []);
+    refs.get(name).push(`${file}:${line}`);
+  }
 }
 
 const missing = [...refs.keys()].filter((name) => !declared.has(name)).sort();
 const unused = [...declared].filter((name) => !refs.has(name)).sort();
 
-console.log(`state 字段 ${declared.size} 个，引用 ${refs.size} 个`);
+console.log(`扫描 ${files.length} 个前端模块：state 声明 ${declared.size} 个，引用 ${refs.size} 个`);
 if (missing.length) {
-  console.log('未定义就被引用（会崩）：');
-  for (const name of missing) console.log(`  state.${name}  行 ${refs.get(name).slice(0, 5).join(', ')}`);
+  console.log('未声明就被引用（存在崩溃隐患）：');
+  for (const name of missing) console.log(`  state.${name}  -> ${refs.get(name).slice(0, 5).join(', ')}`);
 } else {
-  console.log('所有 state.xxx 引用都有定义');
+  console.log('所有 state.xxx 引用均已在 public/lib/core.js 中声明');
 }
-if (unused.length) console.log(`定义但未使用：${unused.join(', ')}`);
+if (unused.length) console.log(`声明但暂未引用：${unused.join(', ')}`);
 process.exit(missing.length ? 1 : 0);

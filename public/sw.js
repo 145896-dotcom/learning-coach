@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lc-shell-v12';
+const CACHE_NAME = 'lc-shell-v13';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,15 @@ const SHELL_ASSETS = [
   '/styles/tokens.css',
   '/app.css',
   '/styles/paper-ink.css',
+  '/fx.js',
+  '/app.js',
+  '/staff.js',
+  '/ops.js',
+  '/lib/core.js',
+  '/lib/icons.js',
+  '/lib/theme.js',
+  '/lib/motion.js',
+  '/lib/interactive-lab.js',
   '/vendor/katex/katex.min.css',
   '/vendor/katex/katex.min.js',
 ];
@@ -35,7 +44,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first with static shell fallback so updates propagate immediately when online
+  // Network-first with strict asset-type fallback: never return HTML for JS/CSS modules
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -45,6 +54,17 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('/index.html'))),
+      .catch(async () => {
+        const hit = await caches.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        if (req.mode === 'navigate') {
+          const fallbackDoc = url.pathname.startsWith('/staff') ? '/staff.html'
+            : url.pathname.startsWith('/ops') ? '/ops.html'
+              : '/index.html';
+          const docHit = await caches.match(fallbackDoc);
+          if (docHit) return docHit;
+        }
+        return new Response('Offline resource unavailable', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }),
   );
 });

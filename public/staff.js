@@ -624,6 +624,14 @@ function renderCoursePanel(courses, detail) {
     const editorHtml = renderDraftExerciseEditor({ pe, editing, isDraft });
     const newFormHtml = renderNewExerciseForm({ pe, show: state.showNewExercise });
     const variantsHtml = renderAiVariantsBox(detail.aiVariants || []);
+    const exQ = (state.exQuery || '').trim().toLowerCase();
+    const exFilter = state.exFilter || 'all';
+    const filteredEx = (pe.exercises || []).filter((ex) => {
+      if (exFilter === 'unsigned' && ex.signed) return false;
+      if (exFilter === 'retest' && ex.role !== 'retest') return false;
+      if (exQ && !`${ex.code} ${ex.title} ${ex.kind}`.toLowerCase().includes(exQ)) return false;
+      return true;
+    });
     tableHtml = `
       ${pe.pack ? `<div class="notice ${isDraft ? 'notice-info' : 'notice-warn'} row" style="justify-content:space-between;margin-bottom:12px;align-items:center">
         <span>当前查看 <strong>v${pe.pack.versionNo}</strong>（${pe.pack.status === 'draft' ? '草稿，可直接编辑与新增' : '非草稿，只读'}）· 已签认 ${pe.signoff.signed}/${pe.signoff.total} 题</span>
@@ -632,11 +640,19 @@ function renderCoursePanel(courses, detail) {
       ${newFormHtml}
       ${editorHtml}
       ${variantsHtml}
+      <div class="row" style="justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+        <input type="search" id="staff-ex-q" value="${esc(state.exQuery || '')}" placeholder="按题号、标题或题型筛选…" style="max-width:260px">
+        <div class="seg-group">
+          <button type="button" class="seg-btn ${exFilter === 'all' ? 'active' : ''}" data-action="staff-ex-filter" data-filter="all">全部 (${(pe.exercises || []).length})</button>
+          <button type="button" class="seg-btn ${exFilter === 'unsigned' ? 'active' : ''}" data-action="staff-ex-filter" data-filter="unsigned">待签认 (${(pe.exercises || []).filter((e) => !e.signed).length})</button>
+          <button type="button" class="seg-btn ${exFilter === 'retest' ? 'active' : ''}" data-action="staff-ex-filter" data-filter="retest">复测题 (${(pe.exercises || []).filter((e) => e.role === 'retest').length})</button>
+        </div>
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>题号</th><th>标题</th><th>角色 / 类型</th><th>签认</th><th>操作</th></tr></thead>
           <tbody>
-            ${(pe.exercises || []).slice(0, 80).map((ex) => `
+            ${filteredEx.slice(0, 80).map((ex) => `
               <tr>
                 <td class="mono">${esc(ex.code)}</td>
                 <td class="small">${esc(ex.title)}</td>
@@ -645,12 +661,13 @@ function renderCoursePanel(courses, detail) {
                 <td class="nowrap">
                   <button class="btn btn-sm" data-action="edit-exercise" data-id="${ex.id}">${isDraft ? '编辑' : '查看'}</button>
                   ${isDraft && !ex.signed ? `<button class="btn btn-sm btn-ghost" data-action="signoff-one" data-pack="${pe.pack.id}" data-id="${ex.id}">签认</button>` : ''}
+                  ${isDraft ? `<button class="btn btn-sm btn-ghost" data-action="delete-exercise" data-id="${ex.id}" data-code="${esc(ex.code)}">删除</button>` : ''}
                 </td>
-              </tr>`).join('') || '<tr><td colspan="5" class="empty">当前题包还没有题目</td></tr>'}
+              </tr>`).join('') || '<tr><td colspan="5" class="empty">当前筛选下没有匹配的题目</td></tr>'}
           </tbody>
         </table>
       </div>
-      ${(pe.exercises || []).length > 80 ? `<p class="tiny muted" style="margin-top:8px">仅展示前 80 题（共 ${pe.exercises.length} 题）。</p>` : ''}`;
+      ${filteredEx.length > 80 ? `<p class="tiny muted" style="margin-top:8px">仅展示前 80 题（当前匹配 ${filteredEx.length} 题，请用上方搜索框缩小范围）。</p>` : ''}`;
   } else {
     tableHtml = `
       <div class="table-wrap">
@@ -939,6 +956,23 @@ root.addEventListener('click', async (event) => {
     if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
     return;
   }
+  if (action === 'staff-ex-filter') {
+    state.exFilter = el.dataset.filter || 'all';
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'delete-exercise') {
+    const id = Number(el.dataset.id);
+    const code = el.dataset.code || `#${id}`;
+    if (!window.confirm(`确认从当前草稿包中删除题目 ${code}？此操作不可撤销。`)) return;
+    try {
+      await api(`/api/teacher/exercises/${id}`, { method: 'DELETE' });
+      if (state.editingExerciseId === id) state.editingExerciseId = null;
+      toast(`已删除草稿题 ${code}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
   if (action === 'create-exercise') {
     const packId = Number(el.dataset.pack);
     const title = document.getElementById('new-ex-title')?.value.trim() || '';
@@ -990,10 +1024,10 @@ root.addEventListener('click', async (event) => {
         if (ans) nextChecker.answer = ans;
         payload.checker = nextChecker;
       } else if (currentEx.kind === 'numeric') {
-        const expVal = Number(document.getElementById('ex-edit-expected')?.value);
-        const tolVal = Number(document.getElementById('ex-edit-tolerance')?.value);
-        if (Number.isFinite(expVal)) nextChecker.expected = expVal;
-        if (Number.isFinite(tolVal)) nextChecker.tolerance = tolVal;
+        const rawExp = document.getElementById('ex-edit-expected')?.value.trim() ?? '';
+        const rawTol = document.getElementById('ex-edit-tolerance')?.value.trim() ?? '';
+        if (rawExp !== '' && Number.isFinite(Number(rawExp))) nextChecker.expected = Number(rawExp);
+        if (rawTol !== '' && Number.isFinite(Number(rawTol))) nextChecker.tolerance = Number(rawTol);
         nextChecker.unit = document.getElementById('ex-edit-unit')?.value.trim() || '';
         payload.checker = nextChecker;
       } else if (currentEx.kind === 'program') {
@@ -1206,6 +1240,14 @@ root.addEventListener('change', async (event) => {
 });
 
 root.addEventListener('input', (event) => {
+  if (event.target.id === 'staff-ex-q') {
+    state.exQuery = event.target.value;
+    const pos = event.target.selectionStart;
+    if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    const inp = document.getElementById('staff-ex-q');
+    if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch { /* ignore */ } }
+    return;
+  }
   if (!['ex-edit-title', 'ex-edit-material', 'ex-edit-question', 'ex-edit-requirement', 'ex-edit-commentary'].includes(event.target.id)) return;
   const preview = document.getElementById('ex-live-preview');
   if (!preview) return;

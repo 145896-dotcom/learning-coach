@@ -31,13 +31,16 @@ export function renderProgressView() {
 
   return `
   <div class="page-header">
-    <div><h1>我的进度与考前避坑单</h1><p>查看所有课程的首次作答、订正记录与独立复测状态；按高频错因筛选即可一键打印考前 15 分钟避坑单。</p></div>
-    ${allWithData.length ? '<button class="btn btn-sm" data-action="print-study-sheet">打印 / 导出 PDF</button>' : ''}
+    <div><h1>我的进度与考前避坑单</h1><p>查看所有课程的首次作答、订正记录与独立复测状态；按高频错因筛选即可一键打印考前 15 分钟避坑单或导出 Markdown 笔记。</p></div>
+    ${allWithData.length ? `<div class="row tight">
+      <button class="btn btn-sm" data-action="export-progress-md">导出 Markdown</button>
+      <button class="btn btn-sm" data-action="print-study-sheet">打印 / PDF</button>
+    </div>` : ''}
   </div>
   ${allWithData.length ? `
   <div class="cat-pills" style="margin-bottom:14px" role="tablist" aria-label="按错因筛选避坑单">
     ${tagMeta.map(([key, label]) => {
-      const cnt = key === 'all' ? '' : key === 'mistakes' ? '' : (errCounts[key] || 0);
+      const cnt = key === 'all' || key === 'mistakes' ? '' : key === 'overconfident' ? (state.overconfidentCount || 0) : (errCounts[key] || 0);
       return `<button type="button" class="cat-pill ${tagFilter === key ? 'active' : ''}" data-action="filter-progress-tag" data-tag="${key}">${label}${cnt ? `<span class="n">${cnt}</span>` : ''}</button>`;
     }).join('')}
   </div>` : ''}

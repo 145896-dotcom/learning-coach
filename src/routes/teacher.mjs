@@ -467,6 +467,21 @@ export default function register(router) {
     return { exercise: parseExercise(ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(row.id)) };
   });
 
+  router.delete('/api/teacher/exercises/:id', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const row = ctx.db.prepare('SELECT e.*, p.status AS pack_status, p.course_id AS course_code FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?')
+      .get(Number(ctx.params.id));
+    if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    requireCourseAccess(user, row.course_code);
+    if (row.pack_status !== 'draft') throw new HttpError(409, 'immutable', '只能删除草稿版本里的题目');
+    ctx.db.prepare('DELETE FROM signoff_items WHERE exercise_id = ?').run(row.id);
+    ctx.db.prepare('DELETE FROM exercise_kc WHERE exercise_id = ?').run(row.id);
+    ctx.db.prepare('DELETE FROM exercises WHERE id = ?').run(row.id);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'delete_exercise', String(row.id), JSON.stringify({ packId: row.pack_version_id, code: row.code }));
+    return { ok: true, deletedId: row.id, code: row.code };
+  });
+
   // ---- 质量样例 ----
   router.post('/api/teacher/samples/:id/run', async (ctx) => {
     const user = requireUser(ctx, ['teacher', 'admin']);

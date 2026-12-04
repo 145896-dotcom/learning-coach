@@ -4,7 +4,8 @@
 import { HttpError, clearCookie } from '../http.mjs';
 import { LEARNER_COOKIE } from '../domain/learner-session.mjs';
 import { consentSnapshot } from '../domain/consent.mjs';
-import { exportLearnerData, deleteLearnerData } from '../domain/privacy.mjs';
+import { exportLearnerData, deleteLearnerData, importLearnerStudyPack } from '../domain/privacy.mjs';
+import { nowIso } from '../db.mjs';
 import { getLearner } from './shared.mjs';
 
 export default function register(router) {
@@ -41,6 +42,23 @@ export default function register(router) {
       ok: true,
       deletedAttempts: result.deletedAttempts,
       note: '你的个人数据已删除，本机编号也已清除。审计只保留“曾删除数据”这一条，不含作答正文与匿名编号。',
+    };
+  });
+
+  router.post('/api/student/data/import', async (ctx) => {
+    const learner = getLearner(ctx);
+    if (!learner.consent_share) {
+      throw new HttpError(409, 'consent_required', '请先开启「记入学习记录」同意，再导入个人学习包');
+    }
+    const pack = ctx.body?.pack && typeof ctx.body.pack === 'object' ? ctx.body.pack : ctx.body;
+    const result = importLearnerStudyPack(ctx.db, learner.id, pack);
+    if (!result.ok) throw new HttpError(400, 'invalid_pack', result.reason || '学习包格式无效');
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), 'student', learner.anon_code, 'import_study_pack', 'learner', JSON.stringify(result.imported));
+    return {
+      ok: true,
+      imported: result.imported,
+      note: '仅恢复自查收藏、自带题与读书笔记；为保证真实掌握度口径，复测成绩与掌握度证据不会从外部文件导入。',
     };
   });
 }

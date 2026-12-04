@@ -128,6 +128,25 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
         return;
       }
 
+      // 跨源 / 同站点子域 CSRF 防护：拦截浏览器跨站写请求与 Origin 不匹配请求
+      if (isApi && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+        const sfs = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+        if (sfs === 'cross-site') {
+          sendJson(res, 403, { error: { code: 'csrf_blocked', message: '拒绝跨站写入请求' } }, {}, req);
+          return;
+        }
+        const origin = String(req.headers.origin || '').trim();
+        const host = String(req.headers.host || '').trim().toLowerCase();
+        if (origin && host) {
+          let originHost = '';
+          try { originHost = new URL(origin).host.toLowerCase(); } catch { originHost = ''; }
+          if (!originHost || originHost !== host) {
+            sendJson(res, 403, { error: { code: 'csrf_blocked', message: '请求来源与当前站点不匹配' } }, {}, req);
+            return;
+          }
+        }
+      }
+
       if (!isApi && method !== 'GET' && method !== 'HEAD') {
         res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
         res.end('Method Not Allowed');
@@ -148,10 +167,10 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
       if (!matched.route) throw new HttpError(405, 'method_not_allowed', `该地址不支持 ${method}`);
       ctx.params = matched.params;
       const result = await matched.route.handler(ctx);
-      if (res.writableEnded) return;
+      if (res.writableEnded || res.headersSent) return;
       sendJson(res, 200, result ?? { ok: true }, {}, req);
     } catch (error) {
-      if (res.writableEnded) return;
+      if (res.writableEnded || res.headersSent) return;
       if (error instanceof HttpError) {
         sendJson(res, error.status, { error: { code: error.code, message: error.message, details: error.details ?? null } }, {}, req);
         return;

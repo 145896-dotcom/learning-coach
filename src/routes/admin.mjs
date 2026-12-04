@@ -1,3 +1,5 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { HttpError } from '../http.mjs';
 import { nowIso, getMeta } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
@@ -87,6 +89,36 @@ export default function register(router) {
     return { backups: listBackups() };
   });
 
+  router.get('/api/admin/backups/:name/download', async (ctx) => {
+    const user = requireUser(ctx, ['admin']);
+    const name = String(ctx.params.name || '').trim();
+    if (!/^[A-Za-z0-9._-]+\.db$/.test(name) || name.includes('..')) {
+      throw new HttpError(400, 'invalid_backup_name', '非法备份文件名');
+    }
+    const baseDir = resolve(config.backupDir);
+    const abs = resolve(join(baseDir, name));
+    if (!abs.startsWith(baseDir + sep) || !existsSync(abs)) {
+      throw new HttpError(404, 'backup_not_found', '备份文件不存在');
+    }
+    const stat = statSync(abs);
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'download_backup', name, JSON.stringify({ size: stat.size }));
+    ctx.res.writeHead(200, {
+      'content-type': 'application/vnd.sqlite3',
+      'content-disposition': `attachment; filename="${name}"`,
+      'content-length': stat.size,
+      'cache-control': 'no-store',
+    });
+    await new Promise((resolveStream, rejectStream) => {
+      const stream = createReadStream(abs);
+      stream.on('error', rejectStream);
+      ctx.res.on('finish', resolveStream);
+      ctx.res.on('close', resolveStream);
+      stream.pipe(ctx.res);
+    });
+    return null;
+  });
+
   router.get('/api/admin/audit', async (ctx) => {
     requireUser(ctx, ['admin']);
     const limit = Math.min(Number(ctx.query.get('limit') || 100), 500);
@@ -165,8 +197,9 @@ export default function register(router) {
     if (full) {
       // 正文单独走 audit 字段，默认导出里连字段名都不出现
       payload.attemptBodies = ctx.db.prepare('SELECT id, body, explanation FROM attempts ORDER BY id').all();
+      const reason = String(ctx.query.get('reason') || '').trim().slice(0, 200);
       ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(nowIso(), user.role, user.username, 'admin_export_full', 'database', JSON.stringify({ attempts: payload.attemptBodies.length }));
+        .run(nowIso(), user.role, user.username, 'admin_export_full', 'database', JSON.stringify({ attempts: payload.attemptBodies.length, ...(reason ? { reason } : {}) }));
     }
     return payload;
   });

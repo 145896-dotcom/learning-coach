@@ -37,7 +37,7 @@ export default function register(router) {
     setCookie(ctx.res, 'lc_session', session.token, {
       maxAge: ctx.config.sessionTtlHours * 3600,
       expires: session.expiresAt,
-      secure: ctx.config.mode === 'pilot' && ctx.isHttps,
+      secure: Boolean(ctx.isHttps),
     });
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'login', user.username, '{}');

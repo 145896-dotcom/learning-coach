@@ -24,20 +24,27 @@ export function verifyBackupFile(filePath) {
 }
 
 export function createBackup(db, { label = '' } = {}) {
-  if (config.dbFile === ':memory:') {
-    return { ok: false, reason: '内存数据库无法备份' };
-  }
   mkdirSync(config.backupDir, { recursive: true });
   try {
     db.exec('PRAGMA optimize;');
     db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
   } catch {
-    // 忽略检查点失败，仍然复制主文件
+    // 忽略检查点失败
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const name = `learning-coach-${stamp}${label ? `-${label}` : ''}.db`;
   const target = join(config.backupDir, name);
-  copyFileSync(config.dbFile, target);
+  const escapedTarget = target.replace(/'/g, "''");
+  try {
+    // 使用 SQLite 原生事务一致热备，兼顾 WAL 并发与内存库测试隔离
+    db.exec(`VACUUM INTO '${escapedTarget}';`);
+  } catch (err) {
+    if (config.dbFile !== ':memory:' && existsSync(config.dbFile)) {
+      copyFileSync(config.dbFile, target);
+    } else {
+      return { ok: false, reason: err?.message || '数据库备份失败' };
+    }
+  }
 
   const integrity = verifyBackupFile(target);
   const counts = {};

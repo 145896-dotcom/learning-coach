@@ -229,7 +229,7 @@ export async function testChannels({ fetchImpl = globalThis.fetch } = {}) {
     }
   }
   if (!results.length) results.push({ channel: 'inapp', ok: true, message: '未配置外部通道，站内提醒可用' });
-  return { channels, results };
+  return { ok: results.every((r) => r.ok), channels, results };
 }
 
 export function listNotifications(db, learnerId, { limit = 30 } = {}) {

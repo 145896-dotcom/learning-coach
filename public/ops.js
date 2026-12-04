@@ -196,7 +196,7 @@ function renderDashboard() {
         </div>
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>文件名</th><th>大小</th><th>完整性校验</th><th>说明</th><th>时间</th></tr></thead>
+        <thead><tr><th>文件名</th><th>大小</th><th>完整性校验</th><th>说明</th><th>时间</th><th>操作</th></tr></thead>
         <tbody>
           ${(s.backups || []).map((b) => `
             <tr>
@@ -205,7 +205,8 @@ function renderDashboard() {
               <td>${b.integrityOk ? '<span class="badge badge-ok">PRAGMA 已校验</span>' : `<span class="badge badge-danger" title="${esc(b.integrityMessage || '')}">校验异常</span>`}</td>
               <td class="tiny muted">${esc(b.integrityMessage || 'ok')}</td>
               <td class="tiny mono muted">${fmtTime(b.modifiedAt)}</td>
-            </tr>`).join('') || '<tr><td colspan="5" class="empty">暂无备份</td></tr>'}
+              <td><a class="btn btn-xs" href="/api/admin/backups/${encodeURIComponent(b.name)}/download">下载 .db</a></td>
+            </tr>`).join('') || '<tr><td colspan="6" class="empty">暂无备份</td></tr>'}
         </tbody>
       </table></div>
     </div>
@@ -227,24 +228,30 @@ function renderDashboard() {
 
 function renderAuditRows() {
   const q = (state.auditQuery || '').trim().toLowerCase();
-  const rows = (state.audits || []).filter((r) => !q || `${r.action} ${r.actor_type} ${r.actor_id} ${r.target_type} ${r.target_id} ${r.detail_json || ''}`.toLowerCase().includes(q));
-  return rows.map((r) => `
+  const rows = (state.audits || []).filter((r) => {
+    const detailStr = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail || {});
+    return !q || `${r.action || ''} ${r.actorKind || ''} ${r.actorName || ''} ${r.target || ''} ${detailStr}`.toLowerCase().includes(q);
+  });
+  return rows.map((r) => {
+    const detailStr = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail || {});
+    return `
     <tr>
-      <td class="tiny mono muted">${fmtTime(r.created_at)}</td>
-      <td class="mono tiny">${esc(`${r.actor_type || ''}:${r.actor_id || ''}`)}</td>
+      <td class="tiny mono muted">${fmtTime(r.at)}</td>
+      <td class="mono tiny">${esc(`${r.actorKind || ''}:${r.actorName || ''}`)}</td>
       <td class="mono small">${esc(r.action || '')}</td>
-      <td class="mono tiny">${esc(`${r.target_type || ''}:${r.target_id || ''}`)}</td>
-      <td class="tiny muted">${esc(String(r.detail_json || '').slice(0, 90))}</td>
-    </tr>`).join('') || '<tr><td colspan="5" class="empty">暂无匹配审计日志</td></tr>';
+      <td class="mono tiny">${esc(r.target || '')}</td>
+      <td class="tiny muted">${esc(detailStr === '{}' ? '—' : detailStr.slice(0, 90))}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">暂无匹配审计日志</td></tr>';
 }
 
 async function loadSystem() {
   const [sys, auditRes] = await Promise.all([
     api('/api/admin/system'),
-    api('/api/admin/audit?limit=80').catch(() => ({ logs: [] })),
+    api('/api/admin/audit?limit=80').catch(() => ({ audits: [] })),
   ]);
   state.system = sys;
-  state.audits = auditRes.logs || auditRes.items || [];
+  state.audits = auditRes.audits || auditRes.logs || auditRes.items || [];
   renderDashboard();
 }
 
@@ -285,7 +292,10 @@ root.addEventListener('click', async (event) => {
   if (action === 'ops-test-notify') {
     try {
       const res = await api('/api/teacher/notifications/test', { method: 'POST', body: {} });
-      toast(res.ok ? `提醒通道正常：${res.channel || '站内+配置通道'}` : (res.message || '提醒通道检测未通过'), res.ok ? 'ok' : 'error');
+      const results = Array.isArray(res.results) ? res.results : [];
+      const allOk = res.ok !== undefined ? Boolean(res.ok) : (results.length ? results.every((r) => r.ok) : Boolean(res.channels?.inapp));
+      const summary = results.map((r) => `${r.channel}: ${r.ok ? '可用' : (r.message || '失败')}`).join(' · ');
+      toast(allOk ? `提醒通道正常：${summary || '站内提醒可用'}` : `提醒通道异常：${summary || '检测未通过'}`, allOk ? 'ok' : 'error');
     } catch (err) { toast(err.message || '自检失败', 'error'); }
     return;
   }

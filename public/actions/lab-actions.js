@@ -1,6 +1,30 @@
 // 动态沙盒、草稿附入、费曼反讲与全局快捷键弹窗控制器（从 app.js 拆分）
 import { state, api, toast, getDraft, setDraft } from '../lib/core.js';
-import { openLabFromTrigger, stopLabCanvas } from '../lib/interactive-lab.js';
+import { openLabFromTrigger, stopLabCanvas, LAB_ENGINES } from '../lib/interactive-lab.js';
+
+let pomoTimer = null;
+function stopPomoTimer() {
+  if (pomoTimer) { clearInterval(pomoTimer); pomoTimer = null; }
+}
+function fmtPomo(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function startPomoTimer(render) {
+  stopPomoTimer();
+  pomoTimer = setInterval(() => {
+    if (!state.pomodoro?.running) { stopPomoTimer(); return; }
+    state.pomodoro.leftSec = Math.max(0, (state.pomodoro.leftSec || 0) - 1);
+    const el = document.getElementById('pomo-time');
+    if (el) el.textContent = fmtPomo(state.pomodoro.leftSec);
+    if (state.pomodoro.leftSec === 0) {
+      state.pomodoro.running = false;
+      stopPomoTimer();
+      toast('已完成一轮 25 分钟专注陪练！建议回顾刚刚答错或标记的知识点。');
+      render();
+    }
+  }, 1000);
+}
 
 export function renderShortcutsModal() {
   if (!state.shortcutsOpen) return '';
@@ -116,6 +140,86 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
       box.dispatchEvent(new Event('input', { bubbles: true }));
       toast('已填入演算草稿纸');
     }
+    return true;
+  }
+  if (action === 'lab-note-to-scratch') {
+    const eng = LAB_ENGINES[state.lab?.engine] || null;
+    const mode = eng?.modes?.find((m) => m.id === state.lab?.mode) || eng?.modes?.[0];
+    const box = document.getElementById('scratchpad-body');
+    const drawer = box?.closest('.scratchpad-drawer');
+    if (drawer) drawer.open = true;
+    if (box) {
+      const note = `【动态沙盒观察 · ${mode?.label || eng?.title || '原理演示'}】参数 (${state.lab?.p1 ?? 50}, ${state.lab?.p2 ?? 50})：`;
+      box.value = box.value.trim() ? `${box.value}\n${note}` : note;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.focus();
+      toast('已将实验观察模板记入草稿纸');
+    }
+    return true;
+  }
+  if (action === 'toggle-pomodoro') {
+    state.pomodoro = state.pomodoro || { running: false, leftSec: 1500, totalSec: 1500 };
+    if (state.pomodoro.leftSec <= 0) state.pomodoro.leftSec = state.pomodoro.totalSec || 1500;
+    state.pomodoro.running = !state.pomodoro.running;
+    if (state.pomodoro.running) {
+      startPomoTimer(render);
+      toast('25 分钟心流番茄钟已开启');
+    } else {
+      stopPomoTimer();
+      toast('番茄钟已暂停');
+    }
+    render();
+    return true;
+  }
+  if (action === 'reset-pomodoro') {
+    stopPomoTimer();
+    state.pomodoro = { running: false, leftSec: 1500, totalSec: 1500 };
+    toast('番茄钟已重置为 25:00');
+    render();
+    return true;
+  }
+  if (action === 'export-progress-md') {
+    const tagFilter = state.progressTagFilter || 'all';
+    const tagLabels = {
+      scope_missed: '审题漏限定词',
+      concept_confused: '概念公式记混',
+      boundary_missed: '临界值漏检',
+      calc_typo: '计算或拼写笔误',
+    };
+    const courses = (state.progress || []).map((c) => ({
+      ...c,
+      items: (c.items || []).filter((item) => {
+        if (tagFilter === 'all') return true;
+        if (tagFilter === 'mistakes') return Boolean(item.errorTag) || item.first?.verdict === 'deny' || item.corrections > 0;
+        if (tagFilter === 'overconfident') return item.first?.confidence === 'sure' && item.first?.verdict === 'deny';
+        return item.errorTag === tagFilter;
+      }),
+    })).filter((c) => c.items.length > 0);
+    const lines = [
+      `# 学习陪练 · 考前复盘避坑单（${state.learner?.code || ''}）`,
+      '',
+      `> 导出时间：${new Date().toLocaleString()} · 筛选视图：${tagFilter}`,
+      '',
+    ];
+    for (const c of courses) {
+      lines.push(`## ${c.name}（${c.items.length} 题）`, '');
+      for (const it of c.items) {
+        const flags = [];
+        if (it.first?.confidence === 'sure' && it.first?.verdict === 'deny') flags.push('笃定却答错');
+        if (it.errorTag && tagLabels[it.errorTag]) flags.push(tagLabels[it.errorTag]);
+        if (it.corrections > 0) flags.push(`已订正 ${it.corrections} 次`);
+        lines.push(`- **${it.code}** ${it.title}${flags.length ? `（${flags.join(' / ')}）` : ''}`);
+        if (it.lastCorrection) lines.push(`  - 订正小结：${it.lastCorrection}`);
+      }
+      lines.push('');
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `learning-coach-review-${state.learner?.code || 'notes'}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast('已导出 Markdown 考前复盘讲义');
     return true;
   }
   if (action === 'attach-scratchpad') {

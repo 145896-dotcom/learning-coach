@@ -288,6 +288,13 @@ export function renderPrivacyView() {
       <div><div class="small"><strong>导出我的数据</strong></div><div class="tiny muted">匿名编号、作答、订正、已锁定判分、掌握度、复习与提醒记录（JSON）。</div></div>
       <a class="btn" href="/api/student/export" target="_blank" rel="noopener">下载 JSON</a>
     </div>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <div><div class="small"><strong>导入恢复学习包（跨设备迁移）</strong></div><div class="tiny muted">选择之前导出的 JSON，恢复自查收藏、自带题与读书笔记（为守住评估口径，不导入复测成绩）。</div></div>
+      <div class="row tight">
+        <input type="file" id="import-pack-file" accept=".json,application/json" style="max-width:210px">
+        <button class="btn btn-sm" data-action="import-study-pack">导入恢复</button>
+      </div>
+    </div>
     <div class="row" style="justify-content:space-between">
       <div><div class="small"><strong>删除我的数据</strong></div><div class="tiny muted">永久删除你的通行码与全部作答/掌握度/复习/个人 AI API 配置记录。不可恢复。</div></div>
       <button class="btn btn-danger" data-action="delete-data">删除我的数据</button>

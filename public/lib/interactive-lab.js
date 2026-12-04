@@ -138,6 +138,22 @@ export function presetParamsFromExercise(ex, spec) {
     if (/<=|>=/.test(mat)) p1 = 75;
     else if (/[<>]/.test(mat)) p1 = 25;
     if (/x\s*=\s*0/.test(mat)) p2 = 80;
+  } else if (spec.engine === 'probability') {
+    const pm = mat.match(/(?:概率|P\s*\([^)]*\)\s*=)\s*(0?\.\d+|\d+%)/i);
+    if (pm) {
+      const val = pm[1].endsWith('%') ? Number(pm[1].slice(0, -1)) : Math.round(Number(pm[1]) * 100);
+      if (Number.isFinite(val)) p1 = Math.max(5, Math.min(95, val));
+    }
+  } else if (spec.engine === 'calculus') {
+    const xm = mat.match(/x\s*(?:=|\\to|→)\s*(-?\d+(?:\.\d+)?)/i);
+    if (xm) {
+      const xVal = Number(xm[1]);
+      if (Number.isFinite(xVal)) p1 = Math.max(10, Math.min(90, Math.round(50 + xVal * 10)));
+    }
+  } else if (spec.engine === 'chemistry') {
+    if (/升温|加热|吸热/.test(mat)) p1 = 78;
+    else if (/降温|放热/.test(mat)) p1 = 24;
+    if (/加压|增大压强/.test(mat)) p2 = 80;
   }
   return { p1, p2 };
 }
@@ -197,7 +213,8 @@ export function renderInlineLabDrawer(courseCode = '') {
         ${hasRawTex ? `<code class="lab-raw-pill">${esc(state.lab.raw.slice(0, 48))}${state.lab.raw.length > 48 ? '…' : ''}</code>` : ''}
       </div>
       <div class="lab-head-actions">
-        ${hasRawTex && hasScratch ? '<button type="button" class="lab-btn" data-action="lab-copy-tex" title="将此公式复制到下方演算草稿纸">填入草稿纸</button>' : ''}
+        ${hasScratch ? '<button type="button" class="lab-btn" data-action="lab-note-to-scratch" title="将当前参数与实验观察记录到演算草稿纸">📝 记入草稿</button>' : ''}
+        ${hasRawTex && hasScratch ? '<button type="button" class="lab-btn" data-action="lab-copy-tex" title="将此公式复制到下方演算草稿纸">填入公式</button>' : ''}
         <button type="button" class="lab-btn" data-action="close-lab" aria-label="收起动态演示">✕ 收起</button>
       </div>
     </div>

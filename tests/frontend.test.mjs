@@ -273,6 +273,18 @@ test('v12 前端契约：教师新面板闭合平衡、PWA 清单与 SW 隔离 /
   assert.equal(manifest.start_url, '/');
   const swText = readFileSync(join(ROOT, 'public', 'sw.js'), 'utf8');
   assert.ok(swText.includes("url.pathname.startsWith('/api/')"), 'Service Worker 必须跳过 /api/ 路由');
+  assert.ok(swText.includes("req.mode === 'navigate'"), 'Service Worker 仅对页面导航回退 HTML，不得对 JS/CSS 返回 HTML');
   const appText = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
   assert.ok(!appText.includes('function syncAiDraftFromDom'), 'app.js 中不应残留重复的 syncAiDraftFromDom');
+
+  // v13：笃定却答错角标显示 & 动态沙盒参数提取
+  state.overconfidentCount = 3;
+  state.progress = [{ code: 'physics', name: '大学物理', items: [{ exerciseId: 1, code: 'PH-1', title: '例题', kind: 'numeric', first: { id: 1, verdict: 'deny', confidence: 'sure' }, corrections: 0, errorTag: '' }] }];
+  const progHtml = renderProgressView();
+  assert.ok(progHtml.includes('笃定却答错<span class="n">3</span>'), '笃定却答错胶囊应显示 state.overconfidentCount 计数');
+  state.overconfidentCount = 0;
+
+  const { presetParamsFromExercise } = await import('../public/lib/interactive-lab.js');
+  const probPreset = presetParamsFromExercise({ material: '已知事件发生概率 0.75', question: '求期望' }, { engine: 'probability', mode: 'binomial' });
+  assert.equal(probPreset.p1, 75, '概率题干数值应自动映射为动态沙盒初始滑块值');
 });

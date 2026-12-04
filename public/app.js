@@ -5,7 +5,7 @@ import { mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
 import { renderShortcutsModal, handleLabAndStudyAction } from './actions/lab-actions.js';
 import { handleAiAndPinAction } from './actions/ai-actions.js';
 import {
-  stopExamTimer, resumeExamSession, saveExamDrafts, handleStudyFlowAction,
+  stopExamTimer, resumeExamSession, saveExamDrafts, handleStudyFlowAction, ensureAskCourseKps,
 } from './actions/study-flow-actions.js';
 import { renderTodayView } from './views/today.js';
 import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExerciseItems, filteredExercises, renderExercise, renderAttempt, renderGuideModal, renderExamView } from './views/courses.js';
@@ -104,6 +104,10 @@ async function loadAiConfig() {
 
 async function loadCustomQuestions() {
   try { state.customQuestions = (await api('/api/student/custom-questions')).items || []; } catch { state.customQuestions = []; }
+  if (state.activeCustomId) {
+    const active = state.customQuestions.find((i) => i.id === state.activeCustomId);
+    if (active?.courseId && !active.resolved) await ensureAskCourseKps(active.courseId);
+  }
 }
 
 async function openGuide(kpId) {
@@ -290,9 +294,11 @@ function renderEntry() {
           <input id="entry-pin" type="password" value="${esc(state.pinValue)}" autocomplete="current-password">
         </div>` : ''}
         <button type="submit" class="btn btn-primary btn-block" data-action="enter">${showPin || showClaim ? '验证并进入' : '进入学习台'}</button>
+        ${(state.demo || state.publicDemo) && !showPin && !showClaim ? `
+        <button type="button" class="btn btn-block" style="margin-top:8px" data-action="enter-demo">✨ 新访客一键生成体验账号进入</button>` : ''}
       </form>
 
-      ${state.demo ? `<p class="entry-demo">${state.publicDemo ? '公网演示，数据可能重置。' : '演示模式。'}请勿填写真实个人信息。</p>` : ''}
+      ${state.demo ? `<p class="entry-demo">${state.publicDemo ? '公网演示环境：支持 17 门大学课程与动态公式交互沙盒，数据在容器重启后重置。' : '演示模式。'}请勿填写真实个人信息。</p>` : ''}
     </section>
   </main>`;
 }
@@ -328,6 +334,13 @@ function renderCmdBar() {
     <div class="crumbs">${crumbs}</div>
     <div class="cmd-actions">
       ${state.isOffline ? '<span class="offline-pill" title="当前处于离线状态，草稿与已缓存页面仍可访问">离线暂存中 · 草稿不丢失</span>' : ''}
+      ${(() => {
+        const pm = state.pomodoro || { running: false, leftSec: 1500 };
+        const m = String(Math.floor((pm.leftSec || 0) / 60)).padStart(2, '0');
+        const s = String((pm.leftSec || 0) % 60).padStart(2, '0');
+        const isActive = pm.running || pm.leftSec < 1500;
+        return `<button class="btn btn-sm ${pm.running ? 'btn-primary' : 'btn-ghost'}" data-action="toggle-pomodoro" title="25 分钟专注番茄钟（点击开始或暂停）">⏱ <span id="pomo-time" class="mono">${m}:${s}</span></button>${isActive ? '<button class="btn btn-xs btn-ghost" data-action="reset-pomodoro" title="重置番茄钟" aria-label="重置番茄钟">↺</button>' : ''}`;
+      })()}
       ${state.nav === 'courses' && (state.subview === 'exercise' || state.subview === 'attempt') && state.focusMode
         ? '<button class="btn btn-sm btn-primary" data-action="toggle-focus" title="按 Esc 也可退出专注模式">退出专注</button>'
         : ''}
@@ -841,6 +854,33 @@ root.addEventListener('click', async (event) => {
       clearAllDrafts();
       render();
       toast(data.note || '个人数据已删除');
+    });
+    return;
+  }
+  if (action === 'import-study-pack') {
+    const input = document.getElementById('import-pack-file');
+    const file = input?.files?.[0];
+    if (!file) { toast('请先选择之前导出的 JSON 学习包文件', 'error'); return; }
+    await withBusy(el, async () => {
+      if (!(await ensureShareConsent('导入恢复学习包'))) return;
+      const text = await file.text();
+      let pack;
+      try { pack = JSON.parse(text); } catch { toast('文件不是合法的 JSON 格式', 'error'); return; }
+      const res = await api('/api/student/data/import', { method: 'POST', body: { pack } });
+      const imp = res.imported || {};
+      toast(`已恢复：收藏 ${imp.favorites || 0} 条、自带题 ${imp.customQuestions || 0} 道、书架 ${imp.shelf || 0} 本、笔记 ${imp.bookNotes || 0} 条`);
+      await Promise.allSettled([loadFavorites(), loadCustomQuestions(), loadShelf()]);
+      render();
+    });
+    return;
+  }
+  if (action === 'enter-demo') {
+    await withBusy(el, async () => {
+      state.entryCode = '';
+      state.claimValue = '';
+      state.pinValue = '';
+      await enter('', '', '');
+      toast('已为你生成临时体验编号，欢迎探索 17 门课程与动态公式沙盒');
     });
     return;
   }
