@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: learning-coach
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_MODE
+        value: demo
+      - key: PUBLIC_DEMO
+        value: "1"
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /tmp/learning-coach-data
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: TEACHER_ENGLISH_PASSWORD
+        generateValue: true
+      - key: TEACHER_PROGRAMMING_PASSWORD
+        generateValue: true
+      - key: ASSISTANT_PASSWORD
+        generateValue: true
+      - key: LEARNER_COOKIE_SECRET
+        generateValue: true

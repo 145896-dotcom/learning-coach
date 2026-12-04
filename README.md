@@ -1,24 +1,79 @@
-# 新生多学科学习陪练（学生 + AI 老师自主学习平台）
+# 新生多学科学习陪练 · Learning Coach
 
-面向大学新生的课后 AI 学习陪练：学生带着自己的作业尝试进入，系统先做确定性规则核对，再由 **AI 老师**按知识点指出可核对的具体位置，**一次只问一个问题**；学生自己订正后才解锁参考答案，满 48 小时后做**无提示等效卷复测**验证独立掌握度。
+> 面向大学新生的**零依赖、离线优先**多学科 AI 自主学习陪练与教学评估平台（Node.js ≥ 22.5 原生 `node:sqlite` + 原生 ES Module，无需 `npm install` 与前端构建）。
 
-核心能力与题库规模：
+<p align="left">
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.5-339933?logo=node.js&logoColor=white" alt="Node.js >= 22.5">
+  <img src="https://img.shields.io/badge/Dependencies-Zero-5b5bd6" alt="Zero Dependencies">
+  <img src="https://img.shields.io/badge/Tests-119%20passed%20%2B%20UI%20Smoke-18794e" alt="119 Tests Passed">
+  <img src="https://img.shields.io/badge/PWA-Offline%20First-0070f3" alt="Offline First PWA">
+</p>
 
-- **题库与教材**：已录入 **17 门大学公共课、5,898 道已发布题目（5,823 道训练题 + 75 道独立复测题）**，全部 17 门课均配有 **A/B/C 三套等效复测卷（共 51 套）** 与分章知识点；教材库 36 本（含 13 本开放获取替代教材），支持全局读书笔记与书架管理。
-- **学生自配 AI API（BYOK）**：内置 **22 家主流 AI 供应商**（国产主流 / 国际主流 / 聚合平台 / 本机 Ollama & LM Studio），支持 OpenAI 与 Anthropic 原生协议、三步连通性检验、推理模型思考过程折叠展示、一键拉取模型列表、个人 7 天 Token 账单，以及 AES-256-GCM 加密存储与通行码保护口令（PIN）。
-- **AI 老师闭环**：3 分钟知识点微讲义、L3 简化同构例题拆解、带自己的作业题提问（`/ask`）、按需实时出题（Maker-Checker 盲验）、48 小时独立复测自动触发与 AI 复议、每周学习诊断周报。
-- **极简运维与数据主权**：提供轻量运维状态页（`/ops.html`）、自动每日数据库备份、PIPL 合规数据导出/删除与保留期清理。
-
-本仓库是依据同目录下的业务文档从零实现的：
-
-- 《新生多学科学习陪练项目实施方案》（20 个工作日、T01–T12 节点、40 份质量样例、48 小时复测、15 个百分点参考线）
-- 《新生多学科学习陪练项目执行台账》（任务进度 / 结果汇总 / 上线验收 / 延迟复测 四张表的口径）
-- 《新生多学科学习陪练项目开发提示词》（功能与验收要求）
-- 《智能体场景设计书（新生多学科学习陪练）》（两段晚自习对话、三门待接入课程的验法）
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/145896-dotcom/learning-coach)
 
 ---
 
-## 一、依赖与运行
+## 界面预览
+
+| 学生端 · AI 导师今日学习台 | 多学科动态公式与原理交互沙盒 |
+| :---: | :---: |
+| ![学生端今日学习台](docs/screenshots/student-today.png) | ![动态公式与原理交互沙盒](docs/screenshots/interactive-lab.png) |
+| **教学端 · 课程概览与投屏讲评** | **运维端 · AI 账单与系统审计** |
+| ![教学控制台](docs/screenshots/staff-console.png) | ![系统运维看板](docs/screenshots/ops-dashboard.png) |
+
+---
+
+## 核心亮点
+
+- **苏格拉底式陪练闭环**：学生先写尝试，系统先做确定性规则核对，再由 AI 老师**一次只问一个问题**；订正后解锁参考答案，满 **48 小时**后进入无提示等效卷复测，区分「支架掌握」与「独立掌握」双轨证据。
+- **8 套跨学科动态交互原理沙盒**：在数学、物理、化学、程序设计、数据结构、概率统计、英语、日语等题目中，点击公式或代码片即可就地展开交互画布（参数滑块、单步演示、波形/能量可视化），**复测与未交卷自测期间自动防泄密静默**。
+- **元认知与防卡死学习机制**：支持首答**自信度校准**（高自信错题触发 Hyper-Correction 优先复习）、**零剧透分步列式核对**、**FSRS 错题间隔复习**、「问自己的题」归档关联知识点自动入复习队列。
+- **学生自配 AI API（BYOK）**：内置 **22 家主流 AI 供应商**（国产主流 / 国际主流 / 聚合平台 / 本机 Ollama & LM Studio），支持 OpenAI 与 Anthropic 原生协议、三步连通性检验、推理过程折叠展示、AES-256-GCM 加密与 SSRF 防护。
+- **完整教学与运维三端**：支持 **17 门大学公共课**与 36 本教材库（含 13 本开放获取教材）；教师端支持草稿完整出题、AI 验算变式一键采纳、逐题签认质量门与**课堂 5 分钟匿名投屏讲评**；运维端提供 7 天 AI 账单、Maker-Checker 验算日志、自动每日备份与实时审计检索。
+- **离线优先 PWA**：本地托管 KaTeX 离线渲染公式，内置 `manifest.webmanifest` 与静态壳 Service Worker，断网时草稿不丢失。
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart LR
+  subgraph UI["三端 Web 界面（Paper & Ink · 原生 ES Modules · PWA）"]
+    S["学生端 /<br/>今日台 · 动态沙盒 · 复测 · BYOK"]
+    T["教学端 /staff.html<br/>题包签认 · 盲评 · 课堂投屏"]
+    O["运维端 /ops.html<br/>AI 账单 · 备份 · 审计日志"]
+  end
+
+  subgraph Core["零依赖 Node.js 服务端（src/）"]
+    R["HTTP 路由与安全层<br/>HMAC Cookie · scrypt · CSP · 限流"]
+    D["核心教学域层<br/>规则判定 · 48h 复测 · 双轨掌握度<br/>FSRS 复习 · Maker-Checker · 统计"]
+    AI["AI 网关（可选 / BYOK）<br/>OpenAI & Anthropic · SSRF 防护"]
+  end
+
+  subgraph Store["本地持久化（data/）"]
+    DB[("SQLite (node:sqlite)<br/>WAL + 自动每日完整性备份")]
+  end
+
+  S --> R
+  T --> R
+  O --> R
+  R --> D
+  D --> DB
+  D -. "仅学生明确同意时调用" .-> AI
+```
+
+---
+
+## 一键部署在线体验（Render 免费层）
+
+仓库根目录已提供 [`render.yaml`](render.yaml) 与 [`deploy/Dockerfile`](deploy/Dockerfile)：
+1. 点击上方 **Deploy to Render** 按钮（或登录 [Render](https://render.com) → **New → Blueprint** 并关联本仓库）；
+2. Render 会自动读取 `render.yaml`，拉起 Node 24 Docker 容器、自动生成随机管理员口令并初始化演示题库；
+3. 约 2 分钟后即可获得 `https://learning-coach-xxxx.onrender.com` 公网体验网址（免费层闲置自动休眠，演示数据在容器重启后重置）。
+
+---
+
+## 一、本地依赖与运行
 
 **运行环境**：Node.js ≥ 22.5（内置 `node:sqlite`）。**没有任何 npm 依赖**，不需要 `npm install`，也不需要下载数据库或前端框架。
 
@@ -305,7 +360,7 @@ AI_API_KEY=sk-xxxxxxxx
 npm test
 ```
 
-当前结果：**85 个测试全部通过**（`node --test`，`tests/domain.test.mjs` 38 + `tests/api.test.mjs` 47）。CI 在 GitHub Actions 跑：`npm test` → `node scripts/check-state.mjs` → 起服务跑 `scripts/smoke.mjs`（配置见 `.github/workflows/ci.yml`）。
+当前结果：**119 个自动化测试全部通过**（`node --test`，覆盖 `tests/domain.test.mjs`、`tests/api.test.mjs`、`tests/ai-teacher.test.mjs` 与 `tests/frontend.test.mjs`），并配有真实浏览器多视口冒烟验收 `npm run test:ui`。CI 在 GitHub Actions 跑：`npm test` → `node scripts/check-state.mjs` → 起服务跑 `scripts/smoke.mjs`（配置见 `.github/workflows/ci.yml`）。
 
 - `public/app.js` 的 `state.xxx` 引用有静态检查（`scripts/check-state.mjs`），防止再出现“字段没定义导致 `.length` 崩溃”的问题。
 - 冒烟脚本用真实 HTTP 走学生、教师、助教、管理端主流程；可用 `SMOKE_PASSWORD` / `SMOKE_ASSISTANT_PASSWORD` / `SMOKE_ADMIN_PASSWORD` 覆盖登录口令。
