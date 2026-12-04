@@ -4,7 +4,7 @@ import { openDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
 import { COURSES } from './seed/content.mjs';
 import { seedDatabase } from './seed/run.mjs';
-import { seedKnowledgePoints } from './seed/knowledge-points.mjs';
+import { seedKnowledge } from './seed/knowledge-run.mjs';
 import { notificationCycle } from './domain/notifications.mjs';
 import { runAutoBackup, ensureRecentAutoBackup } from './backup.mjs';
 
@@ -17,7 +17,7 @@ if (config.mode === 'demo') {
   if (userCnt === 0 && exCnt === 0) {
     console.log('[boot] 检测到全新空库，正在自动初始化演示题库与知识点…');
     seedDatabase(db);
-    seedKnowledgePoints(db);
+    seedKnowledge(db);
   }
 }
 
