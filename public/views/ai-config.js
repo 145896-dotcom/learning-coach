@@ -67,7 +67,7 @@ export function renderAiConfigView() {
         <button class="provider-card ${draft.provider === p.id ? 'active' : ''}" data-action="ai-pick-provider" data-id="${esc(p.id)}">
           <div class="row" style="justify-content:space-between;width:100%">
             <strong>${esc(p.name)}</strong>
-            ${p.protocol === 'anthropic' ? '<span class="badge badge-info">原生协议</span>' : p.allowLocalhost ? '<span class="badge badge-ok">免费本地</span>' : ''}
+            ${p.group === 'cn' ? '<span class="badge badge-ok">国内直连</span>' : p.allowLocalhost ? '<span class="badge badge-ok">离线本机</span>' : p.protocol === 'anthropic' ? '<span class="badge badge-info">原生·需中转/代理</span>' : '<span class="badge badge-neutral">海外·可填中转</span>'}
           </div>
           <div class="tiny muted" style="margin-top:4px;line-height:1.45">${esc(p.note || '')}</div>
           ${(p.models || []).length ? `<div class="tiny mono muted" style="margin-top:6px">${esc(p.models[0])}${p.models.length > 1 ? ` 等 ${p.models.length} 个模型` : ''}</div>` : ''}

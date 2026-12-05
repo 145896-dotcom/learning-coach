@@ -71,6 +71,14 @@ flowchart LR
 2. Render 会自动读取 `render.yaml`，拉起 Node 24 Docker 容器、自动生成随机管理员口令并初始化演示题库；
 3. 约 2 分钟后即可获得 `https://learning-coach-xxxx.onrender.com` 公网体验网址（免费层闲置自动休眠，演示数据在容器重启后重置）。
 
+## 中国大陆网络运行与部署（零代理 / 纯内网可用）
+
+本项目全栈**零海外 CDN、零 Google Fonts、零 npm 第三方依赖**（KaTeX 与字体均本地打包）：
+- **本机启动**：双击 `start.cmd`（无需代理；Node.js 可从国内阿里镜像 `https://npmmirror.com/mirrors/node/latest-v24.x/` 下载）；
+- **宿舍/教室局域网共享**：双击 `start-lan.cmd`，同 Wi-Fi / 校园网内的手机、平板和同学电脑直接访问局域网 IP；
+- **国内云服务器 Docker 部署**：支持 `--build-arg NODE_IMAGE=m.daocloud.io/docker.io/library/node:24-alpine`，详见 [`deploy/DEPLOY-CN.md`](deploy/DEPLOY-CN.md)；
+- **AI 模型国内直连**：内置 DeepSeek、通义千问、智谱 GLM、Kimi、豆包、硅基流动等 11 家国内直连平台及本机 Ollama 离线模式。
+
 ---
 
 ## 一、本地依赖与运行

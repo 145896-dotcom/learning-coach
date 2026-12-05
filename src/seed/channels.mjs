@@ -100,12 +100,28 @@ export const CHANNELS = [
   },
   // ---- 开放获取资源（不限 IP）----
   {
+    id: 'smartedu',
+    name: '国家高等教育智慧教育平台',
+    kind: 'open',
+    url: 'https://higher.smartedu.cn/',
+    publishers: [],
+    note: '教育部官方开放课程与数字教材资源平台，中国大陆极速直连，免费注册使用。',
+  },
+  {
+    id: 'icourse163',
+    name: '中国大学 MOOC（爱课程）',
+    kind: 'open',
+    url: 'https://www.icourse163.org/',
+    publishers: [],
+    note: '国内高校精品慕课与配套教材章节导学，中国大陆直连，覆盖大一公共课与 408 专业课。',
+  },
+  {
     id: 'otl',
     name: 'Open Textbook Library',
     kind: 'open',
     url: 'https://open.umn.edu/opentextbooks',
     publishers: [],
-    note: '1300 余本经教师审查的开放教科书，可直接下载 PDF / EPUB，多为英文。',
+    note: '1300 余本经教师审查的开放教科书，可直接下载 PDF / EPUB，多为英文（海外站点）。',
   },
   {
     id: 'openstax',

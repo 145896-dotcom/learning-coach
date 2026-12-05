@@ -320,4 +320,17 @@ test('v15 前端契约：SW 预缓存覆盖全部前端模块、翻转闪卡与�
   };
   assertBalancedDivs(renderProgressView(), 'renderProgressView(flashcards)');
   state.flashcards = null;
+
+  // 中国大陆/离线环境零外网依赖契约：HTML 与 CSS 不得加载任何外部 CDN / Google Fonts
+  const htmlFiles = ['index.html', 'staff.html', 'ops.html'];
+  for (const name of htmlFiles) {
+    const html = readFileSync(join(ROOT, 'public', name), 'utf8');
+    const stripped = html.replace(/xmlns=['"][^'"]+['"]/g, '').replace(/data:image\/svg\+xml[^'"]+/g, '');
+    assert.ok(!/(?:src|href)\s*=\s*['"]https?:\/\//i.test(stripped), `public/${name} 不得引用外部 HTTP(S) 脚本或样式`);
+  }
+  const cssFiles = [join(ROOT, 'public', 'app.css'), join(ROOT, 'public', 'styles', 'tokens.css'), join(ROOT, 'public', 'styles', 'paper-ink.css')];
+  for (const file of cssFiles) {
+    const css = readFileSync(file, 'utf8');
+    assert.ok(!/@import\s+url\(['"]?https?:\/\//i.test(css), `${file} 不得通过 @import 拉取外部字体或样式`);
+  }
 });

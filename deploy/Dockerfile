@@ -1,5 +1,8 @@
 # 单文件镜像：node 24 自带 node:sqlite，不需要任何 npm 依赖
-FROM node:24-alpine
+# 中国大陆服务器构建时可传国内镜像源，例如：
+#   docker build --build-arg NODE_IMAGE=m.daocloud.io/docker.io/library/node:24-alpine -f deploy/Dockerfile -t learning-coach .
+ARG NODE_IMAGE=node:24-alpine
+FROM ${NODE_IMAGE}
 
 WORKDIR /app
 
