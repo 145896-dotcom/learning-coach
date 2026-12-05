@@ -432,6 +432,7 @@ function renderCoursePanel(courses, detail) {
                   ${(p.status === 'draft' || p.status === 'paused') && signoff.signed < signoff.total ? `<button class="btn btn-sm" data-action="signoff" data-id="${p.id}">签认全部</button>` : ''}
                   ${p.status === 'draft' || p.status === 'paused' ? `<button class="btn btn-sm" data-action="validate-pack" data-id="${p.id}">质量门</button>` : ''}
                   ${p.status === 'draft' ? `<button class="btn btn-sm" data-action="diff-pack" data-id="${p.id}">版本对比</button>` : ''}
+                  <a class="btn btn-sm btn-ghost" href="/api/teacher/packs/${p.id}/export" target="_blank" rel="noopener">导出 JSON</a>
                   ${p.status === 'draft' ? `<button class="btn btn-sm btn-primary" data-action="publish" data-id="${p.id}">发布</button>` : ''}
                   ${p.status === 'published' ? `<button class="btn btn-sm" data-action="pause" data-id="${p.id}">暂停</button>` : ''}
                   ${(p.status === 'archived' || p.status === 'paused') ? `<button class="btn btn-sm" data-action="rollback" data-id="${p.id}">回滚</button>` : ''}
@@ -441,6 +442,16 @@ function renderCoursePanel(courses, detail) {
           </tbody>
         </table>
       </div>
+      ${wip && wip.status === 'draft' ? `
+      <div class="panel" style="margin-top:14px">
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+          <strong>批量导入标准题包 JSON 到草稿 v${wip.version_no}</strong>
+          <input type="file" id="pack-import-file" accept=".json,application/json" style="max-width:240px">
+          <label class="row tight tiny"><input type="checkbox" id="pack-import-replace"> 同题号覆盖更新</label>
+          <button class="btn btn-sm btn-primary" data-action="import-pack-json" data-pack="${wip.id}">导入题目 JSON</button>
+        </div>
+        <p class="tiny muted" style="margin:6px 0 0">支持导入由本系统「导出 JSON」生成的题包文件；导入后自动重置签认与质量门状态，需重新签认检查再发布。</p>
+      </div>` : ''}
       ${state.packDiff && state.packDiff.packId ? `
       <div class="panel" style="margin-top:14px">
         <div class="panel-head">
@@ -1021,6 +1032,58 @@ root.addEventListener('click', async (event) => {
       toast(`已采纳 ${d.code} 并签认至草稿 v${d.draftVersionNo}`);
       await loadCourse();
     } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'try-exercise') {
+    const id = Number(el.dataset.id);
+    const currentEx = (state.data.course?.packExercises?.exercises || []).find((x) => x.id === id) || null;
+    const body = document.getElementById('ex-try-input')?.value ?? '';
+    const outEl = document.getElementById('ex-try-result');
+    const checker = currentEx ? { ...(currentEx.checker || {}) } : undefined;
+    if (currentEx && checker) {
+      if (currentEx.kind === 'choice') {
+        const optEls = [...document.querySelectorAll('[data-ex-opt]')];
+        if (optEls.length) checker.options = optEls.map((inp) => ({ id: inp.dataset.exOpt, text: inp.value.trim() }));
+        const ans = document.getElementById('ex-edit-answer')?.value;
+        if (ans) checker.answer = ans;
+      } else if (currentEx.kind === 'numeric') {
+        const rawExp = document.getElementById('ex-edit-expected')?.value.trim() ?? '';
+        const rawTol = document.getElementById('ex-edit-tolerance')?.value.trim() ?? '';
+        if (rawExp !== '' && Number.isFinite(Number(rawExp))) checker.expected = Number(rawExp);
+        if (rawTol !== '' && Number.isFinite(Number(rawTol))) checker.tolerance = Number(rawTol);
+        checker.unit = document.getElementById('ex-edit-unit')?.value.trim() || '';
+      } else if (currentEx.kind === 'program') {
+        const rawFields = document.getElementById('ex-edit-fields')?.value || '';
+        const fields = rawFields.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
+        if (fields.length) checker.fields = fields;
+        const pExp = document.getElementById('ex-edit-prog-expected')?.value.trim();
+        if (pExp) checker.expected = pExp;
+      }
+    }
+    try {
+      const res = await api(`/api/teacher/exercises/${id}/try`, { method: 'POST', body: { body, ...(checker ? { checker } : {}) } });
+      const badgeCls = res.verdict === 'accept' ? 'badge-ok' : res.verdict === 'deny' ? 'badge-danger' : 'badge-warn';
+      const label = res.verdict === 'accept' ? '接受 (accept)' : res.verdict === 'deny' ? '否定 (deny)' : '追问 (ask)';
+      const findings = (res.findings || []).length ? res.findings.join('；') : '未发现可核对的差异';
+      if (outEl) outEl.innerHTML = `<span class="badge ${badgeCls}">${esc(label)}</span> <span class="small" style="margin-left:6px">${esc(findings)}</span>`;
+    } catch (error) {
+      if (outEl) outEl.innerHTML = `<span class="badge badge-danger">试判失败</span> <span class="small">${esc(error.message)}</span>`;
+    }
+    return;
+  }
+  if (action === 'import-pack-json') {
+    const packId = Number(el.dataset.pack);
+    const file = document.getElementById('pack-import-file')?.files?.[0];
+    if (!file) { toast('请先选择导出的题包 JSON 文件', 'error'); return; }
+    const replace = Boolean(document.getElementById('pack-import-replace')?.checked);
+    try {
+      const parsed = JSON.parse(await file.text());
+      const exercises = Array.isArray(parsed?.exercises) ? parsed.exercises : (Array.isArray(parsed) ? parsed : null);
+      if (!exercises) { toast('JSON 中缺少 exercises 数组', 'error'); return; }
+      const d = await api(`/api/teacher/packs/${packId}/import-exercises`, { method: 'POST', body: { exercises, replace } });
+      toast(`导入完成：新增 ${d.added} 题，更新 ${d.updated} 题，跳过 ${d.skipped} 题`);
+      await loadCourse();
+    } catch (error) { toast(error.message || '导入失败', 'error'); }
     return;
   }
   if (action === 'save-exercise') {

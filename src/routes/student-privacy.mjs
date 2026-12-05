@@ -58,7 +58,7 @@ export default function register(router) {
     return {
       ok: true,
       imported: result.imported,
-      note: '仅恢复自查收藏、自带题与读书笔记；为保证真实掌握度口径，复测成绩与掌握度证据不会从外部文件导入。',
+      note: '仅恢复自查收藏、自带题、书架、读书笔记与随题备忘贴；为保证真实掌握度口径，复测成绩与掌握度证据不会从外部文件导入。',
     };
   });
 }

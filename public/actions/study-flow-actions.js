@@ -337,6 +337,58 @@ export async function handleStudyFlowAction(action, el, deps) {
     });
     return true;
   }
+  if (action === 'ask-delete') {
+    const id = Number(el.dataset.id);
+    if (!id) return true;
+    if (!window.confirm('确认删除这道自带题目与引导记录吗？此操作不可撤销。')) return true;
+    await withBusy(el, async () => {
+      await api(`/api/student/custom-questions/${id}`, { method: 'DELETE' });
+      if (state.activeCustomId === id) state.activeCustomId = null;
+      await loadCustomQuestions();
+      toast('已删除自带题目');
+      render();
+    });
+    return true;
+  }
+  if (action === 'ask-export-md') {
+    const id = Number(el.dataset.id);
+    const item = (state.customQuestions || []).find((i) => i.id === id);
+    if (!item) return true;
+    const lines = [
+      `# 自带题目复盘笔记（#${item.id}）`,
+      '',
+      `> 状态：${item.resolved ? '已独立解决' : '陪练中'}${item.kpName ? ` · 考点：${item.kpName}` : ''} · 导出时间：${new Date().toLocaleString()}`,
+      '',
+      '## 原题内容',
+      '',
+      item.prompt || '',
+      '',
+      '## 我的初步尝试',
+      '',
+      item.firstTry || '',
+      '',
+      '## AI 老师苏格拉底引导',
+      '',
+    ];
+    for (const [idx, t] of (item.turns || []).entries()) {
+      lines.push(`### 第 ${idx + 1} 轮`);
+      if (t.studentText) lines.push(`- **我的回复**：${t.studentText}`);
+      if (t.observation) lines.push(`- **定位反馈**：${t.observation}`);
+      if (t.question) lines.push(`- **关键追问**：${t.question}`);
+      lines.push('');
+    }
+    if (item.correction) {
+      lines.push('## 我最终想通的解答', '', item.correction, '');
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `learning-coach-ask-${item.id}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast('已导出自带题复盘 Markdown');
+    return true;
+  }
   if (action === 'start-daily-mix') {
     await withBusy(el, async () => {
       const items = [];
@@ -386,7 +438,10 @@ export async function handleStudyFlowAction(action, el, deps) {
     const mix = state.dailyMix;
     if (!mix || mix.index + 1 >= mix.items.length) {
       state.dailyMix = null;
+      state.reviewItemId = null;
+      state.reviewExerciseTitle = null;
       toast('恭喜完成本轮今日智能连练！');
+      burstSparkles(el);
       render();
       return true;
     }
@@ -395,6 +450,7 @@ export async function handleStudyFlowAction(action, el, deps) {
       const next = mix.items[mix.index];
       state.course = next.courseCode;
       state.reviewItemId = next.reviewItemId || null;
+      state.reviewExerciseTitle = next.reviewItemId ? (next.tag || '') : null;
       const list = await api(`/api/student/exercises?course=${encodeURIComponent(next.courseCode)}`).catch(() => null);
       if (list) { state.exercises = list.exercises || []; state.books = list.books || []; }
       await openExercise(next.exerciseId);
@@ -403,6 +459,8 @@ export async function handleStudyFlowAction(action, el, deps) {
   }
   if (action === 'exit-daily-mix') {
     state.dailyMix = null;
+    state.reviewItemId = null;
+    state.reviewExerciseTitle = null;
     toast('已退出智能连练');
     render();
     return true;

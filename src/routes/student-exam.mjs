@@ -173,8 +173,9 @@ export default function registerExam(router) {
       if (exam.result_json) return JSON.parse(exam.result_json);
       const now = Date.now();
       const exercises = examExercises(db, exam);
+      const savedDrafts = JSON.parse(exam.drafts_json || '{}');
       const drafts = now >= exam.deadline_at_ms || ctx.body?.answers === undefined
-        ? JSON.parse(exam.drafts_json) : normalizeAnswers(exercises, ctx.body.answers);
+        ? savedDrafts : { ...savedDrafts, ...normalizeAnswers(exercises, ctx.body.answers) };
       return finishExam(db, learner, exam, exercises, drafts, now);
     });
   });

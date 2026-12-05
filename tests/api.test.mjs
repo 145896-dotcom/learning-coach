@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -2365,4 +2365,103 @@ test('v14 综合回归：随题考前备忘贴、导出导入迁移与教师题�
   assert.equal(diff.status, 200);
   assert.ok(diff.json.added.some((x) => x.title === 'Diff 新增题'));
   assert.ok(diff.json.baseVersionNo >= 1);
+});
+
+test('v15 综合回归：畸形双斜杠 URL、/healthz HEAD/查询串、备忘贴全链路、自测草稿合并、草稿失效签认、自带题删除与教师试判/导入导出', async () => {
+  // 1. Bug 4：双斜杠畸形路径返回 400 而非 500；/healthz 支持 HEAD 与查询参数
+  const badUrl = await fetch(`${base}//%00`);
+  assert.equal(badUrl.status, 400);
+  const hzQuery = await fetch(`${base}/healthz?ts=123`);
+  assert.equal(hzQuery.status, 200);
+  const hzHead = await fetch(`${base}/healthz?ts=123`, { method: 'HEAD' });
+  assert.equal(hzHead.status, 200);
+  assert.equal(await hzHead.text(), '');
+
+  // 2. Bug 1：writeCredentialsFile 写入本地演示口令文件
+  const { writeCredentialsFile } = await import('../src/seed/run.mjs');
+  const tmpCred = join(tmpdir(), `lc-cred-${Date.now()}.txt`);
+  try {
+    const res = writeCredentialsFile([
+      { displayName: '管理员', username: 'admin', password: 'secret-demo-password', origin: 'generated' },
+      { displayName: '环境账号', username: 'envuser', password: 'hidden', origin: 'env' },
+    ], tmpCred);
+    assert.equal(res.written, true);
+    const txt = readFileSync(tmpCred, 'utf8');
+    assert.ok(txt.includes('secret-demo-password'));
+    assert.ok(!txt.includes('hidden'));
+  } finally {
+    rmSync(tmpCred, { force: true });
+  }
+
+  // 3. Bug 5：未作答题先存随题备忘贴，GET /exercise/:id、GET /progress 与 POST /attempts 均透出
+  const s = makeClient();
+  await s('POST', '/api/student/session', {});
+  await s('POST', '/api/student/consent', { share: true });
+  const exList = await s('GET', '/api/student/exercises?course=english');
+  const ex = exList.json.exercises[0];
+  const putNote = await s('PUT', `/api/student/exercise/${ex.id}/note`, { note: '先记一条考前避坑提醒' });
+  assert.equal(putNote.status, 200);
+  const exDetail = await s('GET', `/api/student/exercise/${ex.id}`);
+  assert.equal(exDetail.json.personalNote, '先记一条考前避坑提醒');
+  const progBefore = await s('GET', '/api/student/progress');
+  const noteOnlyItem = progBefore.json.courses.find((c) => c.code === 'english')?.items.find((i) => i.exerciseId === ex.id);
+  assert.equal(noteOnlyItem?.personalNote, '先记一条考前避坑提醒');
+  const firstAtt = await s('POST', '/api/student/attempts', { exerciseId: ex.id, body: 'Twelve of the 20 students wanted longer hours.' });
+  assert.equal(firstAtt.status, 200);
+  assert.equal(firstAtt.json.personalNote, '先记一条考前避坑提醒');
+
+  // 4. Bug 8：限时自测交卷合并已有 drafts_json，不抹掉前序自动保存的答案
+  const examStart = await s('POST', '/api/student/exam/start', { course: 'programming', count: 2, restart: true });
+  assert.equal(examStart.status, 200);
+  const [q1, q2] = examStart.json.items;
+  const ans1 = q1.kind === 'choice' ? q1.options[0].id : (q1.kind === 'numeric' ? '1' : 'score >= 60');
+  const ans2 = q2.kind === 'choice' ? q2.options[0].id : (q2.kind === 'numeric' ? '1' : 'score >= 60');
+  const patch1 = await s('PATCH', '/api/student/exam', { examId: examStart.json.examId, answers: [{ exerciseId: q1.id, body: ans1 }] });
+  assert.equal(patch1.status, 200);
+  const submitMerged = await s('POST', '/api/student/exam', { examId: examStart.json.examId, answers: [{ exerciseId: q2.id, body: ans2 }] });
+  assert.equal(submitMerged.status, 200);
+  assert.equal(submitMerged.json.answered, 2, '交卷传入增量答案时应合并已存草稿，两题均应计为已作答');
+
+  // 5. 建议 4：自带题可删除
+  const cq = await s('POST', '/api/student/custom-questions', { prompt: '测试可删除的自带题目内容', firstTry: '先写一个思路', courseId: 'physics' });
+  assert.equal(cq.status, 200);
+  const delCq = await s('DELETE', `/api/student/custom-questions/${cq.json.item.id}`);
+  assert.equal(delCq.status, 200);
+  assert.equal(delCq.json.ok, true);
+
+  // 6. Bug 7 + 建议 6 + 建议 7：草稿增删改重置签认与质量门、教师实时试判沙盒、题包 JSON 导出与草稿导入
+  const draft = await teacherPg('POST', '/api/teacher/packs/programming/new-version', { label: 'v15-meta-test' });
+  const packId = draft.json.pack.id;
+  await teacherPg('POST', `/api/teacher/packs/${packId}/signoff`, {});
+  await teacherPg('POST', `/api/teacher/packs/${packId}/validate`, {});
+  const beforeEdit = db.prepare('SELECT signed_off_by, validation_json FROM pack_versions WHERE id = ?').get(packId);
+  assert.ok(beforeEdit.signed_off_by);
+  assert.notEqual(beforeEdit.validation_json, '{}');
+
+  const added = await teacherPg('POST', `/api/teacher/packs/${packId}/exercises`, {
+    code: `PG-V15-${Date.now() % 10000}`, title: 'v15 试判测试题', kind: 'program', role: 'training',
+    question: '判断是否及格', checker: { kind: 'program', fields: ['score'], expected: 'score >= 60' },
+  });
+  assert.equal(added.status, 200);
+  const afterAdd = db.prepare('SELECT signed_off_by, validation_json FROM pack_versions WHERE id = ?').get(packId);
+  assert.equal(afterAdd.signed_off_by, null, '草稿新增题目后应自动失效整包签认');
+  assert.equal(afterAdd.validation_json, '{}', '草稿新增题目后应自动清空旧质量门快照');
+
+  // 教师实时试判沙盒
+  const tryOk = await teacherPg('POST', `/api/teacher/exercises/${added.json.exercise.id}/try`, { body: 'score >= 60' });
+  assert.equal(tryOk.status, 200);
+  assert.equal(tryOk.json.verdict, 'accept');
+  const tryBad = await teacherPg('POST', `/api/teacher/exercises/${added.json.exercise.id}/try`, { body: 'score > 60' });
+  assert.equal(tryBad.status, 200);
+  assert.equal(tryBad.json.verdict, 'deny');
+
+  // 题包 JSON 导出与导入草稿
+  const exp = await teacherPg('GET', `/api/teacher/packs/${packId}/export`);
+  assert.equal(exp.status, 200);
+  assert.ok(Array.isArray(exp.json.exercises) && exp.json.exercises.length > 0);
+  const imp = await teacherPg('POST', `/api/teacher/packs/${packId}/import-exercises`, {
+    exercises: [{ code: `PG-IMP-${Date.now() % 10000}`, title: 'JSON 导入题', kind: 'choice', role: 'training', question: '选 A？', checker: { kind: 'choice', options: [{ id: 'A', text: '是' }, { id: 'B', text: '否' }], answer: 'A' } }],
+  });
+  assert.equal(imp.status, 200);
+  assert.equal(imp.json.added, 1);
 });

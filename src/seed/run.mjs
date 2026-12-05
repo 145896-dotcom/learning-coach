@@ -1,5 +1,6 @@
 // 可复用的初始化逻辑：CLI（src/scripts/seed.mjs）与自动化测试共用。
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { config } from '../config.mjs';
 import { nowIso, setMeta, getMeta, audit } from '../db.mjs';
 import { hashPassword, randomPassword, blindCode, claimCode } from '../auth.mjs';
@@ -231,4 +232,18 @@ export function seedDatabase(db, { force = false, withDemoResults = true, passwo
 
   const books = seedBooks(db);
   return { skipped: false, generated, credentials, sampleStats, books, seededAt: getMeta(db, 'seeded_at') };
+}
+
+/** 将演示初始化生成的随机口令写入本地凭据文件（来自 .env 的口令不落盘）。 */
+export function writeCredentialsFile(credentials, file = config.credentialsFile) {
+  const list = Array.isArray(credentials) ? credentials : [];
+  const writable = list.filter((cred) => cred.origin === 'generated' || cred.origin === 'file');
+  if (writable.length === 0) return { written: false, count: 0, file };
+  mkdirSync(dirname(file), { recursive: true });
+  const lines = ['# 本次初始化生成的账号（请立即修改口令，并把本文件排除在版本库外）', ''];
+  for (const cred of list) {
+    lines.push(`${cred.displayName}\t${cred.username}\t${cred.origin === 'env' || cred.origin === 'override' ? '' : cred.password}`);
+  }
+  writeFileSync(file, `${lines.join('\n')}\n`, 'utf8');
+  return { written: true, count: writable.length, file };
 }

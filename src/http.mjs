@@ -34,15 +34,30 @@ export function fail(status, code, message, details) {
   throw new HttpError(status, code, message, details);
 }
 
+export function safeParseUrl(rawUrl, hostHeader = '127.0.0.1') {
+  const raw = String(rawUrl || '/');
+  // 拒绝协议相对路径（如 //evil.com 或 //%00）被 WHATWG URL 误判为主机名或抛出未捕获 TypeError
+  if (/^\/\//.test(raw) || /[\u0000-\u001f\u007f]/.test(raw)) {
+    throw new HttpError(400, 'invalid_uri', '请求路径格式无效');
+  }
+  const safeHost = /^[A-Za-z0-9._:\-[\]]+$/.test(String(hostHeader || '')) ? String(hostHeader) : '127.0.0.1';
+  try {
+    return new URL(raw, `http://${safeHost}`);
+  } catch {
+    throw new HttpError(400, 'invalid_uri', '请求路径格式无效');
+  }
+}
+
 export function sendJson(res, status, payload, extraHeaders = {}, req = null) {
   const body = JSON.stringify(payload ?? null);
+  const isHead = req && String(req.method || '').toUpperCase() === 'HEAD';
   const headers = {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     ...extraHeaders,
   };
-  const acceptsGzip = req && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const acceptsGzip = !isHead && req && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   if (acceptsGzip && body.length > 1024) {
     const compressed = gzipSync(Buffer.from(body, 'utf8'));
     headers['content-encoding'] = 'gzip';
@@ -54,7 +69,7 @@ export function sendJson(res, status, payload, extraHeaders = {}, req = null) {
   }
   headers['content-length'] = Buffer.byteLength(body);
   res.writeHead(status, headers);
-  res.end(body);
+  res.end(isHead ? undefined : body);
 }
 
 export function sendText(res, status, text, contentType = 'text/plain; charset=utf-8') {

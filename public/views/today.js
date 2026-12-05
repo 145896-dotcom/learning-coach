@@ -35,7 +35,7 @@ export function renderTodayView() {
   const masteryCourses = state.masteryOverview || [];
   const totalKps = masteryCourses.reduce((s, c) => s + (c.kpCount || 0), 0);
   const masteredKps = masteryCourses.reduce((s, c) => s + (c.masteredCount || 0), 0);
-  const weeklyGoal = 10;
+  const weeklyGoal = [5, 10, 20].includes(Number(state.weeklyGoal)) ? Number(state.weeklyGoal) : 10;
   const weeklyDone = report?.stats?.firstAttempts || 0;
   const ringPct = totalKps > 0 && masteredKps > 0 ? (masteredKps / totalKps) * 100 : Math.min(100, (weeklyDone / weeklyGoal) * 100);
   const ringLabel = totalKps > 0 && masteredKps > 0 ? '独立掌握' : '本周进度';
@@ -134,6 +134,10 @@ export function renderTodayView() {
       <div class="hero-focus-actions">
         ${primaryTask.actionHtml}
         <button class="btn btn-sm btn-ghost" data-action="go-nav" data-nav="ask">问自己的一道题</button>
+        <span class="row tight" style="margin-left:auto" role="group" aria-label="每周练习目标">
+          <span class="tiny muted">周目标</span>
+          ${[5, 10, 20].map((g) => `<button type="button" class="chip chip-btn ${weeklyGoal === g ? 'chip-shelf' : ''}" data-action="set-weekly-goal" data-goal="${g}">${g}题</button>`).join('')}
+        </span>
       </div>
       ${heatStripHtml}
     </div>
@@ -178,6 +182,16 @@ export function renderTodayView() {
       <div class="label">48h 留存测验</div>
       <div class="val" style="font-size:19px">${openAlerts.length ? `${openAlerts.length} 科已开放` : (retestAlerts.length ? '倒计时中' : (retest?.available ? (retest.open ? '已开放' : (retest.existing ? '已提交' : '倒计时中')) : '待解锁'))}</div>
       <div class="tiny muted">${openAlerts.length ? `优先：${esc(openAlerts[0].courseName)}` : (retestAlerts[0]?.dueAt ? `${esc(retestAlerts[0].courseName)} · ${fmtTime(retestAlerts[0].dueAt)}` : (retest?.available && retest.dueAt ? fmtTime(retest.dueAt) : '完成 2 道训练题自动开启'))}</div>
+      ${(() => {
+        const targetDue = openAlerts.length ? null : (retestAlerts[0]?.dueAt || (retest?.available && !retest.open && !retest.existing ? retest.dueAt : null));
+        if (!targetDue) return '';
+        const delayH = Number(retest?.delayHours || 48);
+        const leftMs = Math.max(0, new Date(targetDue).getTime() - Date.now());
+        const totalMs = Math.max(1, delayH * 3600_000);
+        const pct = Math.max(4, Math.min(100, Math.round(((totalMs - leftMs) / totalMs) * 100)));
+        const elapsedH = Math.max(0, Math.min(delayH, Math.round((totalMs - leftMs) / 3600_000)));
+        return `<div class="course-progress-bar" style="margin-top:6px" title="已沉淀 ${elapsedH}h / ${delayH}h"><i style="width:${pct}%"></i></div>`;
+      })()}
     </button>
     <button class="metric-card metric-btn" data-action="go-nav" data-nav="notifications">
       <div class="label">未读提醒</div>

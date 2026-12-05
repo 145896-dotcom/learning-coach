@@ -132,6 +132,10 @@ export default function registerTraining(router) {
     const exercise = exerciseWithPack(ctx.db, ctx.params.id);
     if (exercise.packStatus !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
     if (exercise.role === 'retest') throw new HttpError(403, 'retest_locked', '复测题只能通过复测入口打开');
+    const learner = getLearner(ctx, { required: false });
+    const noteRow = learner
+      ? ctx.db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?').get(learner.id, exercise.id)
+      : null;
     const checker = exercise.checker || {};
     return {
       exercise: {
@@ -150,6 +154,7 @@ export default function registerTraining(router) {
           ? (checker.options || []).map((o) => ({ id: o.id, text: o.text }))
           : null,
       },
+      personalNote: noteRow?.note || '',
       hintsAvailable: 2,
     };
   });
@@ -209,6 +214,8 @@ export default function registerTraining(router) {
       const existingCorrections = ctx.db.prepare("SELECT id, body, error_tag, created_at FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'correction' ORDER BY id")
         .all(learner.id, exerciseId)
         .map((c) => ({ id: c.id, body: c.body, errorTag: c.error_tag || '', createdAt: c.created_at }));
+      const noteRow = ctx.db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?')
+        .get(learner.id, exerciseId);
       return {
         attempt: { id: existing.id, body: existing.body, stage: existing.stage, createdAt: existing.created_at, alreadySubmitted: true },
         assessment: {
@@ -218,6 +225,7 @@ export default function registerTraining(router) {
         },
         turns: listTurns(ctx.db, existing.id),
         corrections: existingCorrections,
+        personalNote: noteRow?.note || '',
         reference: existingCorrections.length > 0 ? revealFor(exercise) : null,
         alreadySubmitted: true,
       };
@@ -301,6 +309,9 @@ export default function registerTraining(router) {
       note: turn.note || null,
     });
 
+    const noteRow = ctx.db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?')
+      .get(learner.id, exerciseId);
+
     return {
       attempt: { id: attemptId, body, stage: 'first', confidence, createdAt, alreadySubmitted: false, review: Boolean(reviewItemId || reviewResult?.updated) },
       assessment: {
@@ -309,6 +320,7 @@ export default function registerTraining(router) {
         detail: assessment.detail,
       },
       review: reviewResult,
+      personalNote: noteRow?.note || '',
       turn: saved,
     };
   });
@@ -512,10 +524,14 @@ export default function registerTraining(router) {
       ORDER BY a.id
     `).all(learner.id);
 
-    const noteByEx = new Map(
-      ctx.db.prepare('SELECT exercise_id, note FROM exercise_notes WHERE learner_id = ?').all(learner.id)
-        .map((r) => [r.exercise_id, r.note]),
-    );
+    const noteRows = ctx.db.prepare(`
+      SELECT en.exercise_id, en.note, e.code, e.title, e.kind, p.course_id
+      FROM exercise_notes en
+      JOIN exercises e ON e.id = en.exercise_id
+      JOIN pack_versions p ON p.id = e.pack_version_id
+      WHERE en.learner_id = ?
+    `).all(learner.id);
+    const noteByEx = new Map(noteRows.map((r) => [r.exercise_id, r.note]));
     const byCourse = new Map();
     const dailyCounts = new Map();
     const errorCounts = { scope_missed: 0, concept_confused: 0, boundary_missed: 0, calc_typo: 0 };
@@ -543,6 +559,18 @@ export default function registerTraining(router) {
         }
       } else if (row.stage === 'retest_first') {
         entry.retest = { id: row.id, createdAt: row.created_at };
+      }
+    }
+    // 将已保存/导入随题备忘贴但尚未作答过的题目也纳入进度视图，避免跨设备恢复后隐身
+    for (const nr of noteRows) {
+      if (!nr.note) continue;
+      if (!byCourse.has(nr.course_id)) byCourse.set(nr.course_id, new Map());
+      const byExercise = byCourse.get(nr.course_id);
+      if (!byExercise.has(nr.exercise_id)) {
+        byExercise.set(nr.exercise_id, {
+          exerciseId: nr.exercise_id, code: nr.code, title: nr.title, kind: nr.kind,
+          first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '', personalNote: nr.note,
+        });
       }
     }
     for (const map of byCourse.values()) {

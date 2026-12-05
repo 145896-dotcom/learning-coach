@@ -29,14 +29,60 @@ export function renderProgressView() {
     }),
   })).filter((c) => c.items.length > 0);
 
+  const fc = state.flashcards;
+  const flashcardHtml = (() => {
+    if (!fc || !Array.isArray(fc.queue) || !fc.queue.length) return '';
+    const cur = fc.queue[0];
+    const done = fc.passed || 0;
+    const total = fc.total || fc.queue.length;
+    return `
+    <div class="panel" style="margin-bottom:16px;border-color:var(--accent)">
+      <div class="panel-head">
+        <div class="row tight">
+          <span class="badge badge-info">🗂️ 考前翻转闪卡</span>
+          <span class="tiny mono muted">已稳 ${done} / ${total} · 本轮剩余 ${fc.queue.length} 张</span>
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="close-flashcards">退出闪卡</button>
+      </div>
+      <div style="padding:14px 4px">
+        <div class="row tight" style="margin-bottom:8px;flex-wrap:wrap">
+          <span class="badge badge-neutral">${esc(cur.courseName)}</span>
+          <span class="mono tiny muted">${esc(cur.code)}</span>
+          ${cur.errorLabel ? `<span class="badge badge-warn">${esc(cur.errorLabel)}</span>` : ''}
+          ${cur.overconfident ? '<span class="badge badge-danger">笃定却答错</span>' : ''}
+        </div>
+        <h3 style="margin:0 0 12px;font-size:17px">${esc(cur.title)}</h3>
+        ${fc.flipped ? `
+          <div class="material-box" style="border-left-color:var(--ok);margin-bottom:12px">
+            ${cur.personalNote ? `<div class="small" style="margin-bottom:6px"><strong>📌 我的考前备忘：</strong>${esc(cur.personalNote)}</div>` : ''}
+            ${cur.lastCorrection ? `<div class="small"><strong>✓ 订正小结：</strong>${esc(cur.lastCorrection)}</div>` : ''}
+            ${!cur.personalNote && !cur.lastCorrection ? '<div class="small muted">这道题尚未写订正小结或备忘，建议点下方回看原题并补一句避坑提醒。</div>' : ''}
+          </div>
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+            ${cur.attemptId ? `<button type="button" class="btn btn-sm btn-ghost" data-action="resume-attempt" data-id="${cur.attemptId}">回看原题与解析 →</button>` : `<button type="button" class="btn btn-sm btn-ghost" data-action="open-exercise" data-id="${cur.exerciseId}">去练习此题 →</button>`}
+            <div class="row tight">
+              <button type="button" class="btn btn-sm" data-action="flashcard-again">还不够稳，稍后再刷</button>
+              <button type="button" class="btn btn-sm btn-primary" data-action="flashcard-pass">✓ 已掌握，下一张</button>
+            </div>
+          </div>` : `
+          <div class="notice notice-info" style="margin-bottom:12px">先在脑海里回忆这道题的易错坑点与核心解法，再翻转核对。</div>
+          <div class="row" style="justify-content:flex-end">
+            <button type="button" class="btn btn-primary" data-action="flashcard-flip">翻转查看备忘与小结（空格）</button>
+          </div>`}
+      </div>
+    </div>`;
+  })();
+
   return `
   <div class="page-header">
-    <div><h1>我的进度与考前避坑单</h1><p>查看所有课程的首次作答、订正记录与独立复测状态；按高频错因筛选即可一键打印考前 15 分钟避坑单或导出 Markdown 笔记。</p></div>
+    <div><h1>我的进度与考前避坑单</h1><p>查看所有课程的首次作答、订正记录与独立复测状态；按高频错因筛选即可一键打印考前 15 分钟避坑单、开启翻转闪卡或导出 Markdown 笔记。</p></div>
     ${allWithData.length ? `<div class="row tight">
+      <button class="btn btn-sm btn-primary" data-action="start-flashcards">🗂️ 翻转闪卡自测</button>
       <button class="btn btn-sm" data-action="export-progress-md">导出 Markdown</button>
       <button class="btn btn-sm" data-action="print-study-sheet">打印 / PDF</button>
     </div>` : ''}
   </div>
+  ${flashcardHtml}
   ${allWithData.length ? `
   <div class="cat-pills" style="margin-bottom:14px" role="tablist" aria-label="按错因筛选避坑单">
     ${tagMeta.map(([key, label]) => {
@@ -56,6 +102,15 @@ export function renderProgressView() {
             <span class="issue-title">${esc(item.title)}</span>
             <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
             <span class="badge badge-info">48h 独立复测</span>
+          </button>`;
+          }
+          if (!item.first && !item.retest && item.personalNote) {
+            return `
+          <button class="issue-row" data-action="open-exercise" data-id="${item.exerciseId}">
+            <span class="issue-code">${esc(item.code)}</span>
+            <span class="issue-title">${esc(item.title)}<span class="tiny" style="display:block;margin-top:2px;color:var(--accent-bright)">📌 备忘：${esc(item.personalNote)}</span></span>
+            <span class="badge badge-neutral">${esc(kindLabel(item.kind))}</span>
+            <span class="badge badge-info">仅备忘 · 去练习</span>
           </button>`;
           }
           const firstBadge = item.corrections > 0

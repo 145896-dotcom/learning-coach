@@ -364,4 +364,13 @@ export default function registerAiTeacher(router) {
     }
     return { ok: true, kpId, reviewQueued };
   });
+
+  router.delete('/api/student/custom-questions/:id', async (ctx) => {
+    const learner = getLearner(ctx);
+    const id = Number(ctx.params.id);
+    const row = ctx.db.prepare('SELECT id FROM custom_questions WHERE id = ? AND learner_id = ?').get(id, learner.id);
+    if (!row) throw new HttpError(404, 'not_found', '没有这道自带题目');
+    ctx.db.prepare('DELETE FROM custom_questions WHERE id = ? AND learner_id = ?').run(id, learner.id);
+    return { ok: true, deletedId: id };
+  });
 }

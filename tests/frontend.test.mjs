@@ -294,3 +294,30 @@ test('v12 前端契约：教师新面板闭合平衡、PWA 清单与 SW 隔离 /
   const ciYml = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.ok(!ciYml.includes('smoke-library.mjs http://127.0.0.1:5199 || true'), 'CI 不得用 || true 掩盖图书馆冒烟失败');
 });
+
+test('v15 前端契约：SW 预缓存覆盖全部前端模块、翻转闪卡与未授权预览视图闭合平衡', async () => {
+  const swText = readFileSync(join(ROOT, 'public', 'sw.js'), 'utf8');
+  const requiredDirs = ['views', 'actions', 'staff', 'lib'];
+  for (const dir of requiredDirs) {
+    const abs = join(ROOT, 'public', dir);
+    for (const name of readdirSync(abs)) {
+      if (!name.endsWith('.js')) continue;
+      const assetPath = `'/${dir}/${name}'`;
+      assert.ok(swText.includes(assetPath), `public/sw.js 预缓存清单漏掉了前端模块 ${assetPath}`);
+    }
+  }
+  state.learner = { code: 'L-TEST', consentShare: false };
+  state.exercise = { id: 9, code: 'PH-9', kind: 'numeric', title: '预览测试', material: '已知 $a=2$', question: '求 $v$', packVersionNo: 1 };
+  state.previewResult = { exerciseId: 9, assessment: { verdict: 'accept', findings: [] }, turn: { observation: '正确', question: '为什么？' } };
+  assertBalancedDivs(renderExercise(), 'renderExercise(previewResult)');
+  state.previewResult = null;
+
+  state.flashcards = {
+    queue: [{ exerciseId: 9, attemptId: 1, courseName: '大学物理', code: 'PH-9', title: '预览测试', errorLabel: '临界值漏检', overconfident: true, personalNote: '注意单位', lastCorrection: '已修正' }],
+    flipped: true,
+    passed: 0,
+    total: 1,
+  };
+  assertBalancedDivs(renderProgressView(), 'renderProgressView(flashcards)');
+  state.flashcards = null;
+});

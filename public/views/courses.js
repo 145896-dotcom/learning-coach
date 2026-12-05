@@ -288,16 +288,31 @@ export function renderExercise() {
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
       <div class="row tight">
         <button type="button" class="btn btn-sm btn-ghost" data-action="step-check" title="不透露答案，只核对你的第一步列式、量纲或变量名是否走偏">🧭 核对第一步列式/量纲</button>
+        ${needsConsent ? '<button type="button" class="btn btn-sm" data-action="preview-first" title="仅在本次请求中用规则引擎试算核对，不在服务器保存任何记录">本机试做（不留存）</button>' : ''}
         <span class="tiny muted">首次作答不可覆盖 · 订正后显示参考答案</span>
       </div>
       <button class="btn btn-primary" data-action="submit-first">提交首次尝试</button>
     </div>
+    ${state.previewResult && state.previewResult.exerciseId === ex.id ? `
+    <div class="notice notice-info" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <strong>本机试算预览（未落库）</strong>
+        ${verdictBadge(state.previewResult.assessment?.verdict, ex.kind)}
+      </div>
+      ${state.previewResult.turn?.observation ? `<div class="small" style="margin-bottom:4px">${richText(state.previewResult.turn.observation)}</div>` : ''}
+      ${state.previewResult.turn?.question ? `<div class="small" style="font-weight:600">${richText(state.previewResult.turn.question)}</div>` : ''}
+      <div class="tiny muted" style="margin-top:6px">勾选上方同意并点「提交首次尝试」即可保存记录、进入多轮 AI 陪练与解锁解析。</div>
+    </div>` : ''}
     ${state.stepCheckResult && state.stepCheckResult.exerciseId === ex.id ? `
     <div class="step-check-box ${state.stepCheckResult.status === 'aligned' ? 'is-aligned' : 'is-warn'}">
       <strong>${state.stepCheckResult.status === 'aligned' ? '✓ 方向与结构已核对' : '🧭 第一步核对提醒'}</strong>
       <div class="small" style="margin-top:4px">${richText(state.stepCheckResult.feedback)}</div>
     </div>` : ''}
     ${renderScratchpad(ex.id)}
+    <div class="row" style="gap:8px;margin-top:12px">
+      <input type="text" id="ex-personal-note" class="grow" maxlength="500" value="${esc(state.personalNote || '')}" placeholder="📌 随题考前备忘贴（可选）：看题时先记下易错点或公式提醒…">
+      <button type="button" class="btn btn-sm" data-action="save-ex-note" data-id="${ex.id}">保存备忘</button>
+    </div>
   </div>`;
 }
 
@@ -418,6 +433,12 @@ export function renderAttempt() {
 
       ${state.reference ? (() => {
         const nextEx = (state.exercises || []).find((item) => !item.attempted && item.id !== ex.id) || null;
+        const mix = state.dailyMix;
+        const inMix = Boolean(mix && Array.isArray(mix.items) && mix.items.length);
+        const mixHasNext = inMix && mix.index + 1 < mix.items.length;
+        const primaryNextBtn = inMix
+          ? `<button class="btn btn-sm btn-primary" data-action="next-daily-mix">${mixHasNext ? `继续连练下一题 (${mix.index + 2}/${mix.items.length}) →` : '完成本轮智能连练 🎉'}</button>`
+          : (nextEx ? `<button class="btn btn-sm btn-primary" data-action="open-exercise" data-id="${nextEx.id}">继续下一题（${esc(nextEx.code)}）→</button>` : '<button class="btn btn-sm btn-primary" data-action="back-course">返回题单</button>');
         return `
       <div class="panel reference-panel">
         <div class="panel-head"><h3>参考答案</h3><span class="badge badge-ok">订正后解锁</span></div>
@@ -425,7 +446,7 @@ export function renderAttempt() {
         ${state.reference.explain ? `<div class="material-box" style="border-left-color:var(--ok)">${richText(state.reference.explain)}</div>` : ''}
         <div class="row" style="justify-content:flex-end;margin-top:16px">
           <button class="btn btn-sm" data-action="go-nav" data-nav="today">返回学习台</button>
-          ${nextEx ? `<button class="btn btn-sm btn-primary" data-action="open-exercise" data-id="${nextEx.id}">继续下一题（${esc(nextEx.code)}）→</button>` : '<button class="btn btn-sm btn-primary" data-action="back-course">返回题单</button>'}
+          ${primaryNextBtn}
         </div>
       </div>`;
       })() : ''}

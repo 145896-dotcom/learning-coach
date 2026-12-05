@@ -78,6 +78,14 @@ export function renderDraftExerciseEditor({ pe, editing, isDraft }) {
         <div class="material-box">${staffPreviewRichText(editing.material)}</div>
         ${editing.question ? `<p class="small" style="margin:8px 0 0">${staffPreviewRichText(editing.question)}</p>` : ''}
       </div>
+      <div class="panel" style="margin-top:12px;padding:12px 14px;background:var(--surface-2)">
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="tiny muted" style="font-weight:600">🧪 实时试判沙盒：</span>
+          <input type="text" id="ex-try-input" class="grow mono" placeholder="${editing.kind === 'choice' ? '输入选项字母如 A' : editing.kind === 'numeric' ? '输入模拟数值与单位如 9.8 m/s^2' : editing.kind === 'program' ? '输入模拟条件如 score >= 60' : '输入模拟学生作答…'}">
+          <button type="button" class="btn btn-sm" data-action="try-exercise" data-id="${editing.id}">立即试判</button>
+        </div>
+        <div id="ex-try-result" class="tiny muted" style="margin-top:8px">支持直接测试上方刚改完的容差、单位、选项或条件表达式（无需先保存）。</div>
+      </div>
       ${isDraft ? `<div class="row" style="justify-content:flex-end;margin-top:12px">
         <button class="btn btn-primary" data-action="save-exercise" data-id="${editing.id}">保存修改</button>
       </div>` : ''}

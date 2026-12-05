@@ -141,8 +141,26 @@ async function loadDashboardData() {
     loadRetest(),
     loadWeeklyReport(),
     loadAiConfig(),
+    state.libraryLoaded ? Promise.resolve() : loadLibrary(),
   ]);
   if (state.masteryCourse) await loadMasteryDetail(state.masteryCourse);
+}
+
+let cmdkAssetsLoaded = false;
+async function ensureCmdkData() {
+  if (!state.learner) return;
+  const jobs = [];
+  if (!state.libraryLoaded) jobs.push(loadLibrary());
+  if (!cmdkAssetsLoaded) {
+    cmdkAssetsLoaded = true;
+    jobs.push(loadCustomQuestions(), loadAllBookNotes());
+  }
+  if (!jobs.length) return;
+  await Promise.allSettled(jobs);
+  if (state.cmdkOpen) {
+    const list = document.getElementById('cmdk-list');
+    if (list) list.innerHTML = renderCmdkItems();
+  }
 }
 
 function studyFlowDeps() {
@@ -193,8 +211,11 @@ function resetLearnerSessionState() {
   state.cmdkOpen = false;
   state.selectedConfidence = '';
   state.stepCheckResult = null;
+  state.previewResult = null;
   state.personalNote = '';
   state.dailyMix = null;
+  state.flashcards = null;
+  cmdkAssetsLoaded = false;
   state.lab = { open: false, engine: '', mode: '', raw: '', playing: true, step: 0, p1: 50, p2: 50 };
   stopLabCanvas();
   stopHeroWaveCanvas();
@@ -675,7 +696,8 @@ async function openExercise(id) {
   state.summary = null;
   state.selectedConfidence = '';
   state.stepCheckResult = null;
-  state.personalNote = '';
+  state.previewResult = null;
+  state.personalNote = data.personalNote || '';
   state.nav = 'courses';
   state.subview = 'exercise';
   state.railOpen = false;
@@ -722,6 +744,7 @@ root.addEventListener('click', async (event) => {
     state.cmdkIndex = 0;
     render();
     document.getElementById('cmdk-input')?.focus();
+    void ensureCmdkData();
     return;
   }
   if (action === 'close-cmdk') {
@@ -813,6 +836,11 @@ root.addEventListener('click', async (event) => {
     state.nav = el.dataset.nav;
     state.railOpen = false;
     state.focusMode = false;
+    if (state.nav !== 'courses') {
+      state.dailyMix = null;
+      state.reviewItemId = null;
+      state.reviewExerciseTitle = null;
+    }
     if (state.nav === 'today') await loadDashboardData();
     if (state.nav === 'ask') await loadCustomQuestions();
     if (state.nav === 'courses' && state.subview !== 'grid' && !state.course) state.subview = 'grid';
@@ -885,8 +913,8 @@ root.addEventListener('click', async (event) => {
       try { pack = JSON.parse(text); } catch { toast('文件不是合法的 JSON 格式', 'error'); return; }
       const res = await api('/api/student/data/import', { method: 'POST', body: { pack } });
       const imp = res.imported || {};
-      toast(`已恢复：收藏 ${imp.favorites || 0} 条、自带题 ${imp.customQuestions || 0} 道、书架 ${imp.shelf || 0} 本、笔记 ${imp.bookNotes || 0} 条`);
-      await Promise.allSettled([loadFavorites(), loadCustomQuestions(), loadShelf()]);
+      toast(`已恢复：收藏 ${imp.favorites || 0} 条、自带题 ${imp.customQuestions || 0} 道、书架 ${imp.shelf || 0} 本、读书笔记 ${imp.bookNotes || 0} 条、备忘贴 ${imp.exerciseNotes || 0} 条`);
+      await Promise.allSettled([loadFavorites(), loadCustomQuestions(), loadShelf(), loadAllBookNotes(), loadProgress()]);
       render();
     });
     return;
@@ -967,10 +995,13 @@ root.addEventListener('click', async (event) => {
     render();
     return;
   }
-  if (action === 'back-home') { stopExamTimer(); state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; render(); return; }
+  if (action === 'back-home') { stopExamTimer(); state.nav = 'courses'; state.subview = 'grid'; state.course = null; state.exercises = []; state.books = []; state.focusMode = false; state.dailyMix = null; state.reviewItemId = null; state.reviewExerciseTitle = null; render(); return; }
   if (action === 'back-course') {
     stopExamTimer();
     state.focusMode = false;
+    state.dailyMix = null;
+    state.reviewItemId = null;
+    state.reviewExerciseTitle = null;
     if (!state.course) { state.subview = 'grid'; render(); return; }
     if (!state.exercises.length) { await withBusy(el, () => openCourse(state.course)); return; }
     state.nav = 'courses';
@@ -978,7 +1009,7 @@ root.addEventListener('click', async (event) => {
     render();
     return;
   }
-  if (action === 'open-exercise') { state.reviewItemId = null; state.reviewExerciseTitle = null; await withBusy(el, () => openExercise(el.dataset.id)); return; }
+  if (action === 'open-exercise') { state.dailyMix = null; state.reviewItemId = null; state.reviewExerciseTitle = null; await withBusy(el, () => openExercise(el.dataset.id)); return; }
   if (action === 'more-exercises') { state.exerciseLimit += PAGE_SIZE; renderExerciseItems(); return; }
   if (action === 'resume-attempt') { if (el.dataset.id) await withBusy(el, () => openAttempt(el.dataset.id)); return; }
 
@@ -1013,6 +1044,8 @@ root.addEventListener('click', async (event) => {
       });
       state.selectedConfidence = '';
       state.stepCheckResult = null;
+      state.previewResult = null;
+      if (data.personalNote !== undefined) state.personalNote = data.personalNote || '';
       if (data.alreadySubmitted) toast('展示已保存的首次记录');
       else {
         const hitEx = state.exercises.find((item) => item.id === state.exercise.id);
@@ -1222,9 +1255,16 @@ document.addEventListener('keydown', (event) => {
     root.querySelector('[data-action="toggle-lab"]')?.click();
     return;
   }
-  // N 键在解锁参考答案后直接跳至下一未做题
+  // 空格键在翻转闪卡模式下直接翻面
+  if (event.key === ' ' && state.nav === 'progress' && state.flashcards) {
+    event.preventDefault();
+    state.flashcards.flipped = !state.flashcards.flipped;
+    render();
+    return;
+  }
+  // N 键在解锁参考答案后直接跳至连练下一题或下一未做题
   if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey && !event.altKey && state.nav === 'courses' && state.subview === 'attempt' && state.reference) {
-    const nextBtn = root.querySelector('.reference-panel [data-action="open-exercise"]');
+    const nextBtn = root.querySelector('.reference-panel [data-action="next-daily-mix"], .reference-panel [data-action="open-exercise"]');
     if (nextBtn) { event.preventDefault(); nextBtn.click(); }
   }
 });
@@ -1391,7 +1431,10 @@ document.addEventListener('keydown', (event) => {
     state.cmdkQuery = '';
     state.cmdkIndex = 0;
     render();
-    if (state.cmdkOpen) document.getElementById('cmdk-input')?.focus();
+    if (state.cmdkOpen) {
+      document.getElementById('cmdk-input')?.focus();
+      void ensureCmdkData();
+    }
     return;
   }
   if (!state.cmdkOpen) return;

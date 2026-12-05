@@ -36,6 +36,12 @@ function signoffName(user) {
   return `${user.displayName}（${user.username}）`;
 }
 
+/** 草稿或暂停题包内容发生增删改后，自动失效整包签认与质量门快照，防止旧绿灯误导发布。 */
+function invalidatePackMeta(db, packId) {
+  db.prepare("UPDATE pack_versions SET content_hash = NULL, signed_off_by = NULL, signed_off_at = NULL, validation_json = '{}' WHERE id = ?")
+    .run(packId);
+}
+
 /** 题包列表/详情的签认摘要：没有签认记录时不做逐题哈希，避免大课程列表变慢。 */
 export function packSignoffSummary(db, packId) {
   const total = db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(packId).n;
@@ -393,9 +399,129 @@ export default function register(router) {
       maxSort + 1,
     );
     const exId = Number(info.lastInsertRowid);
+    invalidatePackMeta(ctx.db, pack.id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'create_exercise', String(exId), JSON.stringify({ packId: pack.id, code, kind, role }));
     return { exercise: parseExercise(ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(exId)) };
+  });
+
+  // ---- 题包标准 JSON 导出与草稿导入 ----
+  router.get('/api/teacher/packs/:id/export', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    const rows = ctx.db.prepare('SELECT * FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(pack.id);
+    const kcMap = new Map();
+    for (const kr of ctx.db.prepare(`
+      SELECT ek.exercise_id, k.code AS kp_code, ek.weight, ek.rubric_key
+      FROM exercise_kc ek JOIN knowledge_points k ON k.id = ek.kp_id
+      JOIN exercises e ON e.id = ek.exercise_id WHERE e.pack_version_id = ?
+    `).all(pack.id)) {
+      if (!kcMap.has(kr.exercise_id)) kcMap.set(kr.exercise_id, []);
+      kcMap.get(kr.exercise_id).push({ kpCode: kr.kp_code, weight: kr.weight, rubricKey: kr.rubric_key });
+    }
+    const payload = {
+      schemaVersion: 1,
+      exportedAt: nowIso(),
+      course: pack.course_id,
+      versionNo: pack.version_no,
+      label: pack.label,
+      exercises: rows.map((r) => {
+        const parsed = parseExercise(r);
+        return {
+          code: r.code,
+          role: r.role,
+          kind: r.kind,
+          title: r.title,
+          material: r.material || '',
+          question: r.question || '',
+          requirement: r.requirement || '',
+          commentary: r.commentary || '',
+          pairCode: r.pair_code || '',
+          sortOrder: r.sort_order,
+          rubric: parsed.rubric,
+          hints: parsed.hints,
+          checker: parsed.checker,
+          kps: kcMap.get(r.id) || [],
+        };
+      }),
+    };
+    ctx.res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-disposition': `attachment; filename="pack-${pack.course_id}-v${pack.version_no}.json"`,
+      'cache-control': 'no-store',
+    });
+    ctx.res.end(JSON.stringify(payload, null, 2));
+    return null;
+  });
+
+  router.post('/api/teacher/packs/:id/import-exercises', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const pack = packRow(ctx.db, ctx.params.id);
+    requireCourseAccess(user, pack.course_id);
+    if (pack.status !== 'draft') throw new HttpError(409, 'immutable', '只能导入到草稿版本；请先新建草稿版本');
+    const rawList = Array.isArray(ctx.body?.exercises) ? ctx.body.exercises : (Array.isArray(ctx.body?.pack?.exercises) ? ctx.body.pack.exercises : null);
+    if (!rawList || rawList.length === 0) throw new HttpError(400, 'empty_import', 'JSON 中缺少 exercises 题目数组');
+    if (rawList.length > 300) throw new HttpError(400, 'too_many', '单次最多导入 300 道题目');
+    const replace = Boolean(ctx.body?.replace);
+    const allowedKinds = new Set(['choice', 'numeric', 'program', 'english', 'open']);
+    const kpByCode = new Map(
+      ctx.db.prepare('SELECT id, code FROM knowledge_points WHERE course_id = ?').all(pack.course_id).map((k) => [k.code, k.id]),
+    );
+    const stats = transaction(ctx.db, (db) => {
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+      let maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id)?.n || 0;
+      for (const item of rawList) {
+        const code = String(item?.code || '').trim().toUpperCase();
+        const title = String(item?.title || '').trim();
+        const question = String(item?.question || '').trim();
+        if (!code || !title || !question) { skipped += 1; continue; }
+        const role = item?.role === 'retest' ? 'retest' : 'training';
+        const kind = allowedKinds.has(item?.kind) ? item.kind : 'choice';
+        const material = String(item?.material || '').trim();
+        const requirement = String(item?.requirement || '').trim();
+        const commentary = String(item?.commentary || '').trim();
+        const pairCode = String(item?.pairCode || '').trim();
+        const rubricJson = JSON.stringify(item?.rubric && typeof item.rubric === 'object' ? item.rubric : { items: [{ key: 'k', label: '核心判断准确' }], passAll: true });
+        const hintsJson = JSON.stringify(item?.hints && typeof item.hints === 'object' ? item.hints : {});
+        const checkerJson = JSON.stringify(item?.checker && typeof item.checker === 'object' ? item.checker : { kind });
+        const existing = db.prepare('SELECT id FROM exercises WHERE pack_version_id = ? AND code = ?').get(pack.id, code);
+        let exId;
+        if (existing) {
+          if (!replace) { skipped += 1; continue; }
+          db.prepare(`
+            UPDATE exercises SET role = ?, kind = ?, title = ?, material = ?, question = ?, requirement = ?,
+              rubric_json = ?, hints_json = ?, commentary = ?, checker_json = ?, pair_code = ?
+            WHERE id = ?
+          `).run(role, kind, title, material, question, requirement, rubricJson, hintsJson, commentary, checkerJson, pairCode, existing.id);
+          exId = existing.id;
+          updated += 1;
+        } else {
+          maxSort += 1;
+          const info = db.prepare(`
+            INSERT INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, ?)
+          `).run(pack.id, code, role, kind, title, material, question, requirement, rubricJson, hintsJson, commentary, checkerJson, pairCode, maxSort);
+          exId = Number(info.lastInsertRowid);
+          added += 1;
+        }
+        if (Array.isArray(item?.kps)) {
+          for (const tag of item.kps) {
+            const kpId = kpByCode.get(String(tag?.kpCode || ''));
+            if (!kpId) continue;
+            db.prepare('INSERT OR REPLACE INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)')
+              .run(exId, kpId, Number(tag?.weight) || 0, String(tag?.rubricKey || ''));
+          }
+        }
+      }
+      if (added > 0 || updated > 0) invalidatePackMeta(db, pack.id);
+      return { added, updated, skipped };
+    });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'import_pack_exercises', String(pack.id), JSON.stringify({ ...stats, replace }));
+    return { ok: true, packId: pack.id, ...stats };
   });
 
   // ---- AI 自动生成变式题审阅与一键采纳转正 ----
@@ -516,9 +642,30 @@ export default function register(router) {
     if (!updates.length) return { ok: true, unchanged: true };
     values.push(row.id);
     ctx.db.prepare(`UPDATE exercises SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+    invalidatePackMeta(ctx.db, row.pack_version_id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'edit_exercise', String(row.id), JSON.stringify({ fields: Object.keys(ctx.body || {}) }));
     return { exercise: parseExercise(ctx.db.prepare('SELECT * FROM exercises WHERE id = ?').get(row.id)) };
+  });
+
+  // ---- 教师草稿实时试判沙盒（验证数值容差/单位/程序表达式与选项配置） ----
+  router.post('/api/teacher/exercises/:id/try', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const row = ctx.db.prepare('SELECT e.*, p.course_id AS course_code FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?')
+      .get(Number(ctx.params.id));
+    if (!row) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    requireCourseAccess(user, row.course_code);
+    const parsed = parseExercise(row);
+    const checkerOverride = ctx.body?.checker && typeof ctx.body.checker === 'object' ? ctx.body.checker : null;
+    const targetEx = checkerOverride ? { ...parsed, checker: { ...parsed.checker, ...checkerOverride } } : parsed;
+    const body = String(ctx.body?.body ?? '');
+    const assessment = assess(targetEx, body);
+    return {
+      verdict: assessment.verdict,
+      kind: assessment.kind,
+      findings: (assessment.findings || []).map((f) => f.message),
+      detail: assessment.detail || {},
+    };
   });
 
   router.delete('/api/teacher/exercises/:id', async (ctx) => {
@@ -531,6 +678,7 @@ export default function register(router) {
     ctx.db.prepare('DELETE FROM signoff_items WHERE exercise_id = ?').run(row.id);
     ctx.db.prepare('DELETE FROM exercise_kc WHERE exercise_id = ?').run(row.id);
     ctx.db.prepare('DELETE FROM exercises WHERE id = ?').run(row.id);
+    invalidatePackMeta(ctx.db, row.pack_version_id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'delete_exercise', String(row.id), JSON.stringify({ packId: row.pack_version_id, code: row.code }));
     return { ok: true, deletedId: row.id, code: row.code };

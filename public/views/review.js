@@ -71,10 +71,16 @@ export function renderRetestView() {
       ${r.nextRollingAt ? `<div class="tiny muted" style="margin-top:8px">下一轮开放时间 ${fmtTime(r.nextRollingAt)}</div>` : ''}
       ${renderExistingRetestItems(existingItems)}`;
   } else if (!r.open) {
+    const delayH = Number(r.delayHours || 48);
+    const leftMs = r.dueAt ? Math.max(0, new Date(r.dueAt).getTime() - Date.now()) : 0;
+    const totalMs = Math.max(1, delayH * 3600_000);
+    const pct = r.dueAt ? Math.max(4, Math.min(100, Math.round(((totalMs - leftMs) / totalMs) * 100))) : 0;
+    const elapsedH = r.dueAt ? Math.max(0, Math.min(delayH, Math.round((totalMs - leftMs) / 3600_000))) : 0;
     cardBody = `
       <div class="notice notice-warn">
         <strong>${esc(r.reason)}</strong> · 应测时刻：${fmtTime(r.dueAt)}
         ${r.lateUntil ? `<br><span class="tiny muted">迟测窗口截止：${fmtTime(r.lateUntil)}</span>` : ''}
+        ${r.dueAt && leftMs > 0 ? `<div style="margin-top:8px"><div class="tiny muted" style="margin-bottom:4px">记忆留存冷却进度：已沉淀 ${elapsedH}h / ${delayH}h（${pct}%）</div><div class="course-progress-bar"><i style="width:${pct}%"></i></div></div>` : ''}
       </div>`;
   } else {
     const items = Array.isArray(r.exercises) && r.exercises.length > 0 ? r.exercises : (r.exercise ? [r.exercise] : []);
@@ -289,7 +295,7 @@ export function renderPrivacyView() {
       <a class="btn" href="/api/student/export" target="_blank" rel="noopener">下载 JSON</a>
     </div>
     <div class="row" style="justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-      <div><div class="small"><strong>导入恢复学习包（跨设备迁移）</strong></div><div class="tiny muted">选择之前导出的 JSON，恢复自查收藏、自带题与读书笔记（为守住评估口径，不导入复测成绩）。</div></div>
+      <div><div class="small"><strong>导入恢复学习包（跨设备迁移）</strong></div><div class="tiny muted">选择之前导出的 JSON，恢复自查收藏、自带题、书架、读书笔记与随题备忘贴（为守住评估口径，不导入复测成绩）。</div></div>
       <div class="row tight">
         <input type="file" id="import-pack-file" accept=".json,application/json" style="max-width:210px">
         <button class="btn btn-sm" data-action="import-study-pack">导入恢复</button>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lc-shell-v13';
+const CACHE_NAME = 'lc-shell-v15';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -17,6 +17,18 @@ const SHELL_ASSETS = [
   '/lib/theme.js',
   '/lib/motion.js',
   '/lib/interactive-lab.js',
+  '/views/today.js',
+  '/views/courses.js',
+  '/views/library.js',
+  '/views/mastery.js',
+  '/views/review.js',
+  '/views/ai-config.js',
+  '/views/ask.js',
+  '/actions/lab-actions.js',
+  '/actions/ai-actions.js',
+  '/actions/study-flow-actions.js',
+  '/staff/helpers.js',
+  '/staff/panels.js',
   '/vendor/katex/katex.min.css',
   '/vendor/katex/katex.min.js',
 ];

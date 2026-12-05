@@ -1,5 +1,5 @@
 // 动态沙盒、草稿附入、费曼反讲与全局快捷键弹窗控制器（从 app.js 拆分）
-import { state, api, toast, getDraft, setDraft } from '../lib/core.js';
+import { state, api, toast, getDraft, setDraft, ensureShareConsent } from '../lib/core.js';
 import { openLabFromTrigger, stopLabCanvas, LAB_ENGINES } from '../lib/interactive-lab.js';
 
 let pomoTimer = null;
@@ -259,11 +259,116 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
     if (!exId) return true;
     const note = document.getElementById('ex-personal-note')?.value.trim() || '';
     await withBusy(el, async () => {
+      if (!(await ensureShareConsent('保存随题考前备忘贴'))) return;
       const res = await api(`/api/student/exercise/${exId}/note`, { method: 'PUT', body: { note } });
       state.personalNote = res.note || '';
+      for (const c of (state.progress || [])) {
+        for (const it of (c.items || [])) {
+          if (Number(it.exerciseId) === exId) it.personalNote = state.personalNote;
+        }
+      }
       toast(state.personalNote ? '随题备忘贴已保存' : '随题备忘贴已清空');
       render();
     });
+    return true;
+  }
+  if (action === 'preview-first') {
+    const ex = state.exercise;
+    if (!ex) return true;
+    const isChoice = Array.isArray(ex.options) && ex.options.length > 0;
+    const body = isChoice
+      ? (document.querySelector('input[name="choice"]:checked')?.value || '')
+      : (document.getElementById('first-body')?.value || '');
+    if (!body.trim()) { toast(isChoice ? '请先选一项再试做' : '请先写下你的尝试再试做', 'error'); return true; }
+    await withBusy(el, async () => {
+      const res = await api('/api/student/preview', { method: 'POST', body: { exerciseId: ex.id, body } });
+      state.previewResult = { exerciseId: ex.id, ...res };
+      toast('已完成本机规则试算（未保存至服务器）');
+      render();
+    });
+    return true;
+  }
+  if (action === 'set-weekly-goal') {
+    const goal = Number(el.dataset.goal);
+    if ([5, 10, 20].includes(goal)) {
+      state.weeklyGoal = goal;
+      try { localStorage.setItem('lc_weekly_goal', String(goal)); } catch { /* ignore */ }
+      toast(`每周练习目标已设为 ${goal} 题`);
+      render();
+    }
+    return true;
+  }
+  if (action === 'start-flashcards') {
+    const tagFilter = state.progressTagFilter || 'all';
+    const tagLabels = {
+      scope_missed: '审题漏限定词',
+      concept_confused: '概念公式记混',
+      boundary_missed: '临界值漏检',
+      calc_typo: '计算或拼写笔误',
+    };
+    const queue = [];
+    for (const c of (state.progress || [])) {
+      for (const it of (c.items || [])) {
+        const hit = tagFilter === 'all'
+          ? (Boolean(it.personalNote) || Boolean(it.errorTag) || it.first?.verdict === 'deny' || it.corrections > 0)
+          : tagFilter === 'mistakes'
+            ? (Boolean(it.errorTag) || it.first?.verdict === 'deny' || it.corrections > 0)
+            : tagFilter === 'overconfident'
+              ? (it.first?.confidence === 'sure' && it.first?.verdict === 'deny')
+              : (it.errorTag === tagFilter);
+        if (!hit) continue;
+        queue.push({
+          exerciseId: it.exerciseId,
+          attemptId: it.first?.id || null,
+          courseName: c.name,
+          code: it.code,
+          title: it.title,
+          errorLabel: it.errorTag ? (tagLabels[it.errorTag] || '') : '',
+          overconfident: Boolean(it.first?.confidence === 'sure' && it.first?.verdict === 'deny'),
+          personalNote: it.personalNote || '',
+          lastCorrection: it.lastCorrection || '',
+        });
+      }
+    }
+    if (!queue.length) {
+      toast('当前筛选下暂无错题或备忘贴可生成闪卡，试着先做几道题或切换筛选', 'error');
+      return true;
+    }
+    state.flashcards = { queue, flipped: false, passed: 0, total: queue.length };
+    render();
+    return true;
+  }
+  if (action === 'flashcard-flip') {
+    if (state.flashcards) { state.flashcards.flipped = !state.flashcards.flipped; render(); }
+    return true;
+  }
+  if (action === 'flashcard-pass') {
+    const fc = state.flashcards;
+    if (fc && fc.queue.length) {
+      fc.queue.shift();
+      fc.passed = (fc.passed || 0) + 1;
+      fc.flipped = false;
+      if (!fc.queue.length) {
+        state.flashcards = null;
+        toast('太棒了！本轮考前翻转闪卡已全部过关！');
+      }
+      render();
+    }
+    return true;
+  }
+  if (action === 'flashcard-again') {
+    const fc = state.flashcards;
+    if (fc && fc.queue.length) {
+      const cur = fc.queue.shift();
+      fc.queue.push(cur);
+      fc.flipped = false;
+      render();
+    }
+    return true;
+  }
+  if (action === 'close-flashcards') {
+    state.flashcards = null;
+    render();
     return true;
   }
   if (action === 'attach-scratchpad') {

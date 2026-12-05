@@ -1,4 +1,4 @@
-import { HttpError, Router, clearCookie, clientIpHash, parseCookies, readJson, resolveStatic, sendJson, serveStatic } from './http.mjs';
+import { HttpError, Router, clearCookie, clientIpHash, parseCookies, readJson, resolveStatic, safeParseUrl, sendJson, serveStatic } from './http.mjs';
 import { userFromToken } from './auth.mjs';
 import { nowIso } from './db.mjs';
 import { LEARNER_COOKIE, verifyLearnerCookie } from './domain/learner-session.mjs';
@@ -60,8 +60,7 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
     bucket.count += 1;
     return bucket.count <= limit;
   }
-  async function buildContext(req, res) {
-    const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+  async function buildContext(req, res, url) {
     const cookies = parseCookies(req);
     const token = cookies.lc_session || null;
     const user = userFromToken(db, token);
@@ -108,11 +107,14 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
     const started = Date.now();
     for (const [key, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(key, value);
     const method = req.method.toUpperCase();
-    const isApi = req.url.startsWith('/api/');
     const ip = clientIpHash(req, { trustProxy: Boolean(appConfig.trustProxy) });
 
     try {
-      if (req.url === '/healthz') {
+      const parsedUrl = safeParseUrl(req.url, req.headers.host);
+      const pathname = parsedUrl.pathname;
+      const isApi = pathname.startsWith('/api/');
+
+      if (pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) {
         sendJson(res, 200, {
           ok: true,
           mode: appConfig.mode,
@@ -154,14 +156,14 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
       }
 
       if (!isApi && (method === 'GET' || method === 'HEAD')) {
-        const abs = resolveStatic(new URL(req.url, 'http://localhost').pathname);
+        const abs = resolveStatic(pathname);
         if (abs && serveStatic(req, res, abs)) return;
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
         res.end('页面不存在');
         return;
       }
 
-      const ctx = await buildContext(req, res);
+      const ctx = await buildContext(req, res, parsedUrl);
       const matched = router.match(method, ctx.pathname);
       if (!matched) throw new HttpError(404, 'not_found', `没有这个接口：${method} ${ctx.pathname}`);
       if (!matched.route) throw new HttpError(405, 'method_not_allowed', `该地址不支持 ${method}`);

@@ -11,7 +11,11 @@ export function renderAskView() {
       <h1>问自己的一道题</h1>
       <p>把课本或作业里卡住的题粘贴进来，并写下你的初步思路；AI 老师不会直接给答案，而是一步步追问带你把题做出来。</p>
     </div>
-    ${active ? '<button class="btn btn-sm" data-action="ask-new">+ 提一道新题</button>' : ''}
+    ${active ? `<div class="row tight">
+      <button class="btn btn-sm" data-action="ask-export-md" data-id="${active.id}">导出 Markdown</button>
+      <button class="btn btn-sm btn-ghost" data-action="ask-delete" data-id="${active.id}">删除此题</button>
+      <button class="btn btn-sm" data-action="ask-new">+ 提一道新题</button>
+    </div>` : ''}
   </div>
 
   ${active ? `
