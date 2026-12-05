@@ -118,15 +118,22 @@ $Wsh = New-Object -ComObject WScript.Shell
 $DesktopDir = [Environment]::GetFolderPath('Desktop')
 $LaunchVbs = Join-Path $RootDir 'scripts\launch-app.vbs'
 $DesktopLnk = Join-Path $DesktopDir '学习陪练.lnk'
+$CustomIco = Join-Path $RootDir 'public\app-icon.ico'
+$IconLoc = if (Test-Path $CustomIco) { "$CustomIco,0" } else { "$env:SystemRoot\System32\shell32.dll,220" }
 
 $Shortcut = $Wsh.CreateShortcut($DesktopLnk)
 $Shortcut.TargetPath = 'wscript.exe'
 $Shortcut.Arguments = "`"$LaunchVbs`""
 $Shortcut.WorkingDirectory = $RootDir
 $Shortcut.Description = '学习陪练 · 多学科 AI 导师工作台（免黑框一键启动）'
-$Shortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,220"
+$Shortcut.IconLocation = $IconLoc
 $Shortcut.Save()
-Write-Host "  已创建桌面快捷方式：$DesktopLnk" -ForegroundColor Green
+Write-Host "  已创建桌面快捷方式（含专属高清图标）：$DesktopLnk" -ForegroundColor Green
+
+try {
+  Add-Type -Namespace Win32 -Name ShellNotify -MemberDefinition '[System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int wEventId, int uFlags, System.IntPtr dwItem1, System.IntPtr dwItem2);' -ErrorAction SilentlyContinue
+  [Win32.ShellNotify]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+} catch { }
 
 $wantAutoStart = $AutoStart.IsPresent
 if (-not $wantAutoStart -and -not $SkipAutoStartPrompt) {
@@ -143,6 +150,7 @@ if ($wantAutoStart) {
   $AutoShortcut.Arguments = "`"$HiddenVbs`""
   $AutoShortcut.WorkingDirectory = $RootDir
   $AutoShortcut.Description = '学习陪练后台服务开机自启动'
+  $AutoShortcut.IconLocation = $IconLoc
   $AutoShortcut.Save()
   Write-Host "  已开启开机后台自启动：$StartupLnk" -ForegroundColor Green
 }
