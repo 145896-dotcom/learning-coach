@@ -1,4 +1,5 @@
 node_modules/
+runtime/
 data/*.db
 data/*.db-*
 data/demo-credentials.txt

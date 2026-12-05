@@ -9,13 +9,18 @@ echo   ==========================================
 echo   纯本地零外网依赖运行，中国大陆网络无需任何代理。
 echo.
 
-where node >nul 2>nul
-if errorlevel 1 goto nonode
+set "NODE_BIN="
+if exist "%~dp0runtime\node\node.exe" set "NODE_BIN=%~dp0runtime\node\node.exe"
+if not defined NODE_BIN (
+  where node >nul 2>nul
+  if not errorlevel 1 set "NODE_BIN=node"
+)
+if not defined NODE_BIN goto nonode
 
-for /f "delims=" %%v in ('node -v') do set "NODEVER=%%v"
+for /f "delims=" %%v in ('"%NODE_BIN%" -v') do set "NODEVER=%%v"
 echo   检测到 Node %NODEVER%
 
-node -e "var v=process.versions.node.split(String.fromCharCode(46)).map(Number);if(v[0]>22||(v[0]===22&&v[1]>=5))process.exit(0);process.exit(1)"
+"%NODE_BIN%" -e "var v=process.versions.node.split(String.fromCharCode(46)).map(Number);if(v[0]>22||(v[0]===22&&v[1]>=5))process.exit(0);process.exit(1)"
 if errorlevel 1 goto oldnode
 
 rem 若用户在环境中配置了 HTTP_PROXY / HTTPS_PROXY，让 Node 24 原生 fetch 自动遵循代理
@@ -25,13 +30,13 @@ echo   请在浏览器打开：http://127.0.0.1:5178
 echo   教师端：http://127.0.0.1:5178/staff.html  ·  运维台：http://127.0.0.1:5178/ops.html
 echo   关闭本窗口即可停止服务。
 echo.
-node src\server.mjs
+"%NODE_BIN%" src\server.mjs
 goto done
 
 :nonode
-echo   [错误] 未检测到 Node.js（需要 22.5+，推荐 24 LTS）。
-echo   中国大陆高速镜像下载：https://npmmirror.com/mirrors/node/latest-v24.x/
-echo   官网下载：https://nodejs.org/
+echo   [提示] 本机尚未安装 Node.js（需要 22.5+）。
+echo   直接双击根目录的 setup.cmd 即可自动从国内镜像下载便携版 Node.js 24 并创建桌面快捷方式！
+echo   或手动下载：https://npmmirror.com/mirrors/node/latest-v24.x/
 echo.
 pause
 exit /b 1

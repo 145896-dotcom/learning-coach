@@ -1,0 +1,161 @@
+﻿param(
+  [switch]$NoLaunch,
+  [switch]$AutoStart,
+  [switch]$SkipAutoStartPrompt
+)
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$RootDir = Split-Path -Parent $PSScriptRoot
+$RuntimeDir = Join-Path $RootDir 'runtime\node'
+$PortableNode = Join-Path $RuntimeDir 'node.exe'
+
+function Test-NodeVersion([string]$NodeExe) {
+  if (-not $NodeExe) { return $false }
+  try {
+    $ver = (& $NodeExe -v 2>$null).Trim()
+    if ($ver -match '^v(\d+)\.(\d+)\.') {
+      $major = [int]$Matches[1]
+      $minor = [int]$Matches[2]
+      return ($major -gt 22) -or ($major -eq 22 -and $minor -ge 5)
+    }
+  } catch { }
+  return $false
+}
+
+function Install-PortableNode {
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -match 'ARM64') { 'win-arm64' } else { 'win-x64' }
+  $mirrors = @(
+    'https://npmmirror.com/mirrors/node/latest-v24.x',
+    'https://nodejs.org/dist/latest-v24.x'
+  )
+
+  $zipName = $null
+  $downloadUrl = $null
+  foreach ($base in $mirrors) {
+    try {
+      Write-Host "  正在从镜像查询 Node.js 24 便携版：$base ..." -ForegroundColor Cyan
+      $resp = Invoke-WebRequest -Uri "$base/SHASUMS256.txt" -UseBasicParsing -TimeoutSec 15
+      $m = [regex]::Match($resp.Content, "(node-v24\.\d+\.\d+-$arch\.zip)")
+      if ($m.Success) {
+        $zipName = $m.Groups[1].Value
+        $downloadUrl = "$base/$zipName"
+        break
+      }
+    } catch {
+      Write-Host "  镜像暂不可达，切换下一个源..." -ForegroundColor Yellow
+    }
+  }
+
+  if (-not $downloadUrl) {
+    throw "无法获取 Node.js 24 便携版下载地址，请检查网络连接或手动访问 https://npmmirror.com/mirrors/node/latest-v24.x/"
+  }
+
+  $tmpDir = Join-Path $env:TEMP ("lc-node-" + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+  $zipPath = Join-Path $tmpDir $zipName
+  try {
+    Write-Host "  正在下载 $zipName（免安装便携版，约 30MB）..." -ForegroundColor Cyan
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 180
+    Write-Host "  正在解压到项目运行目录 runtime\node ..." -ForegroundColor Cyan
+    $extractDir = Join-Path $tmpDir 'extracted'
+    Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+    $inner = Get-ChildItem -Path $extractDir -Directory | Select-Object -First 1
+    if (-not $inner) { throw "解压后的 Node.js 目录结构异常" }
+    if (Test-Path $RuntimeDir) { Remove-Item -Recurse -Force $RuntimeDir }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $RuntimeDir) | Out-Null
+    Move-Item -Path $inner.FullName -Destination $RuntimeDir
+  } finally {
+    Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue
+  }
+
+  if (-not (Test-Path $PortableNode)) {
+    throw "便携版 Node.js 安装未完成，未找到 $PortableNode"
+  }
+  Write-Host "  便携版 Node.js 安装完成：$(& $PortableNode -v)" -ForegroundColor Green
+  return $PortableNode
+}
+
+Write-Host ""
+Write-Host "[1/4] 检测 Node.js 运行环境..." -ForegroundColor Cyan
+$NodeExe = $null
+if ((Test-Path $PortableNode) -and (Test-NodeVersion $PortableNode)) {
+  $NodeExe = $PortableNode
+  Write-Host "  已找到项目便携版 Node.js：$(& $NodeExe -v)" -ForegroundColor Green
+} else {
+  $sysCmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($sysCmd -and (Test-NodeVersion $sysCmd.Source)) {
+    $NodeExe = $sysCmd.Source
+    Write-Host "  已找到本机 Node.js：$(& $NodeExe -v)（$NodeExe）" -ForegroundColor Green
+  } else {
+    Write-Host "  未检测到 Node.js 22.5+，正在自动配置便携版 Node.js 24（无需管理员权限）..." -ForegroundColor Yellow
+    $NodeExe = Install-PortableNode
+  }
+}
+
+Write-Host ""
+Write-Host "[2/4] 初始化本地数据库与 17 门课程演示题库..." -ForegroundColor Cyan
+$DbPath = Join-Path $RootDir 'data\learning-coach.db'
+Push-Location $RootDir
+try {
+  if (-not (Test-Path $DbPath)) {
+    & $NodeExe "src\scripts\seed.mjs"
+    if ($LASTEXITCODE -ne 0) { throw "初始化题库失败" }
+    & $NodeExe "src\scripts\seed-kcs.mjs"
+    if ($LASTEXITCODE -ne 0) { throw "初始化知识点失败" }
+    Write-Host "  数据库与知识点初始化完成。" -ForegroundColor Green
+  } else {
+    Write-Host "  检测到已有数据库 data\learning-coach.db，保留现有学习记录。" -ForegroundColor Green
+  }
+} finally {
+  Pop-Location
+}
+
+Write-Host ""
+Write-Host "[3/4] 在桌面创建「学习陪练」无黑框快捷方式..." -ForegroundColor Cyan
+$Wsh = New-Object -ComObject WScript.Shell
+$DesktopDir = [Environment]::GetFolderPath('Desktop')
+$LaunchVbs = Join-Path $RootDir 'scripts\launch-app.vbs'
+$DesktopLnk = Join-Path $DesktopDir '学习陪练.lnk'
+
+$Shortcut = $Wsh.CreateShortcut($DesktopLnk)
+$Shortcut.TargetPath = 'wscript.exe'
+$Shortcut.Arguments = "`"$LaunchVbs`""
+$Shortcut.WorkingDirectory = $RootDir
+$Shortcut.Description = '学习陪练 · 多学科 AI 导师工作台（免黑框一键启动）'
+$Shortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,220"
+$Shortcut.Save()
+Write-Host "  已创建桌面快捷方式：$DesktopLnk" -ForegroundColor Green
+
+$wantAutoStart = $AutoStart.IsPresent
+if (-not $wantAutoStart -and -not $SkipAutoStartPrompt) {
+  $ans = Read-Host "  是否同时设置「开机自动在后台启动服务」？输入 Y 开启，直接回车跳过"
+  if ($ans -match '^[Yy]$') { $wantAutoStart = $true }
+}
+
+if ($wantAutoStart) {
+  $StartupDir = [Environment]::GetFolderPath('Startup')
+  $HiddenVbs = Join-Path $RootDir 'scripts\start-hidden.vbs'
+  $StartupLnk = Join-Path $StartupDir 'LearningCoach-Server.lnk'
+  $AutoShortcut = $Wsh.CreateShortcut($StartupLnk)
+  $AutoShortcut.TargetPath = 'wscript.exe'
+  $AutoShortcut.Arguments = "`"$HiddenVbs`""
+  $AutoShortcut.WorkingDirectory = $RootDir
+  $AutoShortcut.Description = '学习陪练后台服务开机自启动'
+  $AutoShortcut.Save()
+  Write-Host "  已开启开机后台自启动：$StartupLnk" -ForegroundColor Green
+}
+
+Write-Host ""
+Write-Host "[4/4] 配置全部完成！" -ForegroundColor Green
+Write-Host "  学生端：http://127.0.0.1:5178/"
+Write-Host "  教师端：http://127.0.0.1:5178/staff.html（演示口令见 data\demo-credentials.txt）"
+Write-Host "  运维台：http://127.0.0.1:5178/ops.html"
+Write-Host "  以后直接双击桌面「学习陪练」图标即可打开！"
+
+if (-not $NoLaunch) {
+  Write-Host ""
+  Write-Host "  正在静默启动服务并打开浏览器..." -ForegroundColor Cyan
+  Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$LaunchVbs`"" -WorkingDirectory $RootDir
+}
