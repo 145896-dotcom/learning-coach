@@ -689,6 +689,7 @@ function renderCoursePanel(courses, detail) {
                 <td>${ex.signed ? '<span class="badge badge-ok">已签认</span>' : '<span class="badge badge-neutral">待签认</span>'}</td>
                 <td class="nowrap">
                   <button class="btn btn-sm" data-action="edit-exercise" data-id="${ex.id}">${isDraft ? '编辑' : '查看'}</button>
+                  ${isDraft ? `<button class="btn btn-xs btn-ghost" data-action="move-exercise" data-dir="up" data-id="${ex.id}" title="上移顺序">↑</button><button class="btn btn-xs btn-ghost" data-action="move-exercise" data-dir="down" data-id="${ex.id}" title="下移顺序">↓</button>` : ''}
                   ${isDraft ? `<button class="btn btn-sm btn-ghost" data-action="duplicate-exercise" data-id="${ex.id}">克隆</button>` : ''}
                   ${isDraft && !ex.signed ? `<button class="btn btn-sm btn-ghost" data-action="signoff-one" data-pack="${pe.pack.id}" data-id="${ex.id}">签认</button>` : ''}
                   ${isDraft ? `<button class="btn btn-sm btn-ghost" data-action="delete-exercise" data-id="${ex.id}" data-code="${esc(ex.code)}">删除</button>` : ''}
@@ -995,6 +996,20 @@ root.addEventListener('click', async (event) => {
     const url = el.dataset.url || '';
     if (!url) return;
     navigator.clipboard?.writeText(url).then(() => toast('已复制课堂访问链接')).catch(() => toast(url));
+    return;
+  }
+  if (action === 'move-exercise') {
+    const id = Number(el.dataset.id);
+    const direction = el.dataset.dir === 'down' ? 'down' : 'up';
+    try {
+      const d = await api(`/api/teacher/exercises/${id}/move`, { method: 'POST', body: { direction } });
+      if (d.moved) {
+        toast(direction === 'up' ? '已上移题目顺序' : '已下移题目顺序');
+        await loadCourse();
+      } else {
+        toast(direction === 'up' ? '已是第一题' : '已是最后一题');
+      }
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'duplicate-exercise') {

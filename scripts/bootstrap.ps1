@@ -32,14 +32,16 @@ function Install-PortableNode {
   )
 
   $zipName = $null
+  $expectedSha = $null
   $downloadUrl = $null
   foreach ($base in $mirrors) {
     try {
       Write-Host "  正在从镜像查询 Node.js 24 便携版：$base ..." -ForegroundColor Cyan
       $resp = Invoke-WebRequest -Uri "$base/SHASUMS256.txt" -UseBasicParsing -TimeoutSec 15
-      $m = [regex]::Match($resp.Content, "(node-v24\.\d+\.\d+-$arch\.zip)")
+      $m = [regex]::Match($resp.Content, "([0-9a-fA-F]{64})\s+(node-v24\.\d+\.\d+-$arch\.zip)")
       if ($m.Success) {
-        $zipName = $m.Groups[1].Value
+        $expectedSha = $m.Groups[1].Value.ToLower()
+        $zipName = $m.Groups[2].Value
         $downloadUrl = "$base/$zipName"
         break
       }
@@ -58,6 +60,11 @@ function Install-PortableNode {
   try {
     Write-Host "  正在下载 $zipName（免安装便携版，约 30MB）..." -ForegroundColor Cyan
     Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 180
+    $actualSha = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+    if ($expectedSha -and $actualSha -ne $expectedSha) {
+      throw "便携版 Node.js SHA-256 完整性校验失败（预期 $expectedSha，实际 $actualSha），已中止解压以防文件损坏或被篡改"
+    }
+    Write-Host "  ✓ 官方 SHA-256 完整性校验通过" -ForegroundColor Green
     Write-Host "  正在解压到项目运行目录 runtime\node ..." -ForegroundColor Cyan
     $extractDir = Join-Path $tmpDir 'extracted'
     Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
@@ -155,11 +162,19 @@ if ($wantAutoStart) {
   Write-Host "  已开启开机后台自启动：$StartupLnk" -ForegroundColor Green
 }
 
+$DisplayPort = '5178'
+$EnvFile = Join-Path $RootDir '.env'
+if (Test-Path $EnvFile) {
+  foreach ($ln in (Get-Content -Path $EnvFile -ErrorAction SilentlyContinue)) {
+    if ($ln -match '^\s*PORT\s*=\s*(\d+)\s*$') { $DisplayPort = $Matches[1]; break }
+  }
+}
+
 Write-Host ""
 Write-Host "[4/4] 配置全部完成！" -ForegroundColor Green
-Write-Host "  学生端：http://127.0.0.1:5178/"
-Write-Host "  教师端：http://127.0.0.1:5178/staff.html（演示口令见 data\demo-credentials.txt）"
-Write-Host "  运维台：http://127.0.0.1:5178/ops.html"
+Write-Host "  学生端：http://127.0.0.1:$DisplayPort/"
+Write-Host "  教师端：http://127.0.0.1:$DisplayPort/staff.html（演示口令见 data\demo-credentials.txt）"
+Write-Host "  运维台：http://127.0.0.1:$DisplayPort/ops.html"
 Write-Host "  以后直接双击桌面「学习陪练」图标即可打开！"
 
 if (-not $NoLaunch) {

@@ -395,7 +395,9 @@ export default function register(router) {
         : kind === 'program'
           ? { kind: 'program', fields: ['x'], expected: 'x >= 0' }
           : { kind };
-    const checker = ctx.body?.checker && typeof ctx.body.checker === 'object' ? ctx.body.checker : defaultChecker;
+    const checker = ctx.body?.checker && typeof ctx.body.checker === 'object'
+      ? { ...ctx.body.checker, kind: ctx.body.checker.kind || kind }
+      : defaultChecker;
     const rubric = ctx.body?.rubric && typeof ctx.body.rubric === 'object'
       ? ctx.body.rubric
       : { items: [{ key: 'k', label: '核心判断准确' }], passAll: true };
@@ -504,7 +506,11 @@ export default function register(router) {
         const pairCode = String(item?.pairCode || '').trim();
         const rubricJson = JSON.stringify(item?.rubric && typeof item.rubric === 'object' ? item.rubric : { items: [{ key: 'k', label: '核心判断准确' }], passAll: true });
         const hintsJson = JSON.stringify(item?.hints && typeof item.hints === 'object' ? item.hints : {});
-        const checkerJson = JSON.stringify(item?.checker && typeof item.checker === 'object' ? item.checker : { kind });
+        const checkerJson = JSON.stringify(
+          item?.checker && typeof item.checker === 'object'
+            ? { ...item.checker, kind: item.checker.kind || kind }
+            : { kind },
+        );
         const existing = db.prepare('SELECT id FROM exercises WHERE pack_version_id = ? AND code = ?').get(pack.id, code);
         let exId;
         if (existing) {
@@ -588,6 +594,39 @@ export default function register(router) {
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'duplicate_exercise', String(duplicated.id), JSON.stringify({ fromId: src.id, fromCode: src.code, code }));
     return { exercise: parseExercise(duplicated) };
+  });
+
+  // ---- 调整草稿题顺序（上移 / 下移） ----
+  router.post('/api/teacher/exercises/:id/move', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const src = ctx.db.prepare(`
+      SELECT e.*, p.course_id AS course_code, p.status AS pack_status
+      FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?
+    `).get(Number(ctx.params.id));
+    if (!src) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    requireCourseAccess(user, src.course_code);
+    if (src.pack_status !== 'draft') {
+      throw new HttpError(409, 'draft_required', '只能在草稿版本中调整题目顺序');
+    }
+    const dir = ctx.body?.direction === 'down' ? 'down' : 'up';
+    const moved = transaction(ctx.db, (db) => {
+      const rows = db.prepare('SELECT id, sort_order FROM exercises WHERE pack_version_id = ? ORDER BY sort_order, id').all(src.pack_version_id);
+      const idx = rows.findIndex((r) => r.id === src.id);
+      const swapIdx = dir === 'up' ? idx - 1 : idx + 1;
+      if (idx < 0 || swapIdx < 0 || swapIdx >= rows.length) return false;
+      // 规范化为连续 1..N 顺序并交换相邻两题
+      const ordered = rows.map((r) => r.id);
+      [ordered[idx], ordered[swapIdx]] = [ordered[swapIdx], ordered[idx]];
+      const stmt = db.prepare('UPDATE exercises SET sort_order = ? WHERE id = ?');
+      ordered.forEach((exId, pos) => stmt.run(pos + 1, exId));
+      invalidatePackMeta(db, src.pack_version_id);
+      return true;
+    });
+    if (moved) {
+      ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(nowIso(), user.role, user.username, 'move_exercise', String(src.id), JSON.stringify({ code: src.code, direction: dir }));
+    }
+    return { ok: true, moved };
   });
 
   // ---- AI 自动生成变式题审阅与一键采纳转正 ----

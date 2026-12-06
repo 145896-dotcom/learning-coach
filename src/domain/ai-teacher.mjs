@@ -6,7 +6,7 @@
 // 5. 学生复测 AI 复议申诉 + 每周 AI 学情诊断书 + 入课摸底诊断
 
 import { config } from '../config.mjs';
-import { nowIso } from '../db.mjs';
+import { nowIso, transaction } from '../db.mjs';
 import { requestJson, modelStatus } from '../ai/client.mjs';
 import { gradeWithAi } from '../ai/grader.mjs';
 import { assess } from './checker.mjs';
@@ -381,12 +381,6 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
     return { ok: false, reason: '独立审题验算与命题答案不一致，为防错题已自动拦截，请稍后再试' };
   }
 
-  let seq = (db.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id)?.n || 0) + 1;
-  let code = `AI-${String(seq).padStart(3, '0')}`;
-  while (db.prepare('SELECT 1 FROM exercises WHERE pack_version_id = ? AND code = ?').get(pack.id, code)) {
-    seq += 1;
-    code = `AI-${String(seq).padStart(3, '0')}`;
-  }
   const cleanOptions = draft.options.map((o) => ({ id: String(o.id).trim().toUpperCase(), text: String(o.text).trim() }));
   const checkerJson = JSON.stringify({ kind: 'choice', options: cleanOptions, answer: makerAnswer, explain: String(draft.explain).trim() });
   const rubricJson = JSON.stringify({ items: [{ key: 'k', label: '准确判断并区分干扰项' }], note: 'AI Maker-Checker 双重验算入库' });
@@ -399,18 +393,28 @@ export async function generateVerifiedVariant(db, { courseCode, kpId, allowModel
     .replace(/\[?\s*AI\s*(生成|定制|命题|变式)\s*\]?\s*[:：·\-]?\s*/gi, '')
     .replace(/\s+/g, ' ')
     .trim() || `${kp.name} · 练习题`;
-  const info = db.prepare(`
-    INSERT INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
-    VALUES (?, ?, 'training', 'choice', ?, ?, ?, '选择一个最符合题意的选项', ?, ?, '{}', ?, ?, '', ?)
-  `).run(
-    pack.id, code, cleanTitle, String(draft.material || '').trim(),
-    String(draft.question).trim(), rubricJson, hintsJson, String(draft.explain).trim(), checkerJson, seq,
-  );
-  const exerciseId = Number(info.lastInsertRowid);
-  db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 3, ?)').run(exerciseId, kp.id, 'k');
-  // 新题入库后立即唤醒同考点处于 blocked（题池待补）的复习项，确保刷新后即可「开始复习」
-  unblockReviewItemsForKp(db, { kpId: kp.id });
-  log('accepted', `双模型验算一致（${makerAnswer}）`, exerciseId);
+
+  // 用 BEGIN IMMEDIATE 原子事务完成选号、入库、挂知识点与唤醒复习，杜绝并发撞唯一索引 500 或产生孤儿题
+  const { exerciseId, code } = transaction(db, (tx) => {
+    let seq = (tx.prepare('SELECT COUNT(*) AS n FROM exercises WHERE pack_version_id = ?').get(pack.id)?.n || 0) + 1;
+    let nextCode = `AI-${String(seq).padStart(3, '0')}`;
+    while (tx.prepare('SELECT 1 FROM exercises WHERE pack_version_id = ? AND code = ?').get(pack.id, nextCode)) {
+      seq += 1;
+      nextCode = `AI-${String(seq).padStart(3, '0')}`;
+    }
+    const info = tx.prepare(`
+      INSERT INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
+      VALUES (?, ?, 'training', 'choice', ?, ?, ?, '选择一个最符合题意的选项', ?, ?, '{}', ?, ?, '', ?)
+    `).run(
+      pack.id, nextCode, cleanTitle, String(draft.material || '').trim(),
+      String(draft.question).trim(), rubricJson, hintsJson, String(draft.explain).trim(), checkerJson, seq,
+    );
+    const id = Number(info.lastInsertRowid);
+    tx.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, 3, ?)').run(id, kp.id, 'k');
+    unblockReviewItemsForKp(tx, { kpId: kp.id });
+    log('accepted', `双模型验算一致（${makerAnswer}）`, id);
+    return { exerciseId: id, code: nextCode };
+  });
 
   return {
     ok: true,

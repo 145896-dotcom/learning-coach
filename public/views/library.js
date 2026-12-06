@@ -316,8 +316,11 @@ export function renderBookModal() {
         <div class="section-label">14 天阅读计划（非实体借阅）</div>
         ${loan ? `
           <div class="loan-box ${loan.overdue ? 'loan-overdue' : ''}">
-            <div><strong>进行中</strong> · 目标完成日 ${fmtDate(loan.dueAt)}${loan.overdue ? ' · <span class="danger-text">已超过计划日期</span>' : ` · 还剩 ${loan.daysLeft} 天`}</div>
-            <button class="btn btn-sm" data-action="return-book">结束计划</button>
+            <div><strong>进行中</strong> · 目标完成日 ${fmtDate(loan.dueAt)}${loan.overdue ? ' · <span class="danger-text">已超过计划日期</span>' : ` · 还剩 ${loan.daysLeft} 天`}${loan.renewals ? ` · 已续期 ${loan.renewals}/2 次` : ''}</div>
+            <div class="row tight">
+              <button class="btn btn-sm" data-action="renew-book" ${loan.renewals >= 2 ? 'disabled title="每轮最多续期 2 次"' : ''}>续期 +7 天</button>
+              <button class="btn btn-sm btn-ghost" data-action="return-book">结束计划</button>
+            </div>
           </div>` : `
           <div class="loan-box">
             <div>为这本书设一个 14 天阅读打卡目标（仅用于自我督促，不对接实体馆藏）。</div>
@@ -455,6 +458,18 @@ export async function returnBook() {
     await refreshBookDetail();
   } catch (err) {
     toast(err.message || '结束计划失败', 'error');
+  }
+}
+
+export async function renewBook() {
+  const id = state.bookDetail?.book?.id;
+  if (!id) return;
+  try {
+    const res = await api(`/api/books/${id}/renew`, { method: 'POST', body: {} });
+    toast(`已续期 7 天（已续 ${res.loan?.renewals || 1}/2 次）`);
+    await refreshBookDetail();
+  } catch (err) {
+    toast(err.message || '续期失败', 'error');
   }
 }
 

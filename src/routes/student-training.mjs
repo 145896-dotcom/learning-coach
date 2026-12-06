@@ -77,7 +77,70 @@ function isUniqueConstraintError(error) {
   return Boolean(error && (/UNIQUE constraint failed/i.test(String(error.message || '')) || error.errcode === 2067));
 }
 
+function loadCourseBooks(db, courseCode) {
+  const dbBooks = db.prepare(`
+    SELECT id, title, authors, edition, publisher, kind, chapters, summary
+    FROM books WHERE (',' || courses || ',') LIKE ? ORDER BY sort_order, id
+  `).all(`%,${courseCode},%`);
+  return dbBooks.length
+    ? dbBooks.map((b) => ({
+      id: b.id,
+      title: b.title,
+      author: b.authors,
+      tag: b.kind || '参考书',
+      note: b.chapters || b.summary || '',
+      publisher: b.publisher,
+      edition: b.edition,
+    }))
+    : booksForCourse(courseCode);
+}
+
+/** 查询随题备忘贴：优先当前 exercise_id；题包升级后自动继承同课程同题号的最新备忘贴。 */
+function lookupPersonalNote(db, learnerId, exercise) {
+  if (!learnerId || !exercise) return '';
+  const direct = db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?').get(learnerId, exercise.id);
+  if (direct?.note) return direct.note;
+  if (exercise.courseCode && exercise.code) {
+    const inherited = db.prepare(`
+      SELECT en.note FROM exercise_notes en
+      JOIN exercises e ON e.id = en.exercise_id
+      JOIN pack_versions p ON p.id = e.pack_version_id
+      WHERE en.learner_id = ? AND p.course_id = ? AND e.code = ?
+      ORDER BY en.updated_at DESC, en.id DESC LIMIT 1
+    `).get(learnerId, exercise.courseCode, exercise.code);
+    if (inherited?.note) return inherited.note;
+  }
+  return '';
+}
+
 export default function registerTraining(router) {
+  // 跨全部 17 门课程全局搜题（仅限已发布训练题，零答案泄露，供 Cmd+K 面板使用）
+  router.get('/api/student/exercises/search', async (ctx) => {
+    const q = String(ctx.query.get('q') || '').trim();
+    if (!q) return { items: [] };
+    const like = `%${q.replace(/[%_]/g, '')}%`;
+    const rows = ctx.db.prepare(`
+      SELECT e.id, e.code, e.kind, e.title, p.course_id, c.name AS course_name
+      FROM exercises e
+      JOIN pack_versions p ON p.id = e.pack_version_id
+      JOIN courses c ON c.code = p.course_id
+      WHERE p.status = 'published' AND e.role = 'training'
+        AND (e.title LIKE ? OR e.code LIKE ? OR c.name LIKE ?)
+      ORDER BY c.sort_order, e.sort_order, e.id
+      LIMIT 12
+    `).all(like, like, like);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        kind: r.kind,
+        title: r.title,
+        courseCode: r.course_id,
+        courseName: r.course_name,
+      })),
+    };
+  });
+
   router.get('/api/student/exercises', async (ctx) => {
     const courseCode = ctx.query.get('course');
     const pack = activePack(ctx.db, courseCode);
@@ -85,26 +148,19 @@ export default function registerTraining(router) {
     const learner = getLearner(ctx, { required: false });
     const rows = ctx.db.prepare("SELECT id, code, kind, title FROM exercises WHERE pack_version_id = ? AND role = 'training' ORDER BY sort_order").all(pack.id);
     const attemptByExercise = new Map();
+    const priorAttemptedCodes = new Set();
     if (learner) {
       const attemptRows = ctx.db.prepare("SELECT exercise_id, id FROM attempts WHERE learner_id = ? AND pack_version_id = ? AND stage = 'first'")
         .all(learner.id, pack.id);
       for (const a of attemptRows) attemptByExercise.set(a.exercise_id, a.id);
+      const priorRows = ctx.db.prepare(`
+        SELECT DISTINCT e.code FROM attempts a
+        JOIN exercises e ON e.id = a.exercise_id
+        WHERE a.learner_id = ? AND a.course_id = ? AND a.pack_version_id <> ? AND a.stage = 'first'
+      `).all(learner.id, courseCode, pack.id);
+      for (const pr of priorRows) priorAttemptedCodes.add(pr.code);
     }
-    const dbBooks = ctx.db.prepare(`
-      SELECT id, title, authors, edition, publisher, kind, chapters, summary
-      FROM books WHERE (',' || courses || ',') LIKE ? ORDER BY sort_order, id
-    `).all(`%,${courseCode},%`);
-    const books = dbBooks.length
-      ? dbBooks.map((b) => ({
-        id: b.id,
-        title: b.title,
-        author: b.authors,
-        tag: b.kind || '参考书',
-        note: b.chapters || b.summary || '',
-        publisher: b.publisher,
-        edition: b.edition,
-      }))
-      : booksForCourse(courseCode);
+    const books = loadCourseBooks(ctx.db, courseCode);
     const kpsByExercise = new Map();
     for (const kr of ctx.db.prepare(`
       SELECT ek.exercise_id, ek.kp_id FROM exercise_kc ek
@@ -122,6 +178,7 @@ export default function registerTraining(router) {
         return {
           id: row.id, code: row.code, kind: row.kind, title: row.title,
           attempted: attemptId !== null, attemptId,
+          priorAttempted: attemptId === null && priorAttemptedCodes.has(row.code),
           kpIds: kpsByExercise.get(row.id) || [],
         };
       }),
@@ -133,13 +190,12 @@ export default function registerTraining(router) {
     if (exercise.packStatus !== 'published') throw new HttpError(409, 'pack_unavailable', '该题包当前不可用');
     if (exercise.role === 'retest') throw new HttpError(403, 'retest_locked', '复测题只能通过复测入口打开');
     const learner = getLearner(ctx, { required: false });
-    const noteRow = learner
-      ? ctx.db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?').get(learner.id, exercise.id)
-      : null;
+    const personalNote = lookupPersonalNote(ctx.db, learner?.id, exercise);
     const checker = exercise.checker || {};
     return {
       exercise: {
         id: exercise.id,
+        courseId: exercise.courseCode,
         code: exercise.code,
         kind: exercise.kind,
         title: exercise.title,
@@ -154,7 +210,8 @@ export default function registerTraining(router) {
           ? (checker.options || []).map((o) => ({ id: o.id, text: o.text }))
           : null,
       },
-      personalNote: noteRow?.note || '',
+      books: loadCourseBooks(ctx.db, exercise.courseCode),
+      personalNote,
       hintsAvailable: 2,
     };
   });
@@ -334,12 +391,12 @@ export default function registerTraining(router) {
     const assessment = attempt.stage === 'first' ? assess(exercise, attempt.body) : null;
     const corrections = ctx.db.prepare("SELECT * FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'correction' ORDER BY id")
       .all(attempt.learner_id, attempt.exercise_id);
-    const noteRow = ctx.db.prepare('SELECT note FROM exercise_notes WHERE learner_id = ? AND exercise_id = ?')
-      .get(attempt.learner_id, attempt.exercise_id);
+    const personalNote = lookupPersonalNote(ctx.db, attempt.learner_id, exercise);
     return {
       attempt: { id: attempt.id, body: attempt.body, stage: attempt.stage, confidence: attempt.confidence || '', createdAt: attempt.created_at, courseId: attempt.course_id },
       exercise: {
         id: exercise.id,
+        courseId: exercise.courseCode,
         code: exercise.code,
         title: exercise.title,
         kind: exercise.kind,
@@ -352,10 +409,11 @@ export default function registerTraining(router) {
           ? (exercise.checker?.options || []).map((o) => ({ id: o.id, text: o.text }))
           : null,
       },
+      books: loadCourseBooks(ctx.db, exercise.courseCode),
       assessment: assessment ? { verdict: assessment.verdict, findings: (assessment.findings || []).map((f) => f.message), detail: assessment.detail } : null,
       turns: listTurns(ctx.db, attempt.id),
       corrections: corrections.map((c) => ({ id: c.id, body: c.body, errorTag: c.error_tag || '', createdAt: c.created_at })),
-      personalNote: noteRow?.note || '',
+      personalNote,
       // 已经订正过的，回看时也一并给出参考答案
       reference: corrections.length > 0 && attempt.stage === 'first' ? revealFor(exercise) : null,
     };

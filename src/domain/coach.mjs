@@ -37,7 +37,7 @@ function hintQuestion(exercise) {
 }
 
 export function ruleFirstTurn(exercise, assessment) {
-  const kind = exercise.checker?.kind || assessment.kind;
+  const kind = exercise.checker?.kind || exercise.kind || assessment.kind;
   if (kind === 'english') {
     const analysis = assessment.analysis || { findings: [], expect: {}, overreachTokens: [] };
     return { ...englishFirstTurn(analysis, exercise), needsHuman: false };
@@ -128,7 +128,7 @@ export function ruleFirstTurn(exercise, assessment) {
 }
 
 export function ruleFollowUp({ exercise, assessment, round }) {
-  const kind = exercise.checker?.kind || assessment.kind;
+  const kind = exercise.checker?.kind || exercise.kind || assessment.kind;
   // 选择题的追问是在问“为什么选它”，学生回的是理由，不是新选项；不要拿选项判定去评价这段文字
   if (kind === 'choice' && assessment?.reflection) {
     return {

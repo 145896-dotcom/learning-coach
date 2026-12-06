@@ -347,7 +347,7 @@ export function chooseOption(exercise, body) {
  */
 export function assess(exercise, body) {
   const checker = exercise.checker || exercise.checker_json || {};
-  const kind = checker.kind || 'english';
+  const kind = checker.kind || exercise.kind || 'english';
   if (kind === 'program') return programAssess(body, checker);
   if (kind === 'choice') return choiceAssess(body, checker);
   if (kind === 'numeric') return numericAssess(body, checker);

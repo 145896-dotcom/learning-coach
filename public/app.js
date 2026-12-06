@@ -12,7 +12,7 @@ import { renderCourseGrid, renderCourseCards, renderExerciseList, renderExercise
 import {
   renderLibraryView, renderBookModal, renderAllNotesItems, loadLibrary, loadShelf, loadAllBookNotes,
   openBook, closeBook, setShelfStatus, setShelfProgress, removeFromShelf,
-  borrowBook, returnBook, addBookNote, deleteBookNote, refreshLibraryResults,
+  borrowBook, returnBook, renewBook, addBookNote, deleteBookNote, refreshLibraryResults,
 } from './views/library.js';
 import { renderProgressView, renderMasteryView } from './views/mastery.js';
 import {
@@ -533,10 +533,19 @@ function renderCmdkItems() {
   const courseItems = state.courses
     .filter((c) => c.pack && c.pack.status === 'published' && c.trainingCount > 0)
     .map((c) => ({ label: c.name, hint: `${c.trainingCount} 道题 · ${c.code}`, action: 'pick-course', attr: `data-code="${esc(c.code)}"` }));
-  const exItems = q ? (state.exercises || [])
+  const exSeen = new Set();
+  const localExItems = q ? (state.exercises || [])
     .filter((e) => `${e.code} ${e.title}`.toLowerCase().includes(q))
     .slice(0, 6)
-    .map((e) => ({ label: `${e.code} · ${e.title}`, hint: e.attempted ? '继续订正/复盘' : '当前课程题目', action: 'open-exercise', attr: `data-id="${e.id}"` })) : [];
+    .map((e) => {
+      exSeen.add(e.id);
+      return { label: `${e.code} · ${e.title}`, hint: e.attempted ? '继续订正/复盘' : '当前课程题目', action: 'open-exercise', attr: `data-id="${e.id}"` };
+    }) : [];
+  const remoteExItems = q ? (state.cmdkRemoteExercises || [])
+    .filter((e) => !exSeen.has(e.id))
+    .slice(0, 6)
+    .map((e) => ({ label: `${e.code} · ${e.title}`, hint: `${e.courseName} · 全局搜题`, action: 'open-exercise', attr: `data-id="${e.id}"` })) : [];
+  const exItems = [...localExItems, ...remoteExItems].slice(0, 8);
   const bookItems = q ? (state.library || [])
     .filter((b) => `${b.title} ${b.authors || ''}`.toLowerCase().includes(q))
     .slice(0, 4)
@@ -687,6 +696,12 @@ async function openExercise(id) {
   const hit = state.exercises.find((e) => e.id === Number(id));
   if (hit?.attempted && hit.attemptId) { await openAttempt(hit.attemptId); return; }
   const data = await api(`/api/student/exercise/${id}`);
+  const nextCourse = data.exercise?.courseId || state.course;
+  if (nextCourse && nextCourse !== state.course) {
+    state.course = nextCourse;
+    state.exercises = [];
+  }
+  if (Array.isArray(data.books)) state.books = data.books;
   state.exercise = data.exercise;
   state.exerciseStartedAt = Date.now();
   state.attempt = null;
@@ -708,6 +723,12 @@ async function openExercise(id) {
 
 async function openAttempt(id) {
   const data = await api(`/api/student/attempts/${id}`);
+  const nextCourse = data.exercise?.courseId || data.attempt?.courseId || state.course;
+  if (nextCourse && nextCourse !== state.course) {
+    state.course = nextCourse;
+    state.exercises = [];
+  }
+  if (Array.isArray(data.books)) state.books = data.books;
   state.attempt = data.attempt;
   state.exercise = data.exercise;
   state.exerciseStartedAt = Date.now();
@@ -825,6 +846,7 @@ root.addEventListener('click', async (event) => {
   if (action === 'shelf-remove') { await removeFromShelf(); return; }
   if (action === 'borrow-book') { await borrowBook(); return; }
   if (action === 'return-book') { await returnBook(); return; }
+  if (action === 'renew-book') { await renewBook(); return; }
   if (action === 'add-note') { await addBookNote(); return; }
   if (action === 'delete-note') { await deleteBookNote(Number(el.dataset.id)); return; }
 
@@ -1025,11 +1047,14 @@ root.addEventListener('click', async (event) => {
       state.consentDraft = Boolean(share);
       state.modelDraft = Boolean(model);
       if (!share) { toast('请先勾选同意记入学习记录', 'error'); return; }
-      await api('/api/student/consent', { method: 'POST', body: { share: true, model: Boolean(model), textVersion: state.consentTextVersion || undefined } });
-      state.learner.consentShare = true;
-      state.learner.consentModel = Boolean(model);
     }
     await withBusy(el, async () => {
+      if (!state.learner.consentShare) {
+        const model = Boolean(state.modelDraft);
+        await api('/api/student/consent', { method: 'POST', body: { share: true, model, textVersion: state.consentTextVersion || undefined } });
+        state.learner.consentShare = true;
+        state.learner.consentModel = model;
+      }
       const elapsedSec = state.exerciseStartedAt ? Math.round((Date.now() - state.exerciseStartedAt) / 1000) : null;
       const data = await api('/api/student/attempts', {
         method: 'POST',
@@ -1214,6 +1239,16 @@ document.addEventListener('keydown', (event) => {
       root.querySelector('[data-action="submit-correction"]')?.click();
       return;
     }
+    if (document.activeElement?.id === 'ask-reply') {
+      event.preventDefault();
+      root.querySelector('[data-action="ask-send"]')?.click();
+      return;
+    }
+    if (document.activeElement?.id === 'ask-correction') {
+      event.preventDefault();
+      root.querySelector('[data-action="ask-resolve"]')?.click();
+      return;
+    }
     if (state.nav === 'courses' && state.subview === 'exercise') {
       event.preventDefault();
       root.querySelector('[data-action="submit-first"]')?.click();
@@ -1335,7 +1370,11 @@ root.addEventListener('input', (event) => {
     return;
   }
   if (event.target.id === 'reply-text' && state.attempt) { setDraft(`reply:${state.attempt.id}`, event.target.value); return; }
-  if (event.target.id === 'correction-body' && state.attempt) { setDraft(`corr:${state.attempt.id}`, event.target.value); }
+  if (event.target.id === 'correction-body' && state.attempt) { setDraft(`corr:${state.attempt.id}`, event.target.value); return; }
+  if (event.target.id === 'ask-prompt') { setDraft('ask:prompt', event.target.value); return; }
+  if (event.target.id === 'ask-first-try') { setDraft('ask:firstTry', event.target.value); return; }
+  if (event.target.id === 'ask-reply' && state.activeCustomId) { setDraft(`ask-reply:${state.activeCustomId}`, event.target.value); return; }
+  if (event.target.id === 'ask-correction' && state.activeCustomId) { setDraft(`ask-corr:${state.activeCustomId}`, event.target.value); }
 });
 
 window.addEventListener('hashchange', async () => {
@@ -1359,12 +1398,32 @@ window.addEventListener('hashchange', async () => {
   }
 });
 
+let cmdkSearchTimer = null;
+let cmdkSearchSeq = 0;
+
 root.addEventListener('input', (event) => {
   if (event.target.id === 'cmdk-input') {
     state.cmdkQuery = event.target.value;
     state.cmdkIndex = 0;
     const list = document.getElementById('cmdk-list');
     if (list) list.innerHTML = renderCmdkItems();
+    const q = state.cmdkQuery.trim();
+    clearTimeout(cmdkSearchTimer);
+    if (!q) {
+      state.cmdkRemoteExercises = [];
+      if (list) list.innerHTML = renderCmdkItems();
+      return;
+    }
+    const seq = ++cmdkSearchSeq;
+    cmdkSearchTimer = setTimeout(async () => {
+      try {
+        const res = await api(`/api/student/exercises/search?q=${encodeURIComponent(q)}`);
+        if (seq !== cmdkSearchSeq) return;
+        state.cmdkRemoteExercises = res.items || [];
+        const box = document.getElementById('cmdk-list');
+        if (box && state.cmdkOpen) box.innerHTML = renderCmdkItems();
+      } catch { /* ignore */ }
+    }, 180);
     return;
   }
   const card = event.target.closest('.exam-q-card');

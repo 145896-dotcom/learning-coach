@@ -27,7 +27,7 @@ function keysOf(rubric) {
 export async function autoGrade(db, { attempt, exercise, courseCode, allowModel = false, fetchImpl }) {
   const rubric = exercise.rubric || {};
   const keys = keysOf(rubric);
-  const kind = exercise.checker?.kind || 'english';
+  const kind = exercise.checker?.kind || exercise.kind || 'english';
   const spotCheck = isSpotCheck(
     db.prepare('SELECT blind_code FROM scores WHERE attempt_id = ?').get(attempt.id)?.blind_code || String(attempt.id),
   );

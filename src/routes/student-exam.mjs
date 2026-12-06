@@ -71,7 +71,7 @@ function pickExamIds(db, packId, learnerId, count) {
 }
 
 function finishExam(db, learner, exam, exercises, drafts, now) {
-  const elapsedSec = Math.floor((Math.min(now, exam.deadline_at_ms) - exam.started_at_ms) / 1000);
+  const elapsedSec = Math.max(0, Math.floor((Math.min(now, exam.deadline_at_ms) - exam.started_at_ms) / 1000));
   const createdAt = new Date(Math.min(now, exam.deadline_at_ms)).toISOString();
   const participant = db.prepare('SELECT id FROM participants WHERE id = ? AND course_id = ?')
     .get(learner.participant_id ?? null, exam.course_id);
@@ -87,8 +87,7 @@ function finishExam(db, learner, exam, exercises, drafts, now) {
     const existing = db.prepare("SELECT id FROM attempts WHERE learner_id = ? AND exercise_id = ? AND stage = 'first'")
       .get(learner.id, id);
     if (assessment.verdict !== 'accept') {
-      ensureReviewItems(db, { learnerId: learner.id, exerciseId: id, reason: 'exam_deny' });
-      if (db.prepare('SELECT 1 FROM exercise_kc WHERE exercise_id = ? LIMIT 1').get(id)) reviewQueued += 1;
+      reviewQueued += ensureReviewItems(db, { learnerId: learner.id, exerciseId: id, reason: 'exam_deny' });
     }
     let attemptId = existing?.id ?? null;
     if (!existing) {
@@ -97,7 +96,7 @@ function finishExam(db, learner, exam, exercises, drafts, now) {
         VALUES (?, ?, ?, ?, ?, 'first', ?, 'rule', ?)
       `).run(learner.id, participant?.id ?? null, exam.course_id, exam.pack_version_id, id, body, createdAt);
       attemptId = Number(info.lastInsertRowid);
-      recordFirstAttemptMetrics(db, attemptId, assessment, Math.round(elapsedSec / answered));
+      recordFirstAttemptMetrics(db, attemptId, assessment, answered > 0 ? Math.max(0, Math.round(elapsedSec / answered)) : 0);
       recordScaffoldedEvidence(db, attemptId, assessment.verdict === 'accept' ? 1 : 0);
       completeMatchingInProgressReview(db, { learnerId: learner.id, exerciseId: id, attemptId, verdict: assessment.verdict });
       const turn = ruleFirstTurn(exercise, assessment);

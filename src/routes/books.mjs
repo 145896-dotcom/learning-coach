@@ -303,6 +303,21 @@ export default function register(router) {
     return { ok: true };
   });
 
+  router.post('/api/books/:id/renew', async (ctx) => {
+    const learner = getLearner(ctx);
+    const bookId = Number(ctx.params.id);
+    const loan = ctx.db.prepare('SELECT * FROM book_loans WHERE learner_id = ? AND book_id = ? AND returned_at IS NULL ORDER BY id DESC LIMIT 1')
+      .get(learner.id, bookId);
+    if (!loan) throw new HttpError(404, 'no_open_loan', '这本书当前没有进行中的阅读计划');
+    if (Number(loan.renewals || 0) >= 2) {
+      throw new HttpError(409, 'max_renewals_reached', '每轮阅读计划最多续期 2 次，可结束计划后重新开启');
+    }
+    const baseMs = Math.max(Date.now(), new Date(loan.due_at).getTime());
+    const nextDue = new Date(baseMs + 7 * 86400000).toISOString();
+    ctx.db.prepare('UPDATE book_loans SET due_at = ?, renewals = renewals + 1 WHERE id = ?').run(nextDue, loan.id);
+    return { ok: true, loan: openLoan(ctx.db, learner.id, bookId) };
+  });
+
   // ---- 维护（管理员）----
   router.post('/api/books', async (ctx) => {
     const user = requireUser(ctx, ['admin']);

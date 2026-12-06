@@ -1,4 +1,4 @@
-import { state, esc, richText, fmtTime } from '../lib/core.js';
+import { state, esc, richText, fmtTime, getDraft } from '../lib/core.js';
 import { renderLabLauncherBtn, renderInlineLabDrawer } from '../lib/interactive-lab.js';
 
 export function renderAskView() {
@@ -46,7 +46,7 @@ export function renderAskView() {
           const courseKps = active.courseId ? (state.askCourseKps?.[active.courseId] || []) : [];
           return `
           <div class="field">
-            <textarea id="ask-correction" rows="3" placeholder="想通以后，把你自己的完整解法或订正写在这里…"></textarea>
+            <textarea id="ask-correction" rows="3" placeholder="想通以后，把你自己的完整解法或订正写在这里…（Ctrl+Enter 归档 · 本机自动暂存）">${esc(getDraft(`ask-corr:${active.id}`))}</textarea>
           </div>
           ${courseKps.length ? `
           <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
@@ -84,7 +84,7 @@ export function renderAskView() {
       <div class="panel">
         <div class="panel-head"><h3>继续回复 AI 老师</h3></div>
         <div class="field">
-          <textarea id="ask-reply" rows="3" placeholder="回答上面的这一个问题，写下你往前推进的一步…"></textarea>
+          <textarea id="ask-reply" rows="3" placeholder="回答上面的这一个问题，写下你往前推进的一步…（Ctrl+Enter 发送 · 本机自动暂存）">${esc(getDraft(`ask-reply:${active.id}`))}</textarea>
         </div>
         <div class="row" style="justify-content:flex-end">
           <button class="btn btn-primary" data-action="ask-send" data-id="${active.id}">发送想法</button>
@@ -102,12 +102,12 @@ export function renderAskView() {
       </select>
     </div>
     <div class="field">
-      <span>题目内容 <span class="hint">支持粘贴文字、代码或 LaTeX 公式（如 $\\lim_{x\\to 0}$）</span></span>
-      <textarea id="ask-prompt" rows="4" placeholder="把让你卡住的题目完整粘贴在这里…"></textarea>
+      <span>题目内容 <span class="hint">支持粘贴文字、代码或 LaTeX 公式（如 $\\lim_{x\\to 0}$）· 本机自动暂存</span></span>
+      <textarea id="ask-prompt" rows="4" placeholder="把让你卡住的题目完整粘贴在这里…">${esc(getDraft('ask:prompt'))}</textarea>
     </div>
     <div class="field">
       <span>你的初步尝试或卡点 <span class="hint">必填：至少写一句你目前想到的方向或卡在哪一步</span></span>
-      <textarea id="ask-first-try" rows="3" placeholder="例如：我列出了方程，但不知道这一步边界条件怎么代入…"></textarea>
+      <textarea id="ask-first-try" rows="3" placeholder="例如：我列出了方程，但不知道这一步边界条件怎么代入…">${esc(getDraft('ask:firstTry'))}</textarea>
     </div>
     ${!state.learner?.consentShare ? `
     <div class="notice notice-info" style="margin-bottom:14px">

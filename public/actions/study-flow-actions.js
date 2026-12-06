@@ -1,4 +1,4 @@
-import { state, api, toast } from '../lib/core.js';
+import { state, api, toast, clearDraft } from '../lib/core.js';
 import { burstSparkles } from '../lib/motion.js';
 
 let examTick = null;
@@ -296,6 +296,8 @@ export async function handleStudyFlowAction(action, el, deps) {
         state.learner = saved.learner;
       }
       const res = await api('/api/student/custom-questions', { method: 'POST', body: { prompt, firstTry, courseId } });
+      clearDraft('ask:prompt');
+      clearDraft('ask:firstTry');
       await loadCustomQuestions();
       state.activeCustomId = res.item.id;
       if (courseId) await ensureAskCourseKps(courseId);
@@ -309,6 +311,7 @@ export async function handleStudyFlowAction(action, el, deps) {
     if (!text) { toast('请先写下你的回复', 'error'); return true; }
     await withBusy(el, async () => {
       await api(`/api/student/custom-questions/${el.dataset.id}/message`, { method: 'POST', body: { text } });
+      clearDraft(`ask-reply:${el.dataset.id}`);
       await loadCustomQuestions();
       render();
     });
@@ -325,6 +328,7 @@ export async function handleStudyFlowAction(action, el, deps) {
         method: 'POST',
         body: { correction, ...(kpId ? { kpId, addToReview } : {}) },
       });
+      clearDraft(`ask-corr:${el.dataset.id}`);
       await loadCustomQuestions();
       if (res.reviewQueued) {
         await loadReviewQueue();
@@ -387,6 +391,29 @@ export async function handleStudyFlowAction(action, el, deps) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     toast('已导出自带题复盘 Markdown');
+    return true;
+  }
+  if (action === 'practice-exam-mistakes') {
+    const exam = state.examSession;
+    const mistakes = (exam?.result?.results || []).filter((it) => it.verdict !== 'accept');
+    if (!mistakes.length) { toast('本轮自测没有需要订正的错题'); return true; }
+    await withBusy(el, async () => {
+      const courseCode = exam.course;
+      const items = mistakes.map((m) => ({
+        exerciseId: m.exerciseId,
+        courseCode,
+        tag: m.verdict === 'unanswered' ? `自测未答 · ${m.code}` : `自测错题订正 · ${m.code}`,
+        reviewItemId: null,
+      }));
+      state.dailyMix = { items, index: 0 };
+      state.course = courseCode;
+      state.reviewItemId = null;
+      state.reviewExerciseTitle = null;
+      const list = await api(`/api/student/exercises?course=${encodeURIComponent(courseCode)}`).catch(() => null);
+      if (list) { state.exercises = list.exercises || []; state.books = list.books || []; }
+      await openExercise(items[0].exerciseId);
+      toast(`已开启自测错题连练（共 ${items.length} 题）`);
+    });
     return true;
   }
   if (action === 'start-daily-mix') {

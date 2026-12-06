@@ -43,11 +43,17 @@ export function exportLearnerData(db, learnerId) {
     ? db.prepare('SELECT * FROM notifications WHERE learner_id = ? ORDER BY id').all(learnerId)
     : [];
   const customQuestions = hasTable(db, 'custom_questions')
-    ? db.prepare('SELECT id, course_id, kp_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at FROM custom_questions WHERE learner_id = ? ORDER BY id').all(learnerId)
+    ? db.prepare(`
+      SELECT cq.id, cq.course_id, cq.kp_id, kp.code AS kp_code, cq.prompt, cq.first_try, cq.turns_json, cq.correction, cq.resolved, cq.created_at, cq.updated_at
+      FROM custom_questions cq
+      LEFT JOIN knowledge_points kp ON kp.id = cq.kp_id
+      WHERE cq.learner_id = ? ORDER BY cq.id
+    `).all(learnerId)
       .map((row) => ({
         id: row.id,
         courseId: row.course_id,
         kpId: row.kp_id || null,
+        kpCode: row.kp_code || '',
         prompt: row.prompt,
         firstTry: row.first_try,
         turns: (() => { try { return JSON.parse(row.turns_json || '[]'); } catch { return []; } })(),
@@ -59,11 +65,14 @@ export function exportLearnerData(db, learnerId) {
     : [];
   const exerciseNotes = hasTable(db, 'exercise_notes')
     ? db.prepare(`
-      SELECT en.exercise_id, e.code, en.note, en.updated_at
-      FROM exercise_notes en LEFT JOIN exercises e ON e.id = en.exercise_id
+      SELECT en.exercise_id, e.code, p.course_id, en.note, en.updated_at
+      FROM exercise_notes en
+      LEFT JOIN exercises e ON e.id = en.exercise_id
+      LEFT JOIN pack_versions p ON p.id = e.pack_version_id
       WHERE en.learner_id = ? ORDER BY en.id
     `).all(learnerId).map((row) => ({
       exerciseId: row.exercise_id,
+      courseId: row.course_id || '',
       code: row.code || '',
       note: row.note,
       updatedAt: row.updated_at,
@@ -231,8 +240,9 @@ export function importLearnerStudyPack(db, learnerId, pack) {
       );
       for (const f of pack.favorites.slice(0, 200)) {
         const text = String(f?.text || '').trim().slice(0, 300);
-        const courseId = validCourses.has(f?.courseId) ? f.courseId : 'english';
-        if (!text || existing.has(`${courseId}::${text}`)) continue;
+        if (!text || !validCourses.has(f?.courseId)) continue;
+        const courseId = f.courseId;
+        if (existing.has(`${courseId}::${text}`)) continue;
         db.prepare('INSERT INTO favorites (learner_id, course_id, text, created_at) VALUES (?, ?, ?, ?)')
           .run(learnerId, courseId, text, now);
         existing.add(`${courseId}::${text}`);
@@ -250,13 +260,21 @@ export function importLearnerStudyPack(db, learnerId, pack) {
         const firstTry = String(q?.firstTry || '').trim().slice(0, 2000);
         if (prompt.length < 5 || !firstTry || existing.has(prompt)) continue;
         const courseId = validCourses.has(q?.courseId) ? q.courseId : '';
+        let kpId = null;
+        if (courseId && q?.kpCode) {
+          kpId = db.prepare('SELECT id FROM knowledge_points WHERE course_id = ? AND code = ?').get(courseId, String(q.kpCode))?.id || null;
+        }
+        if (!kpId && Number(q?.kpId)) {
+          const kpRow = db.prepare('SELECT id, course_id FROM knowledge_points WHERE id = ?').get(Number(q.kpId));
+          if (kpRow && (!courseId || kpRow.course_id === courseId)) kpId = kpRow.id;
+        }
         const turns = Array.isArray(q?.turns) ? q.turns.slice(0, 30) : [];
         const correction = String(q?.correction || '').trim().slice(0, 3000);
         const resolved = q?.resolved && correction ? 1 : 0;
         db.prepare(`
-          INSERT INTO custom_questions (learner_id, course_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(learnerId, courseId, prompt, firstTry, JSON.stringify(turns), correction, resolved, now, now);
+          INSERT INTO custom_questions (learner_id, course_id, kp_id, prompt, first_try, turns_json, correction, resolved, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(learnerId, courseId, kpId, prompt, firstTry, JSON.stringify(turns), correction, resolved, now, now);
         existing.add(prompt);
         imported.customQuestions += 1;
       }
@@ -298,10 +316,35 @@ export function importLearnerStudyPack(db, learnerId, pack) {
       for (const en of pack.exerciseNotes.slice(0, 200)) {
         const note = String(en?.note || '').trim().slice(0, 500);
         if (!note) continue;
-        let exId = Number(en?.exerciseId) || 0;
-        if (exId && !db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exId)) exId = 0;
-        if (!exId && en?.code) {
-          exId = db.prepare('SELECT id FROM exercises WHERE code = ? ORDER BY id DESC LIMIT 1').get(String(en.code))?.id || 0;
+        let exId = 0;
+        const courseId = validCourses.has(en?.courseId) ? en.courseId : '';
+        // 优先按 (courseId, code) 精确匹配当前已发布题包中的题目，避免跨设备 ID 错位或跨课共用 T-01 串台
+        if (courseId && en?.code) {
+          exId = db.prepare(`
+            SELECT e.id FROM exercises e
+            JOIN pack_versions p ON p.id = e.pack_version_id
+            WHERE p.course_id = ? AND p.status = 'published' AND e.code = ?
+            ORDER BY p.version_no DESC, e.id DESC LIMIT 1
+          `).get(courseId, String(en.code))?.id || 0;
+        }
+        if (!exId && Number(en?.exerciseId)) {
+          const hit = db.prepare(`
+            SELECT e.id, e.code, p.course_id FROM exercises e
+            JOIN pack_versions p ON p.id = e.pack_version_id
+            WHERE e.id = ?
+          `).get(Number(en.exerciseId));
+          if (hit && (!courseId || hit.course_id === courseId) && (!en?.code || hit.code === String(en.code))) {
+            exId = hit.id;
+          }
+        }
+        if (!exId && !courseId && en?.code) {
+          // 兼容旧版导出包（无 courseId）：仅在已发布题包里匹配且唯一时恢复，绝不挂草稿题
+          const hits = db.prepare(`
+            SELECT e.id FROM exercises e
+            JOIN pack_versions p ON p.id = e.pack_version_id
+            WHERE p.status = 'published' AND e.code = ?
+          `).all(String(en.code));
+          if (hits.length === 1) exId = hits[0].id;
         }
         if (!exId) continue;
         db.prepare(`

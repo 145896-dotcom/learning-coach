@@ -160,7 +160,7 @@ export function renderExerciseItems() {
         <span class="issue-code">${esc(ex.code)}</span>
         <span class="issue-title">${esc(ex.title)}</span>
         <span class="badge badge-neutral">${esc(kindLabel(ex.kind))}</span>
-        ${ex.attempted ? '<span class="badge badge-ok">已提交</span>' : ''}
+        ${ex.attempted ? '<span class="badge badge-ok">已提交</span>' : ex.priorAttempted ? '<span class="badge badge-neutral" title="你在上一版题包中已练过此题号，可在新版重练巩固">旧版已练</span>' : ''}
       </button>`).join('')}
   </div>
   ${rest > 0 ? `<button class="btn btn-block" style="margin-top:12px" data-action="more-exercises">加载更多（剩余 ${rest} 道）</button>` : ''}`;
@@ -579,16 +579,18 @@ export function renderExamView() {
 
   if (exam.result) {
     const r = exam.result;
+    const mistakeCount = (r.results || []).filter((it) => it.verdict !== 'accept').length;
     return `
     <div class="page-header">
       <div>
         <h1>限时自测成绩单 · ${esc(course?.name || exam.course)}</h1>
         <p>整卷 ${r.total} 题，答对 ${r.correct} 题，答错 ${r.answered - r.correct} 题，未答 ${r.unanswered} 题。整卷得分率 ${r.accuracyPct}%，用时 ${Math.floor(r.elapsedSec / 60)} 分 ${r.elapsedSec % 60} 秒。${r.timedOut ? '已按截止前保存的答案判分。' : ''}</p>
-        ${r.reviewQueued ? `<p>${r.reviewQueued} 道错题的相关知识点已加入或更新复习队列。</p>` : ''}
+        ${r.reviewQueued ? `<p>已为你新增排入 ${r.reviewQueued} 个知识点复习项。</p>` : ''}
       </div>
-      <div class="row">
+      <div class="row tight" style="flex-wrap:wrap">
+        ${mistakeCount > 0 ? `<button class="btn btn-sm btn-primary" data-action="practice-exam-mistakes">🎯 一键连练订正错题 (${mistakeCount})</button>` : ''}
         <button class="btn btn-sm" data-action="back-course">返回题单</button>
-        <button class="btn btn-sm btn-primary" data-action="start-exam" data-course="${esc(exam.course)}" data-restart="1">再测一轮</button>
+        <button class="btn btn-sm" data-action="start-exam" data-course="${esc(exam.course)}" data-restart="1">再测一轮</button>
       </div>
     </div>
     <div class="panel">

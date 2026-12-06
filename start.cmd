@@ -26,8 +26,16 @@ if errorlevel 1 goto oldnode
 rem 若用户在环境中配置了 HTTP_PROXY / HTTPS_PROXY，让 Node 24 原生 fetch 自动遵循代理
 if not defined NODE_USE_ENV_PROXY set "NODE_USE_ENV_PROXY=1"
 
-echo   请在浏览器打开：http://127.0.0.1:5178
-echo   教师端：http://127.0.0.1:5178/staff.html  ·  运维台：http://127.0.0.1:5178/ops.html
+set "SHOW_PORT=5178"
+if defined PORT set "SHOW_PORT=%PORT%"
+if exist "%~dp0.env" (
+  for /f "usebackq tokens=1,2 delims==" %%a in ("%~dp0.env") do (
+    if /i "%%a"=="PORT" set "SHOW_PORT=%%b"
+  )
+)
+
+echo   请在浏览器打开：http://127.0.0.1:%SHOW_PORT%
+echo   教师端：http://127.0.0.1:%SHOW_PORT%/staff.html  ·  运维台：http://127.0.0.1:%SHOW_PORT%/ops.html
 echo   关闭本窗口即可停止服务。
 echo.
 "%NODE_BIN%" src\server.mjs
