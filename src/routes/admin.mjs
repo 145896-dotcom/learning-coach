@@ -1,9 +1,10 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { HttpError } from '../http.mjs';
 import { nowIso, getMeta } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
-import { createBackup, listBackups } from '../backup.mjs';
+import { createBackup, listBackups, verifyBackupFile } from '../backup.mjs';
 import { modelStatus } from '../ai/client.mjs';
 import { courseStats } from '../domain/stats.mjs';
 import { config } from '../config.mjs';
@@ -15,6 +16,22 @@ function tableExists(db, name) {
 
 function countIf(db, name) {
   return tableExists(db, name) ? db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get().n : 0;
+}
+
+function detectLanUrls() {
+  const port = Number(config.port || 5178);
+  const urls = [];
+  try {
+    const nets = networkInterfaces();
+    for (const ifaces of Object.values(nets)) {
+      for (const info of ifaces || []) {
+        if (info && info.family === 'IPv4' && !info.internal && info.address) {
+          urls.push(`http://${info.address}:${port}`);
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  return [...new Set(urls)];
 }
 
 export default function register(router) {
@@ -70,7 +87,9 @@ export default function register(router) {
           : [],
       },
       counts,
-      backups: listBackups().slice(0, 5),
+      backups: listBackups().slice(0, 8),
+      lanUrls: detectLanUrls(),
+      port: config.port,
       now: nowIso(),
     };
   });
@@ -87,6 +106,24 @@ export default function register(router) {
   router.get('/api/admin/backups', async (ctx) => {
     requireUser(ctx, ['admin']);
     return { backups: listBackups() };
+  });
+
+  router.post('/api/admin/backups/verify', async (ctx) => {
+    const user = requireUser(ctx, ['admin']);
+    const items = listBackups().map((item) => {
+      const check = verifyBackupFile(item.path);
+      return {
+        name: item.name,
+        size: item.size,
+        modifiedAt: item.modifiedAt,
+        integrityOk: Boolean(check.ok),
+        integrityMessage: check.message || '',
+      };
+    });
+    const okCount = items.filter((i) => i.integrityOk).length;
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'verify_backups', 'database', JSON.stringify({ total: items.length, ok: okCount }));
+    return { total: items.length, okCount, failedCount: items.length - okCount, backups: items };
   });
 
   router.get('/api/admin/backups/:name/download', async (ctx) => {
@@ -195,11 +232,14 @@ export default function register(router) {
       signoffs,
     };
     if (full) {
+      const reason = String(ctx.query.get('reason') || '').trim().slice(0, 200);
+      if (reason.length < 4) {
+        throw new HttpError(400, 'reason_required', '完整明文导出必须提供至少 4 个字的导出用途说明（reason）');
+      }
       // 正文单独走 audit 字段，默认导出里连字段名都不出现
       payload.attemptBodies = ctx.db.prepare('SELECT id, body, explanation FROM attempts ORDER BY id').all();
-      const reason = String(ctx.query.get('reason') || '').trim().slice(0, 200);
       ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(nowIso(), user.role, user.username, 'admin_export_full', 'database', JSON.stringify({ attempts: payload.attemptBodies.length, ...(reason ? { reason } : {}) }));
+        .run(nowIso(), user.role, user.username, 'admin_export_full', 'database', JSON.stringify({ attempts: payload.attemptBodies.length, reason }));
     }
     return payload;
   });

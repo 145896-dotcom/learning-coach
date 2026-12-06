@@ -294,16 +294,20 @@ test('恢复备份：.before-restore 保留的是恢复前的旧库而不是备�
   const { join } = await import('node:path');
   const { config } = await import('../src/config.mjs');
   const { restoreBackup } = await import('../src/backup.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
   const dir = mkdtempSync(join(tmpdir(), 'lc-backup-'));
   const prevDbFile = config.dbFile;
   try {
     config.dbFile = join(dir, 'current.db');
     const backupFile = join(dir, 'snap.db');
+    const snapDb = new DatabaseSync(backupFile);
+    snapDb.exec("CREATE TABLE marker (v TEXT); INSERT INTO marker (v) VALUES ('SNAP-V16');");
+    snapDb.close();
+    const snapBytes = readFileSync(backupFile);
     writeFileSync(config.dbFile, 'OLD-DB-BYTES', 'utf8');
-    writeFileSync(backupFile, 'BACKUP-DB-BYTES', 'utf8');
     restoreBackup(backupFile);
     assert.equal(readFileSync(`${config.dbFile}.before-restore`, 'utf8'), 'OLD-DB-BYTES');
-    assert.equal(readFileSync(config.dbFile, 'utf8'), 'BACKUP-DB-BYTES');
+    assert.deepEqual(readFileSync(config.dbFile), snapBytes);
   } finally {
     config.dbFile = prevDbFile;
     rmSync(dir, { recursive: true, force: true });

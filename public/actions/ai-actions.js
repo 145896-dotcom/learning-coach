@@ -174,7 +174,7 @@ export async function handleAiAndPinAction(action, el, { render, withBusy, loadA
       if (state.privacy && res.consentModel !== undefined) state.privacy.model = Boolean(res.consentModel);
       await loadAiConfig();
       state.aiDraft = null;
-      toast('AI API 配置已加密保存并启用');
+      toast(payload.enabled ? 'AI API 配置已加密保存并启用' : 'AI API 配置已加密保存（当前未启用）');
       render();
     });
     return true;

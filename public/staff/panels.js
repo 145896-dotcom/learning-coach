@@ -1,5 +1,6 @@
 // 教学控制台子面板渲染器：草稿题全字段编辑器、新增草稿题表单、课堂 5 分钟投屏讲评与 AI 变式题采纳
 import { esc, fmtTime, pct, hasUnbalancedDollar, staffPreviewRichText } from './helpers.js';
+import { qrSvgHtml } from '../lib/qr-svg.js';
 
 export function renderDraftExerciseEditor({ pe, editing, isDraft }) {
   if (!editing) return '';
@@ -148,6 +149,9 @@ export function renderProjectorView({ courseName, courseCode, ins }) {
     .slice(0, 3);
   const errs = ins.errorBreakdown || [];
   const maxErr = Math.max(1, ...errs.map((e) => e.count || 0));
+  const lanUrl = Array.isArray(ins.lanUrls) && ins.lanUrls.length
+    ? `${ins.lanUrls[0]}/#course/${encodeURIComponent(courseCode)}`
+    : '';
   return `
     <div class="projector-stage">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
@@ -160,6 +164,18 @@ export function renderProjectorView({ courseName, courseCode, ins }) {
           <button class="btn btn-sm btn-primary" data-action="toggle-projector">退出投屏视图</button>
         </div>
       </div>
+
+      ${lanUrl ? `
+      <div class="projector-card" style="margin-bottom:14px">
+        <div class="row" style="justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+          <div>
+            <span class="badge badge-ok">纯本地离线二维码 · 同局域网手机扫码直达本课</span>
+            <div class="mono" style="font-size:16px;font-weight:650;margin:8px 0 6px">${esc(lanUrl)}</div>
+            <button type="button" class="btn btn-xs" data-action="copy-lan-url" data-url="${esc(lanUrl)}">📋 一键复制课堂链接</button>
+          </div>
+          <div>${qrSvgHtml(lanUrl, { size: 120, label: '课堂局域网扫码链接' })}</div>
+        </div>
+      </div>` : ''}
 
       ${errs.length ? `
       <div class="projector-card" style="margin-bottom:14px">

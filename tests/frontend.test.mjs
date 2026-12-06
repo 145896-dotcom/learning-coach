@@ -334,3 +334,46 @@ test('v15 前端契约：SW 预缓存覆盖全部前端模块、翻转闪卡与�
     assert.ok(!/@import\s+url\(['"]?https?:\/\//i.test(css), `${file} 不得通过 @import 拉取外部字体或样式`);
   }
 });
+
+test('v16 工程门禁：离线 QR SVG 生成器、.ico 多尺寸二进制结构与 Windows 启动/停服脚本契约', async () => {
+  const { encodeQrMatrix, qrSvgHtml } = await import('../public/lib/qr-svg.js');
+  const matrix = encodeQrMatrix('http://192.168.1.88:5178/#course/calculus');
+  assert.ok(Array.isArray(matrix) && matrix.length >= 25, '局域网课程链接应生成合法 QR 矩阵');
+  assert.equal(matrix[0][0], 1, '左上角定位符外框应为黑点');
+  assert.equal(matrix[0][6], 1, '左上角定位符右上角应为黑点');
+  const svg = qrSvgHtml('http://192.168.1.88:5178/', { size: 120 });
+  assert.ok(svg.startsWith('<svg') && svg.includes('viewBox=') && svg.includes('<path'), '应输出内联 SVG 二维码');
+
+  // 校验 public/app-icon.ico 混合格式（16/32/48/64 BMP-DIB + 256 PNG）二进制头与偏移完整性
+  const ico = readFileSync(join(ROOT, 'public', 'app-icon.ico'));
+  assert.equal(ico.readUInt16LE(0), 0, 'ICO reserved 字段应为 0');
+  assert.equal(ico.readUInt16LE(2), 1, 'ICO type 字段应为 1');
+  const count = ico.readUInt16LE(4);
+  assert.ok(count >= 5, `ICO 应包含至少 5 个尺寸帧，实际 ${count}`);
+  for (let i = 0; i < count; i += 1) {
+    const off = 6 + i * 16;
+    const width = ico[off] === 0 ? 256 : ico[off];
+    const bytesInRes = ico.readUInt32LE(off + 8);
+    const imgOffset = ico.readUInt32LE(off + 12);
+    assert.ok(bytesInRes > 64, `第 ${i} 帧 (${width}px) 数据体积异常过小`);
+    assert.ok(imgOffset + bytesInRes <= ico.length, `第 ${i} 帧 (${width}px) 偏移越界`);
+    if (width === 256) {
+      assert.equal(ico.subarray(imgOffset, imgOffset + 4).toString('hex'), '89504e47', '256px 帧应为 PNG 签名');
+    } else {
+      assert.equal(ico.readUInt32LE(imgOffset), 40, `${width}px 帧应为 40 字节 BITMAPINFOHEADER`);
+      assert.equal(ico.readUInt16LE(imgOffset + 14), 32, `${width}px 帧应为 32 位 ARGB`);
+    }
+  }
+
+  // 校验 Windows VBS 启动器、bootstrap.ps1 与 stop.cmd 契约
+  for (const scriptName of ['launch-app.vbs', 'start-hidden.vbs']) {
+    const vbs = readFileSync(join(ROOT, 'scripts', scriptName), 'utf8');
+    assert.ok(!vbs.includes('cmd /c set NODE_USE_ENV_PROXY=1 &&'), `${scriptName} 不得使用会注入尾随空格的 cmd /c set 语法`);
+    assert.ok(vbs.includes('shell.Environment("PROCESS")("NODE_USE_ENV_PROXY") = "1"'), `${scriptName} 应通过 Process Environment 设置代理开关`);
+    assert.ok(vbs.includes('ReadPortFromEnv'), `${scriptName} 应支持读取 .env 自定义 PORT`);
+  }
+  const psRaw = readFileSync(join(ROOT, 'scripts', 'bootstrap.ps1'));
+  assert.equal(psRaw.subarray(0, 3).toString('hex'), 'efbbbf', 'scripts/bootstrap.ps1 必须带 UTF-8 BOM 以兼容 Windows PowerShell 5.1');
+  const stopCmd = readFileSync(join(ROOT, 'stop.cmd'), 'utf8');
+  assert.ok(stopCmd.includes('server.mjs') && stopCmd.includes('Stop-Process'), 'stop.cmd 应能优雅停止后台 server.mjs');
+});

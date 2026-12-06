@@ -1,6 +1,7 @@
 import { api, esc, toast, fmtTime } from './lib/core.js';
 import { ICONS } from './lib/icons.js';
 import { themeToggleButton } from './lib/theme.js';
+import { qrSvgHtml } from './lib/qr-svg.js';
 
 const root = document.getElementById('root');
 const state = { user: null, system: null, audits: [], auditQuery: '', error: '' };
@@ -187,10 +188,29 @@ function renderDashboard() {
       </table></div>
     </div>
 
+    ${(s.lanUrls || []).length ? `
+    <div class="panel" style="margin-bottom:18px">
+      <div class="panel-head">
+        <h3>局域网课堂扫码接入（纯本地离线 SVG 二维码）</h3>
+        <span class="tiny muted">配合 start-lan.cmd 开放同网段师生扫码访问</span>
+      </div>
+      <div class="row" style="gap:18px;align-items:center;flex-wrap:wrap">
+        <div>${qrSvgHtml(s.lanUrls[0], { size: 116, label: '局域网访问二维码' })}</div>
+        <div class="stack" style="gap:8px;flex:1;min-width:220px">
+          ${s.lanUrls.map((u) => `
+            <div class="row tight" style="justify-content:space-between;background:var(--surface-2);padding:8px 12px;border-radius:8px">
+              <span class="mono small">${esc(u)}</span>
+              <button type="button" class="btn btn-xs" data-action="ops-copy-text" data-text="${esc(u)}">复制链接</button>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>` : ''}
+
     <div class="panel" style="margin-bottom:18px">
       <div class="panel-head">
         <h3>最近数据库备份（含每日自动备份与完整性校验）</h3>
         <div class="row tight">
+          <button class="btn btn-sm" data-action="ops-verify-backups">一键复检全部备份</button>
           <a class="btn btn-sm" href="/api/admin/export">${ICONS.download} 匿名导出 JSON</a>
           <button class="btn btn-sm" data-action="ops-export-full">${ICONS.download} 完整导出（写审计）</button>
         </div>
@@ -205,7 +225,10 @@ function renderDashboard() {
               <td>${b.integrityOk ? '<span class="badge badge-ok">PRAGMA 已校验</span>' : `<span class="badge badge-danger" title="${esc(b.integrityMessage || '')}">校验异常</span>`}</td>
               <td class="tiny muted">${esc(b.integrityMessage || 'ok')}</td>
               <td class="tiny mono muted">${fmtTime(b.modifiedAt)}</td>
-              <td><a class="btn btn-xs" href="/api/admin/backups/${encodeURIComponent(b.name)}/download">下载 .db</a></td>
+              <td class="nowrap">
+                <a class="btn btn-xs" href="/api/admin/backups/${encodeURIComponent(b.name)}/download">下载 .db</a>
+                <button type="button" class="btn btn-xs btn-ghost" data-action="ops-copy-text" data-text="${esc(`npm run restore -- "data/backups/${b.name}"`)}" title="复制离线恢复命令">复制恢复命令</button>
+              </td>
             </tr>`).join('') || '<tr><td colspan="6" class="empty">暂无备份</td></tr>'}
         </tbody>
       </table></div>
@@ -304,6 +327,22 @@ root.addEventListener('click', async (event) => {
     if (!reason || reason.trim().length < 4) { toast('已取消完整导出'); return; }
     window.open(`/api/admin/export?full=1&reason=${encodeURIComponent(reason.trim())}`, '_blank', 'noopener');
     setTimeout(() => { loadSystem().catch(() => {}); }, 800);
+    return;
+  }
+  if (action === 'ops-copy-text') {
+    const text = el.dataset.text || '';
+    if (!text) return;
+    navigator.clipboard?.writeText(text).then(() => toast('已复制到剪贴板')).catch(() => toast(text));
+    return;
+  }
+  if (action === 'ops-verify-backups') {
+    try {
+      const res = await api('/api/admin/backups/verify', { method: 'POST', body: {} });
+      toast(res.failedCount === 0
+        ? `全部 ${res.total} 份备份 SQLite 完整性校验通过`
+        : `校验完成：${res.okCount} 份通过，${res.failedCount} 份异常`, res.failedCount === 0 ? 'ok' : 'error');
+      await loadSystem();
+    } catch (err) { toast(err.message || '复检失败', 'error'); }
     return;
   }
   if (action === 'ops-backup') {

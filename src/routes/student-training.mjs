@@ -514,7 +514,8 @@ export default function registerTraining(router) {
     const learner = getLearner(ctx);
     const courses = ctx.db.prepare('SELECT * FROM courses ORDER BY sort_order').all();
     const rows = ctx.db.prepare(`
-      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.body, a.error_tag, a.confidence, a.created_at, e.code, e.title, e.kind,
+      SELECT a.id, a.course_id, a.exercise_id, a.stage, a.body, a.error_tag, a.confidence, a.created_at,
+             e.code, e.title, e.kind, e.question, e.material,
              am.verdict AS metric_verdict,
              (SELECT COUNT(*) FROM coach_turns t WHERE t.attempt_id = a.id AND t.kind = 'hint') AS hints
       FROM attempts a
@@ -525,7 +526,7 @@ export default function registerTraining(router) {
     `).all(learner.id);
 
     const noteRows = ctx.db.prepare(`
-      SELECT en.exercise_id, en.note, e.code, e.title, e.kind, p.course_id
+      SELECT en.exercise_id, en.note, e.code, e.title, e.kind, e.question, e.material, p.course_id
       FROM exercise_notes en
       JOIN exercises e ON e.id = en.exercise_id
       JOIN pack_versions p ON p.id = e.pack_version_id
@@ -543,7 +544,12 @@ export default function registerTraining(router) {
       const byExercise = byCourse.get(row.course_id);
       const key = row.exercise_id;
       if (!byExercise.has(key)) {
-        byExercise.set(key, { exerciseId: key, code: row.code, title: row.title, kind: row.kind, first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '', personalNote: noteByEx.get(key) || '' });
+        byExercise.set(key, {
+          exerciseId: key, code: row.code, title: row.title, kind: row.kind,
+          question: String(row.question || '').slice(0, 260),
+          material: String(row.material || '').slice(0, 220),
+          first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '', personalNote: noteByEx.get(key) || '',
+        });
       }
       const entry = byExercise.get(key);
       if (row.stage === 'first') {
@@ -569,6 +575,8 @@ export default function registerTraining(router) {
       if (!byExercise.has(nr.exercise_id)) {
         byExercise.set(nr.exercise_id, {
           exerciseId: nr.exercise_id, code: nr.code, title: nr.title, kind: nr.kind,
+          question: String(nr.question || '').slice(0, 260),
+          material: String(nr.material || '').slice(0, 220),
           first: null, corrections: 0, hints: 0, retest: null, errorTag: '', lastCorrection: '', personalNote: nr.note,
         });
       }

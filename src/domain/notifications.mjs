@@ -127,6 +127,34 @@ export function generateNotifications(db, now = new Date()) {
   return { created, skippedOptOut, scanned: rows.length + milestoneScanned };
 }
 
+export function encodeMimeHeader(value) {
+  const str = String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+  if (!str || /^[\x20-\x7e]+$/.test(str)) return str;
+  return `=?UTF-8?B?${Buffer.from(str, 'utf8').toString('base64')}?=`;
+}
+
+async function sendWecomWebhook(url, content, { fetchImpl = globalThis.fetch } = {}) {
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ msgtype: 'text', text: { content } }),
+  });
+  if (res && res.ok === false) throw new Error(`WeCom HTTP ${res.status}`);
+  if (res && typeof res.text === 'function') {
+    const raw = await res.text().catch(() => '');
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.errcode === 'number' && parsed.errcode !== 0) {
+          throw new Error(`WeCom errcode ${parsed.errcode}: ${parsed.errmsg || '发送被拒'}`);
+        }
+      } catch (err) {
+        if (String(err?.message || '').startsWith('WeCom ')) throw err;
+      }
+    }
+  }
+}
+
 function smtpSend({ host, port, user, pass, to, subject, text }) {
   return new Promise((resolvePromise, reject) => {
     const implicitTls = Number(port) === 465;
@@ -145,7 +173,7 @@ function smtpSend({ host, port, user, pass, to, subject, text }) {
       `MAIL FROM:<${user}>`,
       `RCPT TO:<${to}>`,
       'DATA',
-      `Subject: ${subject}\r\nFrom: <${user}>\r\nTo: <${to}>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n.`,
+      `MIME-Version: 1.0\r\nSubject: ${encodeMimeHeader(subject)}\r\nFrom: <${user}>\r\nTo: <${to}>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n.`,
       'QUIT',
     ];
     socket.on(implicitTls ? 'secureConnect' : 'connect', () => {});
@@ -178,12 +206,7 @@ export async function dispatchNotifications(db, { fetchImpl = globalThis.fetch, 
   for (const row of rows) {
     try {
       if (channels.wecom && typeof fetchImpl === 'function') {
-        const res = await fetchImpl(config.notify.wecomWebhook, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ msgtype: 'text', text: { content: `【学习陪练】${row.title}\n${row.body}` } }),
-        });
-        if (res && res.ok === false) throw new Error(`WeCom HTTP ${res.status}`);
+        await sendWecomWebhook(config.notify.wecomWebhook, `【学习陪练】${row.title}\n${row.body}`, { fetchImpl });
         db.prepare("UPDATE notifications SET channel = 'wecom', sent_at = ? WHERE id = ?").run(nowIso(), row.id);
       } else if (channels.smtp) {
         await smtpSend({ ...config.notify.smtp, subject: `【学习陪练】${row.title}`, text: row.body });
@@ -210,11 +233,7 @@ export async function testChannels({ fetchImpl = globalThis.fetch } = {}) {
   const text = `【学习陪练】提醒通道自检（${nowIso()}）。收到说明配置可用。`;
   if (channels.wecom) {
     try {
-      await fetchImpl(config.notify.wecomWebhook, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ msgtype: 'text', text: { content: text } }),
-      });
+      await sendWecomWebhook(config.notify.wecomWebhook, text, { fetchImpl });
       results.push({ channel: 'wecom', ok: true });
     } catch (error) {
       results.push({ channel: 'wecom', ok: false, message: error.message });

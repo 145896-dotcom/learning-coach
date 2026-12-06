@@ -92,6 +92,7 @@ export const state = {
   personalNote: '',
   dailyMix: null,
   flashcards: null,
+  progressCourseFilter: 'all',
   weeklyGoal: (() => { try { const n = Number(localStorage.getItem('lc_weekly_goal')); return [5, 10, 20].includes(n) ? n : 10; } catch { return 10; } })(),
   askCourseKps: {},
   isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,

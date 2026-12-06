@@ -301,7 +301,10 @@ export function renderExercise() {
       </div>
       ${state.previewResult.turn?.observation ? `<div class="small" style="margin-bottom:4px">${richText(state.previewResult.turn.observation)}</div>` : ''}
       ${state.previewResult.turn?.question ? `<div class="small" style="font-weight:600">${richText(state.previewResult.turn.question)}</div>` : ''}
-      <div class="tiny muted" style="margin-top:6px">勾选上方同意并点「提交首次尝试」即可保存记录、进入多轮 AI 陪练与解锁解析。</div>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <span class="tiny muted">满意试算体验？可一键授权并正式入库进入多轮 AI 陪练。</span>
+        <button type="button" class="btn btn-xs btn-primary" data-action="consent-and-submit-first">✓ 同意记录并保存本次作答</button>
+      </div>
     </div>` : ''}
     ${state.stepCheckResult && state.stepCheckResult.exerciseId === ex.id ? `
     <div class="step-check-box ${state.stepCheckResult.status === 'aligned' ? 'is-aligned' : 'is-warn'}">
@@ -333,6 +336,7 @@ export function renderAttempt() {
   })();
 
   return `
+  ${renderDailyMixBar()}
   <div class="attempt-studio">
     <div class="attempt-col-left">
       <div class="panel">
@@ -343,6 +347,7 @@ export function renderAttempt() {
           </div>
           <div class="row tight">
             ${renderLabLauncherBtn(state.course || ex.courseId)}
+            <button type="button" class="btn btn-sm btn-ghost" data-action="copy-attempt-md" title="将本题题面、首答、AI 追问与订正一键复制为 Markdown 笔记">📋 复制本题笔记</button>
             <button class="btn btn-sm btn-ghost" data-action="toggle-focus">${state.focusMode ? '退出专注' : '专注模式'}</button>
             ${attempt.confidence === 'sure' && state.assessment?.verdict === 'deny' ? '<span class="badge badge-danger" title="你提交前标记为笃定，但首答未通过，已优先排入今日复习">高自信盲区</span>' : ''}
             ${verdictBadge(state.assessment?.verdict, ex.kind)}
@@ -501,7 +506,6 @@ export function renderAttempt() {
           <button type="button" class="btn btn-sm" data-action="save-ex-note" data-id="${ex.id}">保存备忘</button>
         </div>
       </div>
-      ${renderDailyMixBar()}
     </div>
   </div>`;
 }

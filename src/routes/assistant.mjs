@@ -112,6 +112,15 @@ export default function register(router) {
     const stratum = typeof ctx.body?.stratum === 'string' ? ctx.body.stratum : participant.stratum;
     const allocation = ['unassigned', 'assigned', 'withdrawn'].includes(ctx.body?.allocation) ? ctx.body.allocation : participant.allocation;
     const group = ['coach', 'commentary', null].includes(ctx.body?.group) ? ctx.body.group : participant.group_code;
+    const lockedRun = ctx.db.prepare('SELECT id FROM assignment_runs WHERE course_id = ? AND locked = 1 LIMIT 1').get(participant.course_id);
+    if (lockedRun) {
+      if (group !== participant.group_code || stratum !== participant.stratum) {
+        throw new HttpError(409, 'grouping_locked', '该课程分组已锁定，禁止修改受试者组别或前测分层（仅允许标记退出）');
+      }
+      if (participant.allocation === 'withdrawn' && allocation !== 'withdrawn') {
+        throw new HttpError(409, 'grouping_locked', '该课程分组已锁定，已退出的受试者不能重新激活分配');
+      }
+    }
     ctx.db.prepare('UPDATE participants SET stratum = ?, allocation = ?, group_code = ? WHERE id = ?')
       .run(stratum, allocation, group, participant.id);
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
@@ -142,6 +151,8 @@ export default function register(router) {
     const run = ctx.db.prepare('SELECT * FROM assignment_runs WHERE id = ?').get(Number(ctx.params.id));
     if (!run) throw new HttpError(404, 'run_not_found', '没有这次分组');
     if (run.locked) throw new HttpError(409, 'already_locked', '这次分组已经锁定');
+    const otherLocked = ctx.db.prepare('SELECT id FROM assignment_runs WHERE course_id = ? AND locked = 1 LIMIT 1').get(run.course_id);
+    if (otherLocked) throw new HttpError(409, 'grouping_locked', '这门课程已有其他已锁定的分组批次，不能重复锁定');
     if (user.role === 'assistant' && !ctx.body?.confirmedByTeacher) {
       throw new HttpError(403, 'teacher_confirmation_required', '需要老师确认后才能锁定分组');
     }
@@ -149,7 +160,7 @@ export default function register(router) {
     ctx.db.exec('BEGIN IMMEDIATE');
     try {
       for (const item of result.assignments || []) {
-        ctx.db.prepare("UPDATE participants SET group_code = ?, allocation = 'assigned' WHERE course_id = ? AND anon_code = ?")
+        ctx.db.prepare("UPDATE participants SET group_code = ?, allocation = 'assigned' WHERE course_id = ? AND anon_code = ? AND allocation <> 'withdrawn'")
           .run(item.group, run.course_id, item.code);
       }
       ctx.db.prepare('UPDATE assignment_runs SET locked = 1, locked_by = ?, locked_at = ? WHERE id = ?')

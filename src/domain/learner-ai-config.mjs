@@ -69,12 +69,16 @@ export function getPublicLearnerAiConfig(db, learnerId) {
   };
 }
 
-/** 仅供服务端 AI 客户端内部调用：读取解密后的连接参数。 */
-export function resolveLearnerAiConfig(db, learnerId) {
+/** 内部读取：可按需忽略 enabled 状态，供“保存后检验”和“拉取模型列表”沿用已存密钥。 */
+function readStoredLearnerAiConfig(db, learnerId, { requireEnabled = true } = {}) {
   if (!db || !learnerId) return null;
   let row;
   try {
-    row = db.prepare('SELECT * FROM learner_ai_configs WHERE learner_id = ? AND enabled = 1').get(learnerId);
+    row = db.prepare(
+      requireEnabled
+        ? 'SELECT * FROM learner_ai_configs WHERE learner_id = ? AND enabled = 1'
+        : 'SELECT * FROM learner_ai_configs WHERE learner_id = ?',
+    ).get(learnerId);
   } catch {
     return null;
   }
@@ -88,7 +92,13 @@ export function resolveLearnerAiConfig(db, learnerId) {
     baseUrl: row.base_url,
     model: row.model,
     apiKey: apiKey || 'local-no-key',
+    enabled: Boolean(row.enabled),
   };
+}
+
+/** 仅供服务端 AI 客户端内部调用：读取解密后的已启用连接参数。 */
+export function resolveLearnerAiConfig(db, learnerId) {
+  return readStoredLearnerAiConfig(db, learnerId, { requireEnabled: true });
 }
 
 /** 保存或更新学生的 AI API 配置。留空 apiKey 时保留已保存的旧密钥。 */
@@ -195,7 +205,7 @@ function friendlyAiError(error) {
  */
 export async function verifyLearnerAiConfig(db, learnerId, input = {}, { fetchImpl } = {}) {
   const steps = [];
-  const saved = resolveLearnerAiConfig(db, learnerId);
+  const saved = readStoredLearnerAiConfig(db, learnerId, { requireEnabled: false });
   const providerId = String(input.provider || saved?.provider || 'deepseek').trim();
   const provider = providerById(providerId);
   if (!provider) {
@@ -228,7 +238,9 @@ export async function verifyLearnerAiConfig(db, learnerId, input = {}, { fetchIm
 
   const protocol = input.protocol === 'anthropic' || provider.protocol === 'anthropic' ? 'anthropic' : 'openai';
   const override = { provider: provider.id, protocol, baseUrl: urlCheck.url, model, apiKey };
-  const matchesSaved = Boolean(saved && saved.provider === provider.id && saved.baseUrl === urlCheck.url && saved.model === model);
+  // 只有测试的确实是已落库的那组配置与密钥本身时，才把验证结果回写到数据库
+  const keyMatchesSaved = !incomingKey || (sameSavedProvider && incomingKey === saved.apiKey);
+  const matchesSaved = Boolean(saved && saved.provider === provider.id && saved.baseUrl === urlCheck.url && saved.model === model && keyMatchesSaved);
 
   let res;
   try {
@@ -280,7 +292,7 @@ export async function verifyLearnerAiConfig(db, learnerId, input = {}, { fetchIm
 
 /** 从供应商 OpenAI 兼容端点 GET /models 拉取可用模型列表（带 SSRF 防护）。 */
 export async function fetchAvailableModels(db, learnerId, input = {}, { fetchImpl = globalThis.fetch } = {}) {
-  const saved = resolveLearnerAiConfig(db, learnerId);
+  const saved = readStoredLearnerAiConfig(db, learnerId, { requireEnabled: false });
   const providerId = String(input.provider || saved?.provider || 'deepseek').trim();
   const provider = providerById(providerId);
   if (!provider) return { ok: false, reason: '不支持的供应商' };

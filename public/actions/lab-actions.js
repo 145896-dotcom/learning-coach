@@ -288,6 +288,64 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
     });
     return true;
   }
+  if (action === 'consent-and-submit-first') {
+    state.consentDraft = true;
+    const shareBox = document.getElementById('consent-share');
+    if (shareBox) shareBox.checked = true;
+    const submitBtn = document.querySelector('[data-action="submit-first"]');
+    if (submitBtn) submitBtn.click();
+    return true;
+  }
+  if (action === 'copy-attempt-md') {
+    const ex = state.exercise;
+    const attempt = state.attempt;
+    if (!ex || !attempt) return true;
+    const lines = [
+      `# ${ex.code} ${ex.title}`,
+      '',
+      ...(ex.material ? ['## 题面材料', ex.material, ''] : []),
+      ...(ex.question ? ['## 问题', ex.question, ''] : []),
+      '## 首次作答',
+      attempt.body || '（空）',
+      '',
+    ];
+    if ((state.turns || []).length) {
+      lines.push('## AI 老师陪练对话');
+      for (const t of state.turns) {
+        if (t.observation) lines.push(`- 观察：${t.observation}`);
+        if (t.question) lines.push(`- 追问：${t.question}`);
+      }
+      lines.push('');
+    }
+    if ((state.corrections || []).length) {
+      lines.push('## 订正与小结');
+      state.corrections.forEach((c, idx) => lines.push(`${idx + 1}. ${c.body}`));
+      lines.push('');
+    }
+    if (state.reference) {
+      lines.push('## 参考解析');
+      if (state.reference.answerText) lines.push(`**答案**：${state.reference.answerText}`);
+      if (state.reference.explain) lines.push(state.reference.explain);
+      lines.push('');
+    }
+    if (state.personalNote) {
+      lines.push('## 考前备忘贴', state.personalNote, '');
+    }
+    const md = lines.join('\n').trim();
+    try {
+      await navigator.clipboard.writeText(md);
+      toast('已复制本题 Markdown 推导笔记（可直接粘贴至 Obsidian / Notion）');
+    } catch {
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${ex.code || 'exercise'}-note.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      toast('剪贴板不可用，已改为下载 Markdown 笔记');
+    }
+    return true;
+  }
   if (action === 'set-weekly-goal') {
     const goal = Number(el.dataset.goal);
     if ([5, 10, 20].includes(goal)) {
@@ -307,7 +365,9 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
       calc_typo: '计算或拼写笔误',
     };
     const queue = [];
+    const courseFilter = state.progressCourseFilter || 'all';
     for (const c of (state.progress || [])) {
+      if (courseFilter !== 'all' && c.code !== courseFilter) continue;
       for (const it of (c.items || [])) {
         const hit = tagFilter === 'all'
           ? (Boolean(it.personalNote) || Boolean(it.errorTag) || it.first?.verdict === 'deny' || it.corrections > 0)
@@ -323,6 +383,8 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
           courseName: c.name,
           code: it.code,
           title: it.title,
+          question: it.question || '',
+          material: it.material || '',
           errorLabel: it.errorTag ? (tagLabels[it.errorTag] || '') : '',
           overconfident: Boolean(it.first?.confidence === 'sure' && it.first?.verdict === 'deny'),
           personalNote: it.personalNote || '',

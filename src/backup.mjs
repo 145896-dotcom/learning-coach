@@ -32,7 +32,12 @@ export function createBackup(db, { label = '' } = {}) {
     // 忽略检查点失败
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const name = `learning-coach-${stamp}${label ? `-${label}` : ''}.db`;
+  const safeLabel = String(label || '')
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  const name = `learning-coach-${stamp}${safeLabel ? `-${safeLabel}` : ''}.db`;
   const target = join(config.backupDir, name);
   const escapedTarget = target.replace(/'/g, "''");
   try {
@@ -146,6 +151,10 @@ export function restoreBackup(sourcePath) {
   if (!config.dbFile.endsWith('.db')) throw new Error('当前数据库路径不支持恢复');
   const safeName = basename(sourcePath);
   if (!safeName.endsWith('.db')) throw new Error('只能从 .db 备份恢复');
+  const check = verifyBackupFile(sourcePath);
+  if (!check.ok) {
+    throw new Error(`备份文件完整性校验未通过，已中止恢复：${check.message || '非有效 SQLite 数据库'}`);
+  }
   if (existsSync(config.dbFile)) {
     copyFileSync(config.dbFile, `${config.dbFile}.before-restore`);
   }

@@ -10,7 +10,7 @@ import { nowIso } from '../db.mjs';
 import { requestJson, modelStatus } from '../ai/client.mjs';
 import { gradeWithAi } from '../ai/grader.mjs';
 import { assess } from './checker.mjs';
-import { retestGate } from './retest.mjs';
+import { retestGate, rollingRetestGate } from './retest.mjs';
 import { recordIndependentEvidence } from './mastery.mjs';
 import { unblockReviewItemsForKp } from './review.mjs';
 
@@ -441,8 +441,11 @@ export async function appealRetestGrade(db, { learnerId, attemptId, reason, allo
   if (['choice', 'numeric', 'program'].includes(exercise.kind) && (exercise.rubric?.items || []).length <= 1) {
     const check = assess(exercise, attempt.body);
     const verdict = check.verdict === 'accept' ? 'pass' : 'fail';
-    db.prepare('UPDATE scores SET verdict = ?, review_note = ?, reviewed_at = ?, locked_at = COALESCE(locked_at, ?) WHERE attempt_id = ?')
-      .run(verdict, `${note}；规则复核：${verdict === 'pass' ? '通过' : '维持原判'}`, nowIso(), nowIso(), attempt.id);
+    const itemKey = exercise.rubric?.items?.[0]?.key || 'k';
+    const passedBit = verdict === 'pass' ? 1 : 0;
+    const dimCol = ['k', 'l', 'm'].includes(itemKey) ? itemKey : 'k';
+    db.prepare(`UPDATE scores SET ${dimCol} = ?, verdict = ?, review_note = ?, reviewed_at = ?, locked_at = COALESCE(locked_at, ?) WHERE attempt_id = ?`)
+      .run(passedBit, verdict, `${note}；规则复核：${verdict === 'pass' ? '通过' : '维持原判'}`, nowIso(), nowIso(), attempt.id);
     recordIndependentEvidence(db, attempt.id);
     return { ok: true, verdict, source: 'rule', message: verdict === 'pass' ? '规则复核通过，已更新结果' : '规则复核确认答案与客观条件不符，维持原判' };
   }
@@ -457,7 +460,8 @@ export async function appealRetestGrade(db, { learnerId, attemptId, reason, allo
       exercise,
       rubric: exercise.rubric,
       body: attempt.body,
-      explanation: `${attempt.explanation || ''}\n【学生复议说明】${String(reason || '').slice(0, 400)}`,
+      explanation: attempt.explanation || '',
+      appealReason: String(reason || '').slice(0, 400),
       fetchImpl,
     });
     if (graded) {
@@ -590,7 +594,7 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
         ORDER BY id DESC LIMIT 1
       `).get(learnerId, ms.course_id);
       const baseTime = lastRetest ? lastRetest.created_at : ms.completed_at;
-      const gate = retestGate({ trainingEndAt: baseTime, now });
+      const gate = rollingRetestGate(baseTime, now);
       if (!gate.dueAt) continue;
       if (lastRetest) {
         // 已有复测记录时，确认还有未考过的复测题才提醒下一轮滚动复测

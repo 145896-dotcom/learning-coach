@@ -2,7 +2,7 @@
 import { HttpError } from '../http.mjs';
 import { nowIso, transaction } from '../db.mjs';
 import { blindCode } from '../auth.mjs';
-import { classifyRetest, retestGate } from '../domain/retest.mjs';
+import { classifyRetest, retestGate, rollingRetestGate } from '../domain/retest.mjs';
 import { autoGrade } from '../domain/scoring.mjs';
 import { chooseOption } from '../domain/checker.mjs';
 import { recordIndependentEvidence } from '../domain/mastery.mjs';
@@ -110,18 +110,6 @@ function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseId
   `).all(learnerId, pack.id);
   const taken = new Set(takenExerciseIds);
   return allRetests.filter((e) => !taken.has(e.id)).slice(0, limit);
-}
-
-function rollingRetestGate(lastRetestAt, now = new Date()) {
-  const first = retestGate({ trainingEndAt: lastRetestAt, now });
-  const firstClosesAt = Date.parse(first.lateUntil);
-  if (!(now.getTime() > firstClosesAt)) return { ...first, missedRounds: 0 };
-  const anchor = Date.parse(lastRetestAt);
-  const cycleMs = firstClosesAt - anchor;
-  if (cycleMs <= 0) return { ...first, missedRounds: 1 };
-  const missedRounds = Math.ceil((now.getTime() - firstClosesAt) / cycleMs);
-  const nextAnchor = new Date(anchor + cycleMs * missedRounds).toISOString();
-  return { ...retestGate({ trainingEndAt: nextAnchor, now }), missedRounds };
 }
 
 export default function registerRetest(router) {

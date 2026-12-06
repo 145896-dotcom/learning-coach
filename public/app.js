@@ -1420,6 +1420,18 @@ root.addEventListener('change', async (event) => {
   if (event.target.id === 'mastery-course-select') {
     await loadMasteryDetail(event.target.value);
     render();
+    return;
+  }
+  if (event.target.id === 'progress-course-filter') {
+    state.progressCourseFilter = event.target.value || 'all';
+    render();
+  }
+});
+
+root.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing && event.target?.id === 'ex-personal-note') {
+    event.preventDefault();
+    document.querySelector('[data-action="save-ex-note"]')?.click();
   }
 });
 

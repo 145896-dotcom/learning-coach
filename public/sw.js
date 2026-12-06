@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lc-shell-v15';
+const CACHE_NAME = 'lc-shell-v16';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -18,6 +18,7 @@ const SHELL_ASSETS = [
   '/lib/theme.js',
   '/lib/motion.js',
   '/lib/interactive-lab.js',
+  '/lib/qr-svg.js',
   '/views/today.js',
   '/views/courses.js',
   '/views/library.js',

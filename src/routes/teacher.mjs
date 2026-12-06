@@ -1,4 +1,6 @@
+import { networkInterfaces } from 'node:os';
 import { HttpError } from '../http.mjs';
+import { config } from '../config.mjs';
 import { nowIso, transaction } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { courseStats, adjudicateParticipant } from '../domain/stats.mjs';
@@ -18,6 +20,22 @@ import { autoGrade } from '../domain/scoring.mjs';
 import { graderStatus } from '../ai/grader.mjs';
 import { reserveAiCall } from '../ai/budget.mjs';
 import { parseExercise, requireCourseAccess, loadCourse, activePack, rubricItemsFor, courseRetestRubric } from './shared.mjs';
+
+function detectLanUrls() {
+  const port = Number(config.port || 5178);
+  const urls = [];
+  try {
+    const nets = networkInterfaces();
+    for (const ifaces of Object.values(nets)) {
+      for (const info of ifaces || []) {
+        if (info && info.family === 'IPv4' && !info.internal && info.address) {
+          urls.push(`http://${info.address}:${port}`);
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  return [...new Set(urls)];
+}
 
 function teacherCourses(ctx) {
   const user = requireUser(ctx, ['teacher', 'admin']);
@@ -522,6 +540,54 @@ export default function register(router) {
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), user.role, user.username, 'import_pack_exercises', String(pack.id), JSON.stringify({ ...stats, replace }));
     return { ok: true, packId: pack.id, ...stats };
+  });
+
+  // ---- 一键克隆草稿题（同考点姊妹题/变式题快速出题） ----
+  router.post('/api/teacher/exercises/:id/duplicate', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const src = ctx.db.prepare(`
+      SELECT e.*, p.course_id AS course_code, p.status AS pack_status
+      FROM exercises e JOIN pack_versions p ON p.id = e.pack_version_id WHERE e.id = ?
+    `).get(Number(ctx.params.id));
+    if (!src) throw new HttpError(404, 'exercise_not_found', '没有这道题');
+    requireCourseAccess(user, src.course_code);
+    if (src.pack_status !== 'draft') {
+      throw new HttpError(409, 'draft_required', '只能在草稿版本里克隆题目，请先点击「新建草稿」');
+    }
+    const prefix = src.role === 'retest' ? 'R-' : 'T-';
+    let seq = 1;
+    let code = '';
+    while (!code) {
+      const candidate = `${prefix}${String(seq).padStart(2, '0')}`;
+      if (!ctx.db.prepare('SELECT 1 AS ok FROM exercises WHERE pack_version_id = ? AND code = ?').get(src.pack_version_id, candidate)) {
+        code = candidate;
+      }
+      seq += 1;
+    }
+    const duplicated = transaction(ctx.db, (db) => {
+      const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS n FROM exercises WHERE pack_version_id = ?').get(src.pack_version_id)?.n || 0;
+      const newTitle = `${src.title}（副本）`.slice(0, 120);
+      const info = db.prepare(`
+        INSERT INTO exercises (pack_version_id, code, role, kind, title, material, question, requirement, rubric_json, hints_json, insufficient_json, commentary, checker_json, pair_code, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        src.pack_version_id, code, src.role, src.kind, newTitle,
+        src.material || '', src.question || '', src.requirement || '',
+        src.rubric_json || '{}', src.hints_json || '{}', src.insufficient_json || '{}',
+        src.commentary || '', src.checker_json || '{}', src.pair_code || '', maxSort + 1,
+      );
+      const newId = Number(info.lastInsertRowid);
+      const kcs = db.prepare('SELECT kp_id, weight, rubric_key FROM exercise_kc WHERE exercise_id = ?').all(src.id);
+      for (const kc of kcs) {
+        db.prepare('INSERT INTO exercise_kc (exercise_id, kp_id, weight, rubric_key) VALUES (?, ?, ?, ?)')
+          .run(newId, kc.kp_id, kc.weight || 0, kc.rubric_key || '');
+      }
+      invalidatePackMeta(db, src.pack_version_id);
+      return db.prepare('SELECT * FROM exercises WHERE id = ?').get(newId);
+    });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'duplicate_exercise', String(duplicated.id), JSON.stringify({ fromId: src.id, fromCode: src.code, code }));
+    return { exercise: parseExercise(duplicated) };
   });
 
   // ---- AI 自动生成变式题审阅与一键采纳转正 ----
@@ -1168,6 +1234,7 @@ export default function register(router) {
       ...data,
       late: stats?.late || { pass: 0, fail: 0, pending: 0 },
       retestWindow: stats?.retestWindow || null,
+      lanUrls: detectLanUrls(),
     };
   });
 

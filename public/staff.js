@@ -689,6 +689,7 @@ function renderCoursePanel(courses, detail) {
                 <td>${ex.signed ? '<span class="badge badge-ok">已签认</span>' : '<span class="badge badge-neutral">待签认</span>'}</td>
                 <td class="nowrap">
                   <button class="btn btn-sm" data-action="edit-exercise" data-id="${ex.id}">${isDraft ? '编辑' : '查看'}</button>
+                  ${isDraft ? `<button class="btn btn-sm btn-ghost" data-action="duplicate-exercise" data-id="${ex.id}">克隆</button>` : ''}
                   ${isDraft && !ex.signed ? `<button class="btn btn-sm btn-ghost" data-action="signoff-one" data-pack="${pe.pack.id}" data-id="${ex.id}">签认</button>` : ''}
                   ${isDraft ? `<button class="btn btn-sm btn-ghost" data-action="delete-exercise" data-id="${ex.id}" data-code="${esc(ex.code)}">删除</button>` : ''}
                 </td>
@@ -988,6 +989,22 @@ root.addEventListener('click', async (event) => {
   if (action === 'staff-ex-filter') {
     state.exFilter = el.dataset.filter || 'all';
     if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'copy-lan-url') {
+    const url = el.dataset.url || '';
+    if (!url) return;
+    navigator.clipboard?.writeText(url).then(() => toast('已复制课堂访问链接')).catch(() => toast(url));
+    return;
+  }
+  if (action === 'duplicate-exercise') {
+    const id = Number(el.dataset.id);
+    try {
+      const d = await api(`/api/teacher/exercises/${id}/duplicate`, { method: 'POST', body: {} });
+      state.editingExerciseId = d.exercise?.id || null;
+      toast(`已克隆生成草稿题 ${d.exercise?.code || ''}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'delete-exercise') {
@@ -1375,6 +1392,13 @@ root.addEventListener('submit', async (event) => {
   payload.evidence = form.querySelector('input[name="evidence"]')?.value || '';
   try { await api('/api/teacher/review', { method: 'POST', body: payload }); toast('已保存人工判定'); await loadTab(); }
   catch (error) { toast(error.message, 'error'); }
+});
+
+root.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing && event.target?.id === 'ex-try-input') {
+    event.preventDefault();
+    document.querySelector('[data-action="try-exercise"]')?.click();
+  }
 });
 
 boot();

@@ -1,4 +1,4 @@
-import { state, esc, kindLabel, emptyStateHtml, skeletonHtml } from '../lib/core.js';
+import { state, esc, kindLabel, emptyStateHtml, skeletonHtml, richText } from '../lib/core.js';
 
 export function renderProgressView() {
   const tagFilter = state.progressTagFilter || 'all';
@@ -19,15 +19,18 @@ export function renderProgressView() {
     calc_typo: '计算或拼写笔误',
   };
   const allWithData = state.progress.filter((c) => c.items.length > 0);
-  const filteredCourses = allWithData.map((c) => ({
-    ...c,
-    items: c.items.filter((item) => {
-      if (tagFilter === 'all') return true;
-      if (tagFilter === 'mistakes') return Boolean(item.errorTag) || item.first?.verdict === 'deny' || item.corrections > 0;
-      if (tagFilter === 'overconfident') return item.first?.confidence === 'sure' && item.first?.verdict === 'deny';
-      return item.errorTag === tagFilter;
-    }),
-  })).filter((c) => c.items.length > 0);
+  const courseFilter = state.progressCourseFilter || 'all';
+  const filteredCourses = allWithData
+    .filter((c) => courseFilter === 'all' || c.code === courseFilter)
+    .map((c) => ({
+      ...c,
+      items: c.items.filter((item) => {
+        if (tagFilter === 'all') return true;
+        if (tagFilter === 'mistakes') return Boolean(item.errorTag) || item.first?.verdict === 'deny' || item.corrections > 0;
+        if (tagFilter === 'overconfident') return item.first?.confidence === 'sure' && item.first?.verdict === 'deny';
+        return item.errorTag === tagFilter;
+      }),
+    })).filter((c) => c.items.length > 0);
 
   const fc = state.flashcards;
   const flashcardHtml = (() => {
@@ -51,7 +54,8 @@ export function renderProgressView() {
           ${cur.errorLabel ? `<span class="badge badge-warn">${esc(cur.errorLabel)}</span>` : ''}
           ${cur.overconfident ? '<span class="badge badge-danger">笃定却答错</span>' : ''}
         </div>
-        <h3 style="margin:0 0 12px;font-size:17px">${esc(cur.title)}</h3>
+        <h3 style="margin:0 0 10px;font-size:17px">${esc(cur.title)}</h3>
+        ${cur.question || cur.material ? `<div class="material-box" style="margin-bottom:12px;font-size:13.5px">${cur.material ? `<div class="tiny muted" style="margin-bottom:4px">${richText(cur.material)}</div>` : ''}${cur.question ? `<div>${richText(cur.question)}</div>` : ''}</div>` : ''}
         ${fc.flipped ? `
           <div class="material-box" style="border-left-color:var(--ok);margin-bottom:12px">
             ${cur.personalNote ? `<div class="small" style="margin-bottom:6px"><strong>📌 我的考前备忘：</strong>${esc(cur.personalNote)}</div>` : ''}
@@ -76,7 +80,11 @@ export function renderProgressView() {
   return `
   <div class="page-header">
     <div><h1>我的进度与考前避坑单</h1><p>查看所有课程的首次作答、订正记录与独立复测状态；按高频错因筛选即可一键打印考前 15 分钟避坑单、开启翻转闪卡或导出 Markdown 笔记。</p></div>
-    ${allWithData.length ? `<div class="row tight">
+    ${allWithData.length ? `<div class="row tight" style="flex-wrap:wrap">
+      <select id="progress-course-filter" aria-label="按课程筛选避坑单与闪卡" style="width:auto;min-width:150px">
+        <option value="all" ${courseFilter === 'all' ? 'selected' : ''}>全部课程（${allWithData.length} 科）</option>
+        ${allWithData.map((c) => `<option value="${esc(c.code)}" ${courseFilter === c.code ? 'selected' : ''}>${esc(c.name)}（${c.items.length}）</option>`).join('')}
+      </select>
       <button class="btn btn-sm btn-primary" data-action="start-flashcards">🗂️ 翻转闪卡自测</button>
       <button class="btn btn-sm" data-action="export-progress-md">导出 Markdown</button>
       <button class="btn btn-sm" data-action="print-study-sheet">打印 / PDF</button>

@@ -1424,7 +1424,7 @@ test('管理员导出：默认不含正文，full=1 才含且写审计；系统�
   assert.ok(Array.isArray(normal.json.mastery) || normal.json.mastery.length === 0);
   assert.ok(Array.isArray(normal.json.knowledgePoints));
 
-  const full = await admin2('GET', '/api/admin/export?full=1');
+  const full = await admin2('GET', '/api/admin/export?full=1&reason=教学教研全量归档核查');
   assert.equal(full.status, 200);
   assert.ok(Array.isArray(full.json.attemptBodies) && full.json.attemptBodies.length >= 0);
   assert.ok(db.prepare("SELECT 1 AS ok FROM audits WHERE action = 'admin_export_full' ORDER BY id DESC LIMIT 1").get());

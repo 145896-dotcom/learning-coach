@@ -104,3 +104,19 @@ export function classifyRetest({ submittedAt, dueAt, onTimeGraceHours = config.r
   }
   return { early: false, onTime: false, late: false, expired: true, reason: '超过迟测窗口，提交无效' };
 }
+
+/**
+ * 滚动周期复测门禁：若已超过本轮迟测截止时间，自动滚动到下一个周期，避免首页与复测页永久卡死在过去日期。
+ */
+export function rollingRetestGate(anchorTime, now = new Date(), options = {}) {
+  const first = retestGate({ ...options, trainingEndAt: anchorTime, now });
+  if (!first.lateUntil) return { ...first, missedRounds: 0 };
+  const firstClosesAt = Date.parse(first.lateUntil);
+  if (!(now.getTime() > firstClosesAt)) return { ...first, missedRounds: 0 };
+  const anchor = Date.parse(anchorTime);
+  const cycleMs = firstClosesAt - anchor;
+  if (!(cycleMs > 0)) return { ...first, missedRounds: 1 };
+  const missedRounds = Math.ceil((now.getTime() - firstClosesAt) / cycleMs);
+  const nextAnchor = new Date(anchor + cycleMs * missedRounds).toISOString();
+  return { ...retestGate({ ...options, trainingEndAt: nextAnchor, now }), missedRounds };
+}
