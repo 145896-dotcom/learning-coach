@@ -56,6 +56,7 @@ export const state = {
   aiDraft: null,
   aiTestResult: null,
   aiFetchedModels: [],
+  aiModelFilter: '',
   aiKeyVisible: false,
   allBookNotes: [],
   allNotesQuery: '',

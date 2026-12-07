@@ -620,6 +620,7 @@ export function renderExamView() {
         <div class="tiny muted mono">已答 <span id="exam-answered-count">${answeredCount}</span> / ${exam.items.length} 题 · 作答自动保存</div>
       </div>
       <div class="row tight">
+        <button type="button" class="btn btn-xs" data-action="exam-next-pending" title="快速定位下一道未作答或已标记回看的题目（Alt+←/→ 可切题）">跳至未答/标记题 ↓</button>
         <span class="badge badge-warn mono" id="exam-timer" style="font-size:14px;padding:5px 14px">${mins}:${secs}</span>
         <button class="btn btn-sm btn-ghost" data-action="back-course">返回题单</button>
       </div>

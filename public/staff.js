@@ -431,7 +431,7 @@ function renderCoursePanel(courses, detail) {
                 <td class="nowrap">
                   ${(p.status === 'draft' || p.status === 'paused') && signoff.signed < signoff.total ? `<button class="btn btn-sm" data-action="signoff" data-id="${p.id}">签认全部</button>` : ''}
                   ${p.status === 'draft' || p.status === 'paused' ? `<button class="btn btn-sm" data-action="validate-pack" data-id="${p.id}">质量门</button>` : ''}
-                  ${p.status === 'draft' ? `<button class="btn btn-sm" data-action="diff-pack" data-id="${p.id}">版本对比</button>` : ''}
+                  ${detail.packs.length > 1 ? `<button class="btn btn-sm" data-action="diff-pack" data-id="${p.id}">版本对比</button>` : ''}
                   <a class="btn btn-sm btn-ghost" href="/api/teacher/packs/${p.id}/export" target="_blank" rel="noopener">导出 JSON</a>
                   ${p.status === 'draft' ? `<button class="btn btn-sm btn-primary" data-action="publish" data-id="${p.id}">发布</button>` : ''}
                   ${p.status === 'published' ? `<button class="btn btn-sm" data-action="pause" data-id="${p.id}">暂停</button>` : ''}
@@ -455,7 +455,7 @@ function renderCoursePanel(courses, detail) {
       ${state.packDiff && state.packDiff.packId ? `
       <div class="panel" style="margin-top:14px">
         <div class="panel-head">
-          <h3>版本差异对比：草稿 v${state.packDiff.versionNo} vs 线上 ${state.packDiff.baseVersionNo ? `v${state.packDiff.baseVersionNo}` : '（无历史线上版）'}</h3>
+          <h3>版本差异对比：v${state.packDiff.versionNo} vs 基准 ${state.packDiff.baseVersionNo ? `v${state.packDiff.baseVersionNo}` : '（无历史基准版）'}</h3>
           <button class="btn btn-xs btn-ghost" data-action="close-pack-diff">关闭</button>
         </div>
         <div class="row tight" style="margin-bottom:10px;flex-wrap:wrap">
@@ -465,9 +465,13 @@ function renderCoursePanel(courses, detail) {
           <span class="badge badge-neutral">未变 ${state.packDiff.unchangedCount} 题</span>
         </div>
         ${state.packDiff.added.length ? `<div class="small" style="margin-bottom:6px"><strong>+ 新增：</strong>${state.packDiff.added.slice(0, 12).map((x) => `${esc(x.code)} ${esc(x.title)}`).join('；')}</div>` : ''}
-        ${state.packDiff.modified.length ? `<div class="small" style="margin-bottom:6px"><strong>~ 修改：</strong>${state.packDiff.modified.slice(0, 12).map((x) => `${esc(x.code)}（${esc(x.changedFields.join(','))}）`).join('；')}</div>` : ''}
+        ${state.packDiff.modified.length ? `<div class="small" style="margin-bottom:6px"><strong>~ 修改：</strong>${state.packDiff.modified.slice(0, 12).map((x) => {
+          const labels = Array.isArray(x.changedLabels) && x.changedLabels.length ? x.changedLabels : (x.changedFields || []);
+          const jump = wip && x.exerciseId ? `<button type="button" class="chip chip-btn" data-action="diff-jump-edit" data-id="${x.exerciseId}">${esc(x.code)}（${esc(labels.join('、'))}）→</button>` : `${esc(x.code)}（${esc(labels.join('、'))}）`;
+          return jump;
+        }).join(' ')}</div>` : ''}
         ${state.packDiff.removed.length ? `<div class="small"><strong>- 删除：</strong>${state.packDiff.removed.slice(0, 12).map((x) => `${esc(x.code)} ${esc(x.title)}`).join('；')}</div>` : ''}
-        ${!state.packDiff.added.length && !state.packDiff.modified.length && !state.packDiff.removed.length ? '<div class="tiny muted">当前草稿与线上已发布版本内容完全一致。</div>' : ''}
+        ${!state.packDiff.added.length && !state.packDiff.modified.length && !state.packDiff.removed.length ? '<div class="tiny muted">当前版本与基准版本内容及知识点标签完全一致。</div>' : ''}
       </div>` : ''}
       ${validation ? `
       <div class="panel" style="margin-top:14px">
@@ -700,7 +704,12 @@ function renderCoursePanel(courses, detail) {
       </div>
       ${filteredEx.length > 80 ? `<p class="tiny muted" style="margin-top:8px">仅展示前 80 题（当前匹配 ${filteredEx.length} 题，请用上方搜索框缩小范围）。</p>` : ''}`;
   } else {
+    const matchedSamples = detail.samples.filter((s) => s.result === '一致').length;
     tableHtml = `
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+        <span class="tiny muted">本课质量样例共 ${detail.samples.length} 条 · 当前一致 ${matchedSamples}/${detail.samples.length} 条</span>
+        ${detail.samples.length ? '<button type="button" class="btn btn-sm btn-primary" data-action="run-all-samples">⚡ 一键运行本课全部样例</button>' : ''}
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>编号</th><th>类型</th><th>预期 / 实际</th><th>结果</th><th>复核人</th><th>操作</th></tr></thead>
@@ -936,6 +945,42 @@ async function loadSystem() {
    <button class="btn btn-sm btn-primary" data-action="backup">立即备份</button>`);
 }
 
+function collectDraftEditorChecker(currentEx) {
+  if (!currentEx) return { checker: undefined };
+  const nextChecker = { ...(currentEx.checker || {}) };
+  if (currentEx.kind === 'choice') {
+    const optEls = [...document.querySelectorAll('[data-ex-opt]')];
+    if (optEls.length) nextChecker.options = optEls.map((inp) => ({ id: inp.dataset.exOpt, text: inp.value.trim() }));
+    const ans = document.getElementById('ex-edit-answer')?.value;
+    if (ans) nextChecker.answer = ans;
+    return { checker: nextChecker };
+  }
+  if (currentEx.kind === 'numeric') {
+    const rawExp = document.getElementById('ex-edit-expected')?.value.trim() ?? '';
+    const rawTol = document.getElementById('ex-edit-tolerance')?.value.trim() ?? '';
+    if (rawExp === '' || !Number.isFinite(Number(rawExp))) {
+      return { error: '请填写合法的十进制标准数值（例如 9.8 或 -0.5）' };
+    }
+    if (rawTol !== '' && (!Number.isFinite(Number(rawTol)) || Number(rawTol) < 0)) {
+      return { error: '容差必须是大于等于 0 的合法数字（例如 0.01）' };
+    }
+    nextChecker.expected = Number(rawExp);
+    nextChecker.tolerance = rawTol === '' ? 0.01 : Number(rawTol);
+    nextChecker.unit = document.getElementById('ex-edit-unit')?.value.trim() || '';
+    return { checker: nextChecker };
+  }
+  if (currentEx.kind === 'program') {
+    const fieldsEl = document.getElementById('ex-edit-fields');
+    if (fieldsEl) {
+      nextChecker.fields = fieldsEl.value.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
+    }
+    const expEl = document.getElementById('ex-edit-prog-expected');
+    if (expEl) nextChecker.expected = expEl.value.trim();
+    return { checker: nextChecker };
+  }
+  return { checker: undefined };
+}
+
 /* ---------------- Events ---------------- */
 
 root.addEventListener('click', async (event) => {
@@ -1071,36 +1116,57 @@ root.addEventListener('click', async (event) => {
     const currentEx = (state.data.course?.packExercises?.exercises || []).find((x) => x.id === id) || null;
     const body = document.getElementById('ex-try-input')?.value ?? '';
     const outEl = document.getElementById('ex-try-result');
-    const checker = currentEx ? { ...(currentEx.checker || {}) } : undefined;
-    if (currentEx && checker) {
-      if (currentEx.kind === 'choice') {
-        const optEls = [...document.querySelectorAll('[data-ex-opt]')];
-        if (optEls.length) checker.options = optEls.map((inp) => ({ id: inp.dataset.exOpt, text: inp.value.trim() }));
-        const ans = document.getElementById('ex-edit-answer')?.value;
-        if (ans) checker.answer = ans;
-      } else if (currentEx.kind === 'numeric') {
-        const rawExp = document.getElementById('ex-edit-expected')?.value.trim() ?? '';
-        const rawTol = document.getElementById('ex-edit-tolerance')?.value.trim() ?? '';
-        if (rawExp !== '' && Number.isFinite(Number(rawExp))) checker.expected = Number(rawExp);
-        if (rawTol !== '' && Number.isFinite(Number(rawTol))) checker.tolerance = Number(rawTol);
-        checker.unit = document.getElementById('ex-edit-unit')?.value.trim() || '';
-      } else if (currentEx.kind === 'program') {
-        const rawFields = document.getElementById('ex-edit-fields')?.value || '';
-        const fields = rawFields.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
-        if (fields.length) checker.fields = fields;
-        const pExp = document.getElementById('ex-edit-prog-expected')?.value.trim();
-        if (pExp) checker.expected = pExp;
-      }
+    const override = collectDraftEditorChecker(currentEx);
+    if (override.error) {
+      toast(override.error, 'error');
+      if (outEl) outEl.innerHTML = `<span class="badge badge-danger">参数有误</span> <span class="small">${esc(override.error)}</span>`;
+      return;
     }
+    const payload = {
+      body,
+      ...(override.checker ? { checker: override.checker } : {}),
+      material: document.getElementById('ex-edit-material')?.value,
+      question: document.getElementById('ex-edit-question')?.value,
+      requirement: document.getElementById('ex-edit-requirement')?.value,
+    };
     try {
-      const res = await api(`/api/teacher/exercises/${id}/try`, { method: 'POST', body: { body, ...(checker ? { checker } : {}) } });
+      const res = await api(`/api/teacher/exercises/${id}/try`, { method: 'POST', body: payload });
       const badgeCls = res.verdict === 'accept' ? 'badge-ok' : res.verdict === 'deny' ? 'badge-danger' : 'badge-warn';
       const label = res.verdict === 'accept' ? '接受 (accept)' : res.verdict === 'deny' ? '否定 (deny)' : '追问 (ask)';
       const findings = (res.findings || []).length ? res.findings.join('；') : '未发现可核对的差异';
-      if (outEl) outEl.innerHTML = `<span class="badge ${badgeCls}">${esc(label)}</span> <span class="small" style="margin-left:6px">${esc(findings)}</span>`;
+      const saveBtns = body.trim() ? `
+        <span style="margin-left:10px;display:inline-flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-xs btn-ghost" data-action="save-try-as-sample" data-id="${id}" data-expected="correct">+ 存为正例样例</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="save-try-as-sample" data-id="${id}" data-expected="typical_error">+ 存为反例样例</button>
+        </span>` : '';
+      if (outEl) outEl.innerHTML = `<span class="badge ${badgeCls}">${esc(label)}</span> <span class="small" style="margin-left:6px">${esc(findings)}</span>${saveBtns}`;
     } catch (error) {
       if (outEl) outEl.innerHTML = `<span class="badge badge-danger">试判失败</span> <span class="small">${esc(error.message)}</span>`;
     }
+    return;
+  }
+  if (action === 'save-try-as-sample') {
+    const id = Number(el.dataset.id);
+    const currentEx = (state.data.course?.packExercises?.exercises || []).find((x) => x.id === id) || null;
+    const packId = state.data.course?.packExercises?.pack?.id || null;
+    const sampleBody = document.getElementById('ex-try-input')?.value.trim() || '';
+    if (!currentEx || !sampleBody) { toast('请先在试判输入框填写样例内容', 'error'); return; }
+    const expectedType = el.dataset.expected === 'typical_error' ? 'typical_error' : 'correct';
+    const expectedVerdict = expectedType === 'correct' ? 'accept' : 'deny';
+    try {
+      const d = await api('/api/teacher/samples', {
+        method: 'POST',
+        body: {
+          course: state.course,
+          exerciseCode: currentEx.code,
+          packVersionId: packId,
+          sampleBody,
+          expectedType,
+          expectedVerdict,
+        },
+      });
+      toast(`已保存质量样例 ${d.sample?.code || ''}（检查结果：${d.result || '已记录'}）`);
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'import-pack-json') {
@@ -1129,28 +1195,9 @@ root.addEventListener('click', async (event) => {
       commentary: document.getElementById('ex-edit-commentary')?.value ?? '',
     };
     if (currentEx) {
-      const nextChecker = { ...(currentEx.checker || {}) };
-      if (currentEx.kind === 'choice') {
-        const optEls = [...document.querySelectorAll('[data-ex-opt]')];
-        if (optEls.length) nextChecker.options = optEls.map((inp) => ({ id: inp.dataset.exOpt, text: inp.value.trim() }));
-        const ans = document.getElementById('ex-edit-answer')?.value;
-        if (ans) nextChecker.answer = ans;
-        payload.checker = nextChecker;
-      } else if (currentEx.kind === 'numeric') {
-        const rawExp = document.getElementById('ex-edit-expected')?.value.trim() ?? '';
-        const rawTol = document.getElementById('ex-edit-tolerance')?.value.trim() ?? '';
-        if (rawExp !== '' && Number.isFinite(Number(rawExp))) nextChecker.expected = Number(rawExp);
-        if (rawTol !== '' && Number.isFinite(Number(rawTol))) nextChecker.tolerance = Number(rawTol);
-        nextChecker.unit = document.getElementById('ex-edit-unit')?.value.trim() || '';
-        payload.checker = nextChecker;
-      } else if (currentEx.kind === 'program') {
-        const rawFields = document.getElementById('ex-edit-fields')?.value || '';
-        const fields = rawFields.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
-        if (fields.length) nextChecker.fields = fields;
-        const pExp = document.getElementById('ex-edit-prog-expected')?.value.trim();
-        if (pExp) nextChecker.expected = pExp;
-        payload.checker = nextChecker;
-      }
+      const override = collectDraftEditorChecker(currentEx);
+      if (override.error) { toast(override.error, 'error'); return; }
+      if (override.checker) payload.checker = override.checker;
       const h1 = document.getElementById('ex-edit-hint1')?.value.trim();
       const h2 = document.getElementById('ex-edit-hint2')?.value.trim();
       if (h1 !== undefined || h2 !== undefined) {
@@ -1161,11 +1208,14 @@ root.addEventListener('click', async (event) => {
           level2: typeof prevH.level2 === 'object' && prevH.level2 ? { ...prevH.level2, text: h2 || '' } : { text: h2 || '', question: '看完提示，你打算先改哪一处？' },
         };
       }
-      const rawRubric = document.getElementById('ex-edit-rubric')?.value.trim();
-      if (rawRubric) {
-        const labels = rawRubric.split(/[,，;；]+/).map((s) => s.trim()).filter(Boolean).slice(0, 3);
-        const keys = ['k', 'l', 'm'];
-        if (labels.length) {
+      const rubricEl = document.getElementById('ex-edit-rubric');
+      if (rubricEl) {
+        const rawRubric = rubricEl.value.trim();
+        if (!rawRubric) {
+          payload.rubric = { ...(currentEx.rubric || {}), items: [] };
+        } else {
+          const labels = rawRubric.split(/[,，;；]+/).map((s) => s.trim()).filter(Boolean).slice(0, 3);
+          const keys = ['k', 'l', 'm'];
           payload.rubric = { ...(currentEx.rubric || {}), items: labels.map((label, idx) => ({ key: keys[idx], label })) };
         }
       }
@@ -1190,8 +1240,14 @@ root.addEventListener('click', async (event) => {
   if (action === 'insights-exercise') { state.insightsExercise = Number(el.dataset.id); await loadCourse(); return; }
   if (action === 'insights-back') { state.insightsExercise = null; await loadCourse(); return; }
   if (action === 'export-full') {
-    window.open('/api/admin/export?full=1', '_blank', 'noopener');
-    toast('已开始完整导出（会写审计）');
+    const reason = window.prompt('完整导出包含学生作答正文并将记入安全审计日志。\n请输入本次导出的用途说明（至少 4 个字）：');
+    if (reason === null) return;
+    if (reason.trim().length < 4) {
+      toast('完整导出必须填写不少于 4 个字的用途说明', 'error');
+      return;
+    }
+    window.open(`/api/admin/export?full=1&reason=${encodeURIComponent(reason.trim())}`, '_blank', 'noopener');
+    toast('已开始完整导出（已记录审计原因）');
     return;
   }
   if (action === 'test-notify') {
@@ -1307,6 +1363,22 @@ root.addEventListener('click', async (event) => {
   if (action === 'close-pack-diff') {
     state.packDiff = null;
     if (state.data.course && state.data.overview) renderCoursePanel(state.data.overview.courses, state.data.course);
+    return;
+  }
+  if (action === 'diff-jump-edit') {
+    const id = Number(el.dataset.id);
+    if (!id) return;
+    state.courseSub = 'exercises';
+    state.editingExerciseId = id;
+    await loadCourse();
+    return;
+  }
+  if (action === 'run-all-samples') {
+    try {
+      const d = await api('/api/teacher/samples/run-all', { method: 'POST', body: { course: state.course } });
+      toast(`批量运行完成：共 ${d.total} 条，一致 ${d.matched}，不一致 ${d.mismatched}${d.skipped ? `，跳过 ${d.skipped}` : ''}`, d.mismatched ? 'error' : '');
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'publish' || action === 'pause' || action === 'rollback') {

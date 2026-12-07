@@ -146,12 +146,17 @@ function renderShelfBoard() {
     </div>`).join('');
 }
 
+let allNotesReqSeq = 0;
+
 export async function loadAllBookNotes() {
+  const seq = ++allNotesReqSeq;
   try {
     const q = state.allNotesQuery ? `?q=${encodeURIComponent(state.allNotesQuery)}` : '';
     const data = await api(`/api/books/notes${q}`);
+    if (seq !== allNotesReqSeq) return;
     state.allBookNotes = data.notes || [];
   } catch {
+    if (seq !== allNotesReqSeq) return;
     state.allBookNotes = [];
   }
 }

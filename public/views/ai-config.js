@@ -99,10 +99,17 @@ export function renderAiConfigView() {
         const fetched = state.aiFetchedModels || [];
         const list = fetched.length ? fetched : (currentProvider.models || []);
         if (!list.length) return '';
+        const q = (state.aiModelFilter || '').trim().toLowerCase();
+        const filtered = q ? list.filter((m) => m.toLowerCase().includes(q)) : list;
         return `
+      ${list.length > 12 ? `
+      <div class="row tight" style="margin-top:8px;align-items:center">
+        <input id="ai-model-filter" type="search" class="mono" value="${esc(state.aiModelFilter || '')}" placeholder="输入关键词过滤模型（如 qwen / deepseek / claude）…" style="max-width:340px;padding:4px 10px;font-size:12px" autocomplete="off">
+        <span class="tiny muted">匹配 ${filtered.length} / 共 ${list.length} 个模型</span>
+      </div>` : ''}
       <div class="row tight" style="margin-top:8px;flex-wrap:wrap">
         <span class="tiny muted">${fetched.length ? `已从接口拉取 ${fetched.length} 个模型：` : '推荐模型：'}</span>
-        ${list.slice(0, 16).map((m) => `<button type="button" class="chip chip-btn ${draft.model === m ? 'chip-shelf' : ''}" data-action="ai-pick-model" data-model="${esc(m)}">${esc(m)}</button>`).join('')}
+        ${filtered.slice(0, 24).map((m) => `<button type="button" class="chip chip-btn ${draft.model === m ? 'chip-shelf' : ''}" data-action="ai-pick-model" data-model="${esc(m)}">${esc(m)}</button>`).join('') || '<span class="tiny muted">没有匹配的模型，换个关键词或直接手动输入</span>'}
       </div>`;
       })()}
     </div>

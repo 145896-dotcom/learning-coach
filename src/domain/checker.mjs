@@ -187,13 +187,40 @@ function escapeRegExp(s) {
   return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function buildUnitRegex(normUnit, flags = 'gi') {
+  const unit = String(normUnit || '').trim();
+  if (!unit) return null;
+  const escaped = escapeRegExp(unit);
+  if (/^[a-z]/i.test(unit)) {
+    // 保护科学计数法里的 e/E（如 1.6e-19），避免预期单位为 e 时误匹配或劈裂指数
+    if (unit.toLowerCase() === 'e') {
+      return new RegExp(`(?<![a-z])${escaped}(?![a-z]|\\s*[+-]?\\d)`, flags);
+    }
+    const trail = /[a-z]$/i.test(unit) ? '(?![a-z])' : '';
+    return new RegExp(`(?<![a-z])${escaped}${trail}`, flags);
+  }
+  return new RegExp(escaped, flags);
+}
+
+function stripExpectedUnit(cleaned, expectedUnit = '') {
+  if (!expectedUnit) return cleaned;
+  const normUnit = normalizeSuperscripts(expectedUnit).trim();
+  const re = buildUnitRegex(normUnit, 'gi');
+  if (!re) return cleaned;
+  return cleaned.replace(re, ' ');
+}
+
+function hasExpectedUnit(normText, normUnit = '') {
+  const unit = String(normUnit || '').trim();
+  if (!unit) return true;
+  const re = buildUnitRegex(unit, 'i');
+  return re ? re.test(normText) : true;
+}
+
 function extractNumericCandidates(scope, expectedUnit = '') {
   let cleaned = normalizeSuperscripts(scope);
   // 先剥离预期单位（例如 m/s^2、cm^3），避免单位中的指数被误提取为答案数值
-  if (expectedUnit) {
-    const normUnit = normalizeSuperscripts(expectedUnit).trim();
-    if (normUnit) cleaned = cleaned.replace(new RegExp(escapeRegExp(normUnit), 'gi'), ' ');
-  }
+  cleaned = stripExpectedUnit(cleaned, expectedUnit);
   // 同时剥离常见物理/化学复合单位幂次后缀（如 m/s^2, cm^3, s^-1, kg·m^2）
   cleaned = cleaned.replace(/\b(?:m\/s|km\/h|cm|mm|dm|km|m|s|kg|g|mol|L)\s*\^\s*-?\d+/gi, ' ');
 
@@ -251,7 +278,7 @@ function numericAssess(body, checker) {
   const candidate = numbers[numbers.length - 1];
   const normText = normalizeSuperscripts(text).toLowerCase();
   const normUnit = normalizeSuperscripts(checker.unit || '').toLowerCase();
-  const unitOk = !normUnit || normText.includes(normUnit);
+  const unitOk = hasExpectedUnit(normText, normUnit);
   const matched = near(candidate, expected) || alternatives.some((a) => near(candidate, a));
 
   if (matched && unitOk) {

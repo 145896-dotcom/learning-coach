@@ -85,7 +85,8 @@ export function renderProgressView() {
         <option value="all" ${courseFilter === 'all' ? 'selected' : ''}>全部课程（${allWithData.length} 科）</option>
         ${allWithData.map((c) => `<option value="${esc(c.code)}" ${courseFilter === c.code ? 'selected' : ''}>${esc(c.name)}（${c.items.length}）</option>`).join('')}
       </select>
-      <button class="btn btn-sm btn-primary" data-action="start-flashcards">🗂️ 翻转闪卡自测</button>
+      ${tagFilter !== 'all' && filteredCourses.length ? '<button type="button" class="btn btn-sm btn-primary" data-action="drill-error-tag">🎯 针对当前错因专项连练</button>' : ''}
+      <button class="btn btn-sm ${tagFilter !== 'all' && filteredCourses.length ? '' : 'btn-primary'}" data-action="start-flashcards">🗂️ 翻转闪卡自测</button>
       <button class="btn btn-sm" data-action="export-progress-md">导出 Markdown</button>
       <button class="btn btn-sm" data-action="print-study-sheet">打印 / PDF</button>
     </div>` : ''}

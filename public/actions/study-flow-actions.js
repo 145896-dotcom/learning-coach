@@ -123,11 +123,42 @@ export async function handleStudyFlowAction(action, el, deps) {
     loadRetest,
     loadCustomQuestions,
     loadWeeklyReport,
+    loadMasteryOverview,
+    loadMasteryDetail,
   } = deps;
 
   if (action === 'exam-jump') {
     const idx = Number(el.dataset.idx);
-    document.getElementById(`exam-q-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const exam = state.examSession;
+    if (exam && Number.isFinite(idx)) exam.activeIdx = idx;
+    const card = document.getElementById(`exam-q-${idx}`);
+    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const focusable = card?.querySelector('input[type="text"], input[type="radio"]:checked, input[type="radio"]');
+    focusable?.focus?.({ preventScroll: true });
+    return true;
+  }
+  if (action === 'exam-next-pending') {
+    const exam = state.examSession;
+    if (!exam || !Array.isArray(exam.items) || !exam.items.length) return true;
+    const n = exam.items.length;
+    const start = ((Number.isFinite(exam.activeIdx) ? exam.activeIdx : -1) + 1) % n;
+    let targetIdx = -1;
+    for (let step = 0; step < n; step += 1) {
+      const idx = (start + step) % n;
+      const item = exam.items[idx];
+      const unanswered = !String(exam.drafts?.[item.id] || '').trim();
+      const flagged = Boolean(exam.flagged?.[item.id]);
+      if (unanswered || flagged) { targetIdx = idx; break; }
+    }
+    if (targetIdx < 0) {
+      toast('全部题目均已作答且无待回看标记，可直接交卷');
+      return true;
+    }
+    exam.activeIdx = targetIdx;
+    const card = document.getElementById(`exam-q-${targetIdx}`);
+    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const focusable = card?.querySelector('input[type="text"], input[type="radio"]:checked, input[type="radio"]');
+    focusable?.focus?.({ preventScroll: true });
     return true;
   }
   if (action === 'exam-flag') {
@@ -192,9 +223,54 @@ export async function handleStudyFlowAction(action, el, deps) {
     await withBusy(el, async () => {
       const data = await api(`/api/student/retest/${el.dataset.id}/appeal`, { method: 'POST', body: { reason: reason.trim() } });
       toast(data.message || 'AI 复议已完成');
-      await loadRetest(state.retestCourse);
+      await Promise.allSettled([
+        loadRetest(state.retestCourse),
+        loadProgress(),
+        loadMasteryOverview?.(),
+        loadMasteryDetail?.(),
+        loadWeeklyReport?.(),
+      ]);
       render();
     });
+    return true;
+  }
+  if (action === 'copy-retest-md') {
+    const r = state.retest;
+    const items = Array.isArray(r?.existingItems) && r.existingItems.length
+      ? r.existingItems
+      : (r?.existing ? [{ id: r.existing.id, code: '', title: '独立复测', body: r.existing.body, createdAt: r.existing.createdAt, late: r.existing.late, verdict: r.existing.verdict || 'pending', criteria: [], evidence: '' }] : []);
+    if (!items.length) { toast('当前课程暂无可导出的复测记录', 'error'); return true; }
+    const courseName = (state.courses || []).find((c) => c.code === state.retestCourse)?.name || state.retestCourse || '';
+    const verdictLabel = (v) => (v === 'pass' ? '已达标' : v === 'fail' ? '未达标' : '待评阅');
+    const lines = [
+      `# 48 小时独立复测成绩单 · ${courseName}`,
+      '',
+      `> 匿名编号：${state.learner?.code || ''} · 导出时间：${new Date().toLocaleString()} · 累计锁定：${items.length} 题`,
+      '',
+    ];
+    for (const [idx, it] of items.entries()) {
+      lines.push(`## ${idx + 1}. ${it.code ? `${it.code} ` : ''}${it.title || '独立复测题'}（${verdictLabel(it.verdict)}${it.late ? ' · 迟测' : ' · 按时'}）`);
+      lines.push(`- 提交时间：${it.createdAt || ''}`);
+      lines.push(`- 我的独立作答：${String(it.body || '').replace(/\r?\n/g, ' / ')}`);
+      if (Array.isArray(it.criteria) && it.criteria.length) {
+        lines.push(`- 分项达标：${it.criteria.map((c) => `${c.passed === true ? '✓' : c.passed === false ? '✕' : '·'} ${c.label}`).join('；')}`);
+      }
+      if (it.evidence) lines.push(`- 评分依据：${it.evidence}`);
+      lines.push('');
+    }
+    const md = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(md);
+      toast('复测成绩单 Markdown 已复制到剪贴板');
+    } catch {
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `learning-coach-retest-${state.retestCourse || 'report'}.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      toast('已导出复测成绩单 Markdown');
+    }
     return true;
   }
   if (action === 'submit-retest') {
@@ -235,8 +311,13 @@ export async function handleStudyFlowAction(action, el, deps) {
       }
       const data = await api('/api/student/retest', { method: 'POST', body: payload });
       toast(data.message);
-      await loadRetest(state.retestCourse);
-      await loadProgress();
+      await Promise.allSettled([
+        loadRetest(state.retestCourse),
+        loadProgress(),
+        loadMasteryOverview?.(),
+        loadMasteryDetail?.(),
+        loadWeeklyReport?.(),
+      ]);
       render();
     });
     return true;
@@ -391,6 +472,80 @@ export async function handleStudyFlowAction(action, el, deps) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     toast('已导出自带题复盘 Markdown');
+    return true;
+  }
+  if (action === 'drill-error-tag') {
+    const tagFilter = state.progressTagFilter || 'all';
+    const courseFilter = state.progressCourseFilter || 'all';
+    const tagNames = {
+      mistakes: '错题与待巩固',
+      overconfident: '笃定却答错',
+      scope_missed: '审题漏限定词',
+      concept_confused: '概念公式记混',
+      boundary_missed: '临界值漏检',
+      calc_typo: '计算或拼写笔误',
+    };
+    const matchedCourses = (state.progress || [])
+      .filter((c) => courseFilter === 'all' || c.code === courseFilter)
+      .map((c) => ({
+        ...c,
+        items: (c.items || []).filter((item) => {
+          if (tagFilter === 'all') return true;
+          if (tagFilter === 'mistakes') return Boolean(item.errorTag) || item.first?.verdict === 'deny' || item.corrections > 0;
+          if (tagFilter === 'overconfident') return item.first?.confidence === 'sure' && item.first?.verdict === 'deny';
+          return item.errorTag === tagFilter;
+        }),
+      }))
+      .filter((c) => c.items.length > 0);
+    if (!matchedCourses.length) { toast('当前错因筛选下暂无可连练的题目', 'error'); return true; }
+    await withBusy(el, async () => {
+      const items = [];
+      const seen = new Set();
+      const label = tagNames[tagFilter] || '错因专项';
+      for (const c of matchedCourses) {
+        if (items.length >= 5) break;
+        const list = await api(`/api/student/exercises?course=${encodeURIComponent(c.code)}`).catch(() => null);
+        const courseEx = list?.exercises || [];
+        const mistakeIds = new Set(c.items.map((it) => it.exerciseId).filter(Boolean));
+        const mistakeCodes = new Set(c.items.map((it) => it.code).filter(Boolean));
+        const targetKpIds = new Set();
+        for (const ex of courseEx) {
+          if (mistakeIds.has(ex.id) || mistakeCodes.has(ex.code)) {
+            for (const kp of (ex.kps || [])) {
+              if (kp?.id) targetKpIds.add(kp.id);
+            }
+          }
+        }
+        // 优先挑选同知识点下尚未作答的新训练题
+        if (targetKpIds.size) {
+          for (const ex of courseEx) {
+            if (items.length >= 5) break;
+            if (ex.attempted || seen.has(ex.id)) continue;
+            if ((ex.kps || []).some((kp) => targetKpIds.has(kp.id))) {
+              seen.add(ex.id);
+              items.push({ exerciseId: ex.id, courseCode: c.code, tag: `${label} · 新题强化`, reviewItemId: null });
+            }
+          }
+        }
+        // 不足 5 题时用筛选命中的原错题补齐复盘
+        for (const it of c.items) {
+          if (items.length >= 5) break;
+          if (!it.exerciseId || seen.has(it.exerciseId)) continue;
+          seen.add(it.exerciseId);
+          items.push({ exerciseId: it.exerciseId, courseCode: c.code, tag: `${label} · 错题复盘`, reviewItemId: null });
+        }
+      }
+      if (!items.length) { toast('暂时没有可编排的专项连练题目', 'error'); return; }
+      state.dailyMix = { items, index: 0 };
+      const first = items[0];
+      state.course = first.courseCode;
+      state.reviewItemId = null;
+      state.reviewExerciseTitle = null;
+      const list = await api(`/api/student/exercises?course=${encodeURIComponent(first.courseCode)}`).catch(() => null);
+      if (list) { state.exercises = list.exercises || []; state.books = list.books || []; }
+      await openExercise(first.exerciseId);
+      toast(`已开启「${label}」专项突破连练（共 ${items.length} 题）`);
+    });
     return true;
   }
   if (action === 'practice-exam-mistakes') {

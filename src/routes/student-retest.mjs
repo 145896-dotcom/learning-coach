@@ -93,7 +93,7 @@ function listExistingRetests(db, learnerId, courseCode) {
   });
 }
 
-function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseIds, limit = 3 }) {
+function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseIds, takenCodes = [], limit = 3 }) {
   const pack = activePack(db, courseCode);
   if (!pack) return [];
   const allRetests = db.prepare(`
@@ -109,7 +109,8 @@ function pickRollingRetestExercises(db, { learnerId, courseCode, takenExerciseId
     ORDER BY min_ind_count ASC, e.sort_order ASC, e.id ASC
   `).all(learnerId, pack.id);
   const taken = new Set(takenExerciseIds);
-  return allRetests.filter((e) => !taken.has(e.id)).slice(0, limit);
+  const takenCodeSet = new Set((takenCodes || []).filter(Boolean));
+  return allRetests.filter((e) => !taken.has(e.id) && !(e.code && takenCodeSet.has(e.code))).slice(0, limit);
 }
 
 export default function registerRetest(router) {
@@ -133,6 +134,7 @@ export default function registerRetest(router) {
     const existingItems = listExistingRetests(ctx.db, learner.id, courseCode);
     const existing = existingItems[0] || null;
     const takenIds = existingItems.map((i) => i.exerciseId);
+    const takenCodes = existingItems.map((i) => i.code).filter(Boolean);
 
     // F3：有等效卷时按匿名编号确定性分卷；自学者支持每满 48h 滚动抽取未考过的新复测题
     const form = assignForm(ctx.db, { courseCode, anonCode: learner.anon_code });
@@ -146,7 +148,7 @@ export default function registerRetest(router) {
     if (!participant && existingItems.length > 0) {
       const lastRetestAt = existingItems[existingItems.length - 1].createdAt;
       const nextGate = rollingRetestGate(lastRetestAt);
-      const rolling = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: takenIds, limit: 3 });
+      const rolling = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: takenIds, takenCodes, limit: 3 });
       if (rolling.length > 0) {
         gate = nextGate;
         missedRounds = nextGate.missedRounds;
@@ -252,6 +254,7 @@ export default function registerRetest(router) {
     const existingItems = listExistingRetests(ctx.db, learner.id, courseCode);
     const existing = existingItems[0] || null;
     const takenIds = new Set(existingItems.map((i) => i.exerciseId));
+    const takenCodeSet = new Set(existingItems.map((i) => i.code).filter(Boolean));
     const submittedAt = nowIso();
 
     // 区分首轮复测与自学者下一轮滚动复测
@@ -261,7 +264,12 @@ export default function registerRetest(router) {
     if (!participant && existingItems.length > 0) {
       const lastRetestAt = existingItems[existingItems.length - 1].createdAt;
       const nextGate = rollingRetestGate(lastRetestAt, new Date(submittedAt));
-      rollingExercises = pickRollingRetestExercises(ctx.db, { learnerId: learner.id, courseCode, takenExerciseIds: [...takenIds] });
+      rollingExercises = pickRollingRetestExercises(ctx.db, {
+        learnerId: learner.id,
+        courseCode,
+        takenExerciseIds: [...takenIds],
+        takenCodes: [...takenCodeSet],
+      });
       if (rollingExercises.length && !nextGate.open) {
         throw new HttpError(409, 'rolling_retest_not_open', '下一轮滚动复测尚未开放，请以复测页的时间为准');
       }
@@ -360,7 +368,9 @@ export default function registerRetest(router) {
 
     // 试点受试者或尚未满下一轮 48h 冷却期时，一律走 recordRepeat 锁定
     if (existing && !isRollingSubmit) return recordRepeat(existing);
-    if (submissions.some((s) => takenIds.has(s.row.id))) return recordRepeat(existing || loadExisting());
+    if (submissions.some((s) => takenIds.has(s.row.id) || (s.row.code && takenCodeSet.has(s.row.code)))) {
+      return recordRepeat(existing || loadExisting());
+    }
 
     let createdAttempts = [];
     try {
@@ -411,8 +421,9 @@ export default function registerRetest(router) {
       allowModel = false;
       modelNote = '公用模型调用额度已用完：请配置你自己的 AI API Key 以不受限使用。';
     }
-    let autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote };
     let gradedCount = 0;
+    const itemGrades = [];
+    let firstError = null;
     for (const item of createdAttempts) {
       try {
         const graded = await withAiContext({ db: ctx.db, purpose: 'retest_auto_grade', learnerId: learner.id }, () => autoGrade(ctx.db, {
@@ -426,20 +437,27 @@ export default function registerRetest(router) {
           gradedCount += 1;
           recordIndependentEvidence(ctx.db, item.id);
         }
-        if (item.id === attemptId) {
-          autoGraded = {
-            source: graded.source,
-            done,
-            modelUsed: Boolean(allowModel && (graded.source === 'ai' || graded.source === 'mixed')),
-            note: modelNote,
-          };
-        }
+        itemGrades.push({
+          source: graded.source || 'unavailable',
+          done,
+          modelUsed: Boolean(allowModel && (graded.source === 'ai' || graded.source === 'mixed')),
+        });
       } catch (error) {
-        if (item.id === attemptId) {
-          autoGraded = { source: 'unavailable', done: false, modelUsed: false, note: modelNote, message: error.message };
-        }
+        if (!firstError) firstError = error.message;
+        itemGrades.push({ source: 'unavailable', done: false, modelUsed: false });
       }
     }
+    const sources = [...new Set(itemGrades.map((g) => g.source).filter(Boolean))];
+    const aggSource = sources.length === 0 ? 'unavailable' : (sources.length === 1 ? sources[0] : 'mixed');
+    const autoGraded = {
+      source: aggSource,
+      done: createdAttempts.length > 0 && gradedCount === createdAttempts.length,
+      modelUsed: itemGrades.some((g) => g.modelUsed),
+      gradedCount,
+      totalCount: createdAttempts.length,
+      note: modelNote,
+      ...(firstError ? { message: firstError } : {}),
+    };
     ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(nowIso(), 'system', 'scoring', 'retest_autograde', String(attemptId), JSON.stringify({
         consentModel,

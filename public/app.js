@@ -3,7 +3,7 @@ import { themeToggleButton } from './lib/theme.js';
 import { mountHeroWaveCanvas, stopHeroWaveCanvas, animateTelemetry, burstSparkles, runWithViewTransition } from './lib/motion.js';
 import { mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
 import { renderShortcutsModal, handleLabAndStudyAction } from './actions/lab-actions.js';
-import { handleAiAndPinAction } from './actions/ai-actions.js';
+import { handleAiAndPinAction, syncAiDraftFromDom } from './actions/ai-actions.js';
 import {
   stopExamTimer, resumeExamSession, saveExamDrafts, handleStudyFlowAction, ensureAskCourseKps,
 } from './actions/study-flow-actions.js';
@@ -174,6 +174,8 @@ function studyFlowDeps() {
     loadRetest,
     loadCustomQuestions,
     loadWeeklyReport,
+    loadMasteryOverview,
+    loadMasteryDetail,
   };
 }
 
@@ -203,6 +205,7 @@ function resetLearnerSessionState() {
   state.aiDraft = null;
   state.aiTestResult = null;
   state.aiFetchedModels = [];
+  state.aiModelFilter = '';
   state.aiKeyVisible = false;
   state.activity = [];
   state.streakDays = 0;
@@ -874,7 +877,7 @@ root.addEventListener('click', async (event) => {
     if (state.nav === 'review') await loadReviewQueue();
     if (state.nav === 'notifications') await loadNotifications();
     if (state.nav === 'library') { if (!state.libraryLoaded) await loadLibrary(); if (!state.shelf) await loadShelf(); }
-    if (state.nav === 'ai-config') { await loadAiConfig(); state.aiDraft = null; state.aiTestResult = null; state.aiFetchedModels = []; }
+    if (state.nav === 'ai-config') { await loadAiConfig(); state.aiDraft = null; state.aiTestResult = null; state.aiFetchedModels = []; state.aiModelFilter = ''; }
     render();
     return;
   }
@@ -1256,6 +1259,24 @@ document.addEventListener('keydown', (event) => {
     }
   }
 
+  // Alt+方向键在限时自测页快速切换上一题 / 下一题
+  if (event.altKey && !event.ctrlKey && !event.metaKey && state.nav === 'courses' && state.subview === 'exam' && state.examSession && !state.examSession.result) {
+    const dir = (event.key === 'ArrowLeft' || event.key === 'ArrowUp') ? -1
+      : (event.key === 'ArrowRight' || event.key === 'ArrowDown') ? 1 : 0;
+    if (dir !== 0 && Array.isArray(state.examSession.items) && state.examSession.items.length) {
+      event.preventDefault();
+      const n = state.examSession.items.length;
+      const cur = Number.isFinite(state.examSession.activeIdx) ? state.examSession.activeIdx : 0;
+      const nextIdx = (cur + dir + n) % n;
+      state.examSession.activeIdx = nextIdx;
+      const card = document.getElementById(`exam-q-${nextIdx}`);
+      card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = card?.querySelector('input[type="text"], input[type="radio"]:checked, input[type="radio"]');
+      focusable?.focus?.({ preventScroll: true });
+      return;
+    }
+  }
+
   if (isTyping) return;
 
   // 数字键 1-4 快选单选题
@@ -1338,6 +1359,12 @@ root.addEventListener('compositionend', (event) => {
 
 root.addEventListener('input', (event) => {
   if (event.target.id === 'entry-code') { state.entryCode = event.target.value; return; }
+  if (event.target.id === 'ai-model-filter') {
+    syncAiDraftFromDom();
+    state.aiModelFilter = event.target.value;
+    render();
+    return;
+  }
   if (['course-filter', 'lib-q', 'all-notes-q', 'exercise-filter'].includes(event.target.id)) {
     if (event.isComposing) return;
     triggerSearchUpdate(event.target);

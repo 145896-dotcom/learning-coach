@@ -88,6 +88,7 @@ export async function handleAiAndPinAction(action, el, { render, withBusy, loadA
     return true;
   }
   if (action === 'ai-group') {
+    syncAiDraftFromDom();
     state.aiProviderGroup = el.dataset.group || 'all';
     render();
     return true;
@@ -103,9 +104,11 @@ export async function handleAiAndPinAction(action, el, { render, withBusy, loadA
         baseUrl: sameAsSaved ? saved.baseUrl : (p.baseUrl || ''),
         model: sameAsSaved ? saved.model : (p.models?.[0] || ''),
         apiKey: '',
-        enabled: true,
+        enabled: sameAsSaved ? Boolean(saved.enabled) : true,
       };
       state.aiTestResult = null;
+      state.aiFetchedModels = [];
+      state.aiModelFilter = '';
       render();
     }
     return true;

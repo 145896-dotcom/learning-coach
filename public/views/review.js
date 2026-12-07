@@ -154,7 +154,10 @@ export function renderRetestView() {
   return `
   <div class="page-header">
     <div><h1>48 小时独立复测</h1><p>练习结束满 48 小时由服务端解锁，支持滚动微复测累计独立掌握证据。</p></div>
-    ${selectHtml}
+    <div class="row tight" style="flex-wrap:wrap">
+      ${existingItems.length ? '<button type="button" class="btn btn-sm" data-action="copy-retest-md">📋 复制复测成绩单 (MD)</button>' : ''}
+      ${selectHtml}
+    </div>
   </div>
   <div class="panel">${cardBody}</div>
   ${r?.open && existingItems.length ? `
