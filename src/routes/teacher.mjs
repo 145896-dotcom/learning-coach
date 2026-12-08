@@ -11,7 +11,7 @@ import { teacherReviewDue, unblockReviewItemsForKp } from '../domain/review.mjs'
 import { resolveLearnerAiConfig } from '../domain/learner-ai-config.mjs';
 import { testChannels } from '../domain/notifications.mjs';
 import { withAiContext } from '../ai/client.mjs';
-import { listForms, syncFormsToPack } from '../domain/retest-forms.mjs';
+import { listForms, listAllForms, upsertForm, deleteForm, syncFormsToPack } from '../domain/retest-forms.mjs';
 import { validatePack, signoffStatus, exerciseContentHash, packContentHash } from '../domain/signoff.mjs';
 import { createDraftVersionTx, latestPackVersion } from '../domain/packs.mjs';
 import { applyKcsCsv, exportKcsCsv, knowledgeCoverage } from '../domain/kcs-import.mjs';
@@ -125,7 +125,56 @@ export default function register(router) {
       }));
     const samples = ctx.db.prepare('SELECT * FROM samples WHERE course_id = ? ORDER BY code').all(ctx.params.code);
     const review = teacherReviewDue(ctx.db, ctx.params.code);
-    return { stats, participants, packs, samples, review };
+    const retestForms = listAllForms(ctx.db, ctx.params.code);
+    return { stats, participants, packs, samples, review, retestForms };
+  });
+
+  // ---- 等效复测卷（A/B 卷）可视化管理 ----
+  router.get('/api/teacher/retest-forms', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = String(ctx.query.get('course') || user.courseCode || '').trim();
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    loadCourse(ctx.db, courseCode);
+    return { course: courseCode, ...listAllForms(ctx.db, courseCode) };
+  });
+
+  router.post('/api/teacher/retest-forms', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const courseCode = String(ctx.body?.course || user.courseCode || '').trim();
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    requireCourseAccess(user, courseCode);
+    loadCourse(ctx.db, courseCode);
+    const code = String(ctx.body?.code || '').trim().toUpperCase().slice(0, 20);
+    const label = String(ctx.body?.label || code).trim().slice(0, 40);
+    const exerciseCodes = Array.isArray(ctx.body?.exerciseCodes)
+      ? [...new Set(ctx.body.exerciseCodes.map((s) => String(s || '').trim()).filter(Boolean))]
+      : [];
+    const active = ctx.body?.active === undefined ? true : Boolean(ctx.body.active);
+    if (!code || !/^[A-Z0-9_-]{1,20}$/.test(code)) {
+      throw new HttpError(400, 'invalid_form_code', '卷号请使用 1–20 位字母、数字或短横线（如 A、B、F1）');
+    }
+    if (!exerciseCodes.length) throw new HttpError(400, 'empty_form_items', '请至少选择 1 道复测题');
+    let formId;
+    try {
+      formId = upsertForm(ctx.db, { courseCode, code, label: label || code, exerciseCodes, active });
+    } catch (error) {
+      throw new HttpError(400, 'invalid_retest_form', error.message);
+    }
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'upsert_retest_form', `${courseCode}:${code}`, JSON.stringify({ formId, exerciseCodes, active }));
+    return { ok: true, formId, ...listAllForms(ctx.db, courseCode) };
+  });
+
+  router.delete('/api/teacher/retest-forms/:id', async (ctx) => {
+    const user = requireUser(ctx, ['teacher', 'admin']);
+    const row = ctx.db.prepare('SELECT * FROM retest_forms WHERE id = ?').get(Number(ctx.params.id));
+    if (!row) throw new HttpError(404, 'form_not_found', '没有这套等效复测卷');
+    requireCourseAccess(user, row.course_id);
+    deleteForm(ctx.db, { courseCode: row.course_id, formId: row.id });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'delete_retest_form', `${row.course_id}:${row.code}`, JSON.stringify({ formId: row.id }));
+    return { ok: true, deletedId: row.id };
   });
 
   // ---- 题包版本 ----

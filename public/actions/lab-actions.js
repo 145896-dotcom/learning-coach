@@ -179,6 +179,65 @@ export async function handleLabAndStudyAction(action, el, event, { render, withB
     render();
     return true;
   }
+  if (action === 'fill-first-to-corr') {
+    const body = state.attempt?.body || '';
+    const box = document.getElementById('correction-body');
+    if (!box || !body) { toast('当前没有可带入的首次作答文本', 'error'); return true; }
+    box.value = body;
+    if (state.attempt?.id) setDraft(`corr:${state.attempt.id}`, body);
+    box.focus();
+    try { box.setSelectionRange(body.length, body.length); } catch { /* ignore */ }
+    toast('已带入首次作答原文，可直接在此基础上微调');
+    return true;
+  }
+  if (action === 'copy-weekly-md') {
+    const r = state.weeklyReport;
+    if (!r) { toast('暂无可复制的周报数据', 'error'); return true; }
+    const lines = [
+      `# 学习陪练 · AI 导师每周学情诊断书（${state.learner?.code || ''}）`,
+      '',
+      `> 生成时间：${new Date().toLocaleString()} · 统计周期：近 ${r.periodDays || 7} 天`,
+      '',
+      '## 核心进度',
+      `- 首答练习：${r.stats?.firstAttempts || 0} 题`,
+      `- 自主订正：${r.stats?.corrections || 0} 次`,
+      `- 独立复测：${r.stats?.retests || 0} 题`,
+      `- 独立掌握考点：${r.stats?.totalMastered || 0} 项`,
+      '',
+      '## 导师建议',
+      r.advice || '',
+      '',
+    ];
+    if ((r.overconfidentMistakes || []).length) {
+      lines.push('## 高自信盲区（笃定却答错）');
+      for (const m of r.overconfidentMistakes) lines.push(`- **${m.code}** ${m.title}（${m.courseName}）`);
+      lines.push('');
+    }
+    if ((r.illusionWarnings || []).length) {
+      lines.push('## 假性掌握预警');
+      for (const w of r.illusionWarnings) lines.push(`- **${w.kpName}**（${w.courseName}）：${w.reason}`);
+      lines.push('');
+    }
+    if ((r.errorBreakdown || []).length) {
+      lines.push('## 近 30 天高频错因');
+      for (const e of r.errorBreakdown) lines.push(`- ${e.label}：${e.count} 次`);
+      lines.push('');
+    }
+    const md = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(md);
+      toast('AI 学情周报 Markdown 已复制到剪贴板');
+    } catch {
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `learning-coach-weekly-${state.learner?.code || 'report'}.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      toast('已导出 AI 学情周报 Markdown');
+    }
+    return true;
+  }
   if (action === 'export-progress-md') {
     const tagFilter = state.progressTagFilter || 'all';
     const tagLabels = {

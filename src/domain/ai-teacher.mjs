@@ -13,6 +13,7 @@ import { assess } from './checker.mjs';
 import { retestGate, rollingRetestGate } from './retest.mjs';
 import { recordIndependentEvidence } from './mastery.mjs';
 import { unblockReviewItemsForKp } from './review.mjs';
+import { rubricItemsFor } from '../routes/shared.mjs';
 
 function safeJson(text, fallback) {
   try { return text ? JSON.parse(text) : fallback; } catch { return fallback; }
@@ -434,24 +435,80 @@ export async function appealRetestGrade(db, { learnerId, attemptId, reason, allo
   }
   const exRow = db.prepare('SELECT * FROM exercises WHERE id = ?').get(attempt.exercise_id);
   if (!exRow) return { ok: false, code: 'exercise_missing', message: '题目不存在' };
+  const rawRubric = safeJson(exRow.rubric_json, {});
+  const effectiveItems = rubricItemsFor({ rubric: rawRubric }, attempt.course_id);
   const exercise = {
     ...exRow,
-    rubric: safeJson(exRow.rubric_json, {}),
+    rubric: { ...rawRubric, items: effectiveItems },
     checker: safeJson(exRow.checker_json, {}),
   };
 
   const note = `[AI复议] 学生申诉：${String(reason || '').trim().slice(0, 200)}`;
-  // 客观题直接由确定性规则复核，杜绝申诉套分
-  if (['choice', 'numeric', 'program'].includes(exercise.kind) && (exercise.rubric?.items || []).length <= 1) {
+  const isObjectiveKind = ['choice', 'numeric', 'program'].includes(exercise.kind);
+  // 纯客观题直接由确定性规则复核，杜绝申诉套分
+  if (isObjectiveKind && effectiveItems.length <= 1) {
     const check = assess(exercise, attempt.body);
     const verdict = check.verdict === 'accept' ? 'pass' : 'fail';
-    const itemKey = exercise.rubric?.items?.[0]?.key || 'k';
+    const itemKey = effectiveItems[0]?.key || 'k';
     const passedBit = verdict === 'pass' ? 1 : 0;
     const dimCol = ['k', 'l', 'm'].includes(itemKey) ? itemKey : 'k';
     db.prepare(`UPDATE scores SET ${dimCol} = ?, verdict = ?, review_note = ?, reviewed_at = ?, locked_at = COALESCE(locked_at, ?) WHERE attempt_id = ?`)
       .run(passedBit, verdict, `${note}；规则复核：${verdict === 'pass' ? '通过' : '维持原判'}`, nowIso(), nowIso(), attempt.id);
     recordIndependentEvidence(db, attempt.id);
     return { ok: true, verdict, source: 'rule', message: verdict === 'pass' ? '规则复核通过，已更新结果' : '规则复核确认答案与客观条件不符，维持原判' };
+  }
+
+  // 复合客观+主观题（如程序题 k 预置测试 + l 临界值解释）：k 始终由确定性规则钉死，AI 仅允许复议主观项
+  if (isObjectiveKind && effectiveItems.length > 1) {
+    const check = assess(exercise, attempt.body);
+    const kBit = check.verdict === 'accept' ? 1 : 0;
+    const restItems = effectiveItems.filter((it) => it.key !== 'k');
+    if (!allowModel || !modelStatus().configured) {
+      const merged = { k: kBit, l: score.l ?? null, m: score.m ?? null };
+      const allKnown = effectiveItems.every((it) => merged[it.key] === 0 || merged[it.key] === 1);
+      const verdict = kBit === 0 ? 'fail' : (allKnown ? (effectiveItems.every((it) => merged[it.key] === 1) ? 'pass' : 'fail') : score.verdict);
+      db.prepare('UPDATE scores SET k = ?, verdict = ?, review_note = ? WHERE attempt_id = ?')
+        .run(kBit, verdict, `${note}；当前未配置外部模型，客观项已由规则核对（k=${kBit}）`, attempt.id);
+      if (verdict === 'pass' || verdict === 'fail') recordIndependentEvidence(db, attempt.id);
+      return { ok: true, verdict, source: 'rule', message: '已记录你的复议说明（客观项已按规则核对，当前未配置 AI 模型）' };
+    }
+    try {
+      const graded = await gradeWithAi({
+        exercise,
+        rubric: { items: restItems, note: exercise.rubric.note },
+        body: exercise.kind === 'program' ? `学生写的条件：${attempt.body}` : attempt.body,
+        explanation: attempt.explanation || '',
+        appealReason: String(reason || '').slice(0, 400),
+        fetchImpl,
+      });
+      if (graded) {
+        const merged = { k: kBit, l: score.l ?? null, m: score.m ?? null };
+        for (const it of restItems) {
+          if (graded.scores?.[it.key] === 0 || graded.scores?.[it.key] === 1) merged[it.key] = graded.scores[it.key];
+        }
+        const allPass = effectiveItems.every((it) => merged[it.key] === 1);
+        const verdict = allPass ? 'pass' : 'fail';
+        db.prepare(`
+          UPDATE scores SET k = ?, l = ?, m = ?, verdict = ?, evidence = ?, source = 'mixed',
+            review_note = ?, reviewed_at = ?, locked_at = COALESCE(locked_at, ?) WHERE attempt_id = ?
+        `).run(
+          merged.k, merged.l, merged.m,
+          verdict, graded.evidence || score.evidence,
+          `${note}；规则锁定客观项(k=${kBit})+AI复议主观项：${verdict === 'pass' ? '通过' : '维持未通过'}`,
+          nowIso(), nowIso(), attempt.id,
+        );
+        recordIndependentEvidence(db, attempt.id);
+        return {
+          ok: true,
+          verdict,
+          source: 'mixed',
+          message: verdict === 'pass' ? '客观项核对通过且 AI 复议采纳，已更新为达标' : (kBit === 0 ? '客观规则核对未通过（核心答案不符），维持未通过' : 'AI 复议核对主观解释项后维持原判'),
+        };
+      }
+    } catch (error) {
+      return { ok: false, code: 'ai_unavailable', message: `AI 复议暂时不可用：${error.message}` };
+    }
+    return { ok: false, code: 'ai_unavailable', message: 'AI 复议暂未返回结果，请稍后再试' };
   }
 
   if (!allowModel || !modelStatus().configured) {
@@ -582,9 +639,36 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
     }));
   } catch { /* 老库兼容 */ }
 
-  // 跨全部 17 门课汇总复测待办（避免首页只盯默认英语课）
+  // 跨全部 17 门课汇总复测待办（区分试点受试者与自学者，且跨题包版本按题号去重）
   const retestAlerts = [];
   try {
+    const learnerRow = db.prepare('SELECT participant_id FROM learners WHERE id = ?').get(learnerId);
+    const boundParticipant = learnerRow?.participant_id
+      ? db.prepare('SELECT id, course_id FROM participants WHERE id = ?').get(learnerRow.participant_id)
+      : null;
+    if (boundParticipant) {
+      const donePilotRetest = db.prepare(`
+        SELECT 1 AS ok FROM attempts WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first' LIMIT 1
+      `).get(learnerId, boundParticipant.course_id);
+      if (!donePilotRetest) {
+        const session = db.prepare('SELECT training_end_at FROM pilot_sessions WHERE participant_id = ?').get(boundParticipant.id);
+        if (session?.training_end_at) {
+          const gate = retestGate({ trainingEndAt: session.training_end_at, now });
+          if (gate.dueAt && !gate.expired) {
+            const cRow = db.prepare('SELECT name FROM courses WHERE code = ?').get(boundParticipant.course_id);
+            retestAlerts.push({
+              courseCode: boundParticipant.course_id,
+              courseName: cRow?.name || boundParticipant.course_id,
+              open: Boolean(gate.open),
+              inLateWindow: Boolean(gate.inLateWindow),
+              dueAt: gate.dueAt,
+              onTimeUntil: gate.onTimeUntil || null,
+              lateUntil: gate.lateUntil || null,
+            });
+          }
+        }
+      }
+    }
     const msRows = db.prepare(`
       SELECT cm.course_id, cm.completed_at, c.name AS course_name
       FROM course_milestones cm
@@ -592,6 +676,8 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
       WHERE cm.learner_id = ? AND cm.completed_at IS NOT NULL
     `).all(learnerId);
     for (const ms of msRows) {
+      // 试点受试者所属课程只走上方单一正式复测口径，绝不推送滚动复测提醒
+      if (boundParticipant && ms.course_id === boundParticipant.course_id) continue;
       const lastRetest = db.prepare(`
         SELECT created_at FROM attempts
         WHERE learner_id = ? AND course_id = ? AND stage = 'retest_first'
@@ -599,15 +685,20 @@ export function buildWeeklyReport(db, { learnerId, now = new Date() }) {
       `).get(learnerId, ms.course_id);
       const baseTime = lastRetest ? lastRetest.created_at : ms.completed_at;
       const gate = rollingRetestGate(baseTime, now);
-      if (!gate.dueAt) continue;
+      if (!gate.dueAt || gate.expired) continue;
       if (lastRetest) {
-        // 已有复测记录时，确认还有未考过的复测题才提醒下一轮滚动复测
+        // 已有复测记录时，按 (exercise_id OR code) 跨题包版本确认还有未考复测题才提醒下一轮
         const pack = db.prepare("SELECT id FROM pack_versions WHERE course_id = ? AND status = 'published' ORDER BY version_no DESC LIMIT 1").get(ms.course_id);
         const remaining = pack ? db.prepare(`
           SELECT COUNT(*) AS n FROM exercises e
           WHERE e.pack_version_id = ? AND e.role = 'retest'
-            AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.learner_id = ? AND a.exercise_id = e.id AND a.stage = 'retest_first')
-        `).get(pack.id, learnerId).n : 0;
+            AND NOT EXISTS (
+              SELECT 1 FROM attempts a
+              JOIN exercises ae ON ae.id = a.exercise_id
+              WHERE a.learner_id = ? AND a.course_id = ? AND a.stage = 'retest_first'
+                AND (a.exercise_id = e.id OR ae.code = e.code)
+            )
+        `).get(pack.id, learnerId, ms.course_id).n : 0;
         if (!remaining) continue;
       }
       retestAlerts.push({

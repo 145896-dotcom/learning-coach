@@ -9,6 +9,7 @@ import { modelStatus } from '../ai/client.mjs';
 import { courseStats } from '../domain/stats.mjs';
 import { config } from '../config.mjs';
 import { usageSummary } from '../domain/ai-usage.mjs';
+import { purgeExpiredLearners } from '../domain/privacy.mjs';
 
 function tableExists(db, name) {
   return Boolean(db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
@@ -88,9 +89,28 @@ export default function register(router) {
       },
       counts,
       backups: listBackups().slice(0, 8),
+      retentionPreview: (() => {
+        const r = purgeExpiredLearners(ctx.db, { apply: false });
+        return { days: r.days, cutoff: r.cutoff, expiredCount: r.candidates.length };
+      })(),
       lanUrls: detectLanUrls(),
       port: config.port,
       now: nowIso(),
+    };
+  });
+
+  // 只读干跑预览：展示超期未活跃学习者数量（绝不执行删除）
+  router.get('/api/admin/retention-preview', async (ctx) => {
+    requireUser(ctx, ['admin']);
+    const rawDays = ctx.query.get('days');
+    const days = rawDays !== null && rawDays !== '' ? Number(rawDays) : config.dataRetentionDays;
+    const res = purgeExpiredLearners(ctx.db, { days, apply: false });
+    return {
+      days: res.days,
+      cutoff: res.cutoff,
+      dryRun: true,
+      expiredCount: res.candidates.length,
+      sample: res.candidates.slice(0, 10).map((c) => ({ anonCode: c.anon_code, lastSeenAt: c.last_seen_at })),
     };
   });
 
@@ -205,7 +225,17 @@ export default function register(router) {
     `).all() : [];
     const knowledge = countIf(ctx.db, 'knowledge_points') ? ctx.db.prepare(`
       SELECT k.id, k.course_id, k.code, k.name, k.source,
-             (SELECT COUNT(*) FROM exercise_kc ek WHERE ek.kp_id = k.id) AS tagged
+             (
+               SELECT COUNT(*) FROM exercise_kc ek
+               JOIN exercises e ON e.id = ek.exercise_id
+               WHERE ek.kp_id = k.id
+                 AND e.pack_version_id = (
+                   SELECT p.id FROM pack_versions p
+                   WHERE p.course_id = k.course_id
+                   ORDER BY CASE WHEN p.status IN ('published', 'paused') THEN 0 ELSE 1 END, p.version_no DESC
+                   LIMIT 1
+                 )
+             ) AS tagged
       FROM knowledge_points k ORDER BY k.course_id, k.sort_order
     `).all() : [];
     const signoffs = countIf(ctx.db, 'signoff_items') ? ctx.db.prepare(`

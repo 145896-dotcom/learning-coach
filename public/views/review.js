@@ -208,6 +208,27 @@ export function renderReviewView() {
       </div>
       <div class="nowrap">${actions}</div>
     </div>`;
+  const forecast = Array.isArray(q.forecast14d) ? q.forecast14d : [];
+  const forecastTotal = forecast.reduce((s, d) => s + (d.count || 0), 0);
+  const forecastMax = Math.max(1, ...forecast.map((d) => d.count || 0));
+  const forecastHtml = forecast.length && forecastTotal > 0 ? `
+  <div class="panel" style="margin-bottom:14px">
+    <div class="panel-head">
+      <h3>未来 14 天记忆负荷预测</h3>
+      <span class="tiny muted">共 ${forecastTotal} 项待消化 · 便于错峰安排</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;align-items:end;height:86px;padding-top:14px">
+      ${forecast.map((d, idx) => {
+        const h = d.count ? Math.max(14, Math.round((d.count / forecastMax) * 54)) : 4;
+        const barColor = idx === 0 && d.count ? 'var(--warn)' : d.count ? 'var(--accent)' : 'var(--border)';
+        return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px" title="${esc(d.date)} · ${d.count} 项复习">
+          <span class="tiny mono ${d.count ? '' : 'muted'}" style="font-size:10.5px">${d.count || ''}</span>
+          <div style="width:100%;max-width:22px;height:${h}px;border-radius:4px 4px 2px 2px;background:${barColor}"></div>
+          <span class="tiny muted" style="font-size:10px;white-space:nowrap">${esc(d.label)}</span>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>` : '';
   return `
   <div class="page-header">
     <div><h1>复习</h1><p>错题按知识点聚合，到期后换一道没做过的同知识点题；答对自动拉长间隔，再错回到 1 天。</p></div>
@@ -217,6 +238,7 @@ export function renderReviewView() {
       <span class="badge badge-neutral">暂停 ${q.counts.paused}</span>
     </div>
   </div>
+  ${forecastHtml}
   <div class="panel">
     <div class="panel-head"><h3>今日复习</h3><span class="tiny muted">答完一题后会自动安排下一次</span></div>
     ${q.due.length ? q.due.map((item) => card(item, `<button class="btn btn-sm btn-primary" data-action="start-review" data-id="${item.id}">${item.resumable ? '继续复习' : '开始复习'}</button>`)).join('') : emptyStateHtml('今天没有到期复习', '答错的题会在次日按遗忘曲线自动进入这里。', '<button class="btn btn-sm" data-action="go-nav" data-nav="courses">去探索课程</button>')}

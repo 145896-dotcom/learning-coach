@@ -6,6 +6,7 @@ import { gradeWithAi, graderStatus } from '../ai/grader.mjs';
 import { ModelUnavailable } from '../ai/client.mjs';
 import { config } from '../config.mjs';
 import { nowIso } from '../db.mjs';
+import { rubricItemsFor } from '../routes/shared.mjs';
 
 /** 抽检比例：按盲评码做确定性抽样，同一条记录每次结果都一样 */
 export function isSpotCheck(blindCode, percent = config.spotCheckPercent) {
@@ -25,8 +26,10 @@ function keysOf(rubric) {
  * @returns {Promise<{source:string, verdict:string, scores:object, note:string}>}
  */
 export async function autoGrade(db, { attempt, exercise, courseCode, allowModel = false, fetchImpl }) {
-  const rubric = exercise.rubric || {};
-  const keys = keysOf(rubric);
+  const rawRubric = exercise.rubric || {};
+  const effectiveItems = rubricItemsFor(exercise, courseCode);
+  const rubric = { ...rawRubric, items: effectiveItems };
+  const keys = effectiveItems.map((item) => item.key);
   const kind = exercise.checker?.kind || exercise.kind || 'english';
   const spotCheck = isSpotCheck(
     db.prepare('SELECT blind_code FROM scores WHERE attempt_id = ?').get(attempt.id)?.blind_code || String(attempt.id),

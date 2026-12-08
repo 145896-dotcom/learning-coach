@@ -834,6 +834,13 @@ root.addEventListener('click', async (event) => {
   }
 
   if (action === 'open-book') { await openBook(Number(el.dataset.id)); return; }
+  if (action === 'book-go-course') {
+    const code = el.dataset.code || '';
+    if (!code) return;
+    closeBook();
+    await withBusy(el, () => openCourse(code));
+    return;
+  }
   if (action === 'close-book') {
     if (event.target === el || el.classList.contains('modal')) closeBook();
     return;
@@ -1508,6 +1515,7 @@ root.addEventListener('change', async (event) => {
     render();
     return;
   }
+  if (event.target.id === 'ask-course') { setDraft('ask:course', event.target.value); return; }
   if (event.target.id === 'progress-course-filter') {
     state.progressCourseFilter = event.target.value || 'all';
     render();

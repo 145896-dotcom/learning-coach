@@ -141,3 +141,52 @@ export function listForms(db, courseCode) {
     items: form.items,
   }));
 }
+
+/** 教学端列出课程下全部等效复测卷（含已停用）以及当前已发布题包中可选的复测题。 */
+export function listAllForms(db, courseCode) {
+  const pack = activePackForCourse(db, courseCode);
+  const forms = db.prepare('SELECT * FROM retest_forms WHERE course_id = ? ORDER BY code, id').all(courseCode).map((form) => {
+    const rawItems = db.prepare(`
+      SELECT i.exercise_id, i.sort_order, e.code, e.title, e.kind, e.role, e.pack_version_id
+      FROM retest_form_items i JOIN exercises e ON e.id = i.exercise_id
+      WHERE i.form_id = ? ORDER BY i.sort_order, i.exercise_id
+    `).all(form.id);
+    const items = rawItems.map((item) => {
+      if (pack && item.pack_version_id !== pack.id) {
+        const fresh = db.prepare("SELECT id AS exercise_id, code, title, kind, role FROM exercises WHERE pack_version_id = ? AND code = ? AND role = 'retest'")
+          .get(pack.id, item.code);
+        if (fresh) return { ...fresh, sort_order: item.sort_order };
+      }
+      return {
+        exercise_id: item.exercise_id,
+        sort_order: item.sort_order,
+        code: item.code,
+        title: item.title,
+        kind: item.kind,
+        role: item.role,
+      };
+    });
+    return {
+      id: form.id,
+      code: form.code,
+      label: form.label,
+      active: Boolean(form.active),
+      createdAt: form.created_at,
+      items,
+    };
+  });
+  const availableRetests = pack
+    ? db.prepare("SELECT id, code, title, kind FROM exercises WHERE pack_version_id = ? AND role = 'retest' ORDER BY sort_order, id").all(pack.id)
+    : [];
+  return { forms, availableRetests };
+}
+
+/** 删除一套等效复测卷（解除历史作答外键引用后安全删除）。 */
+export function deleteForm(db, { courseCode, formId }) {
+  const row = db.prepare('SELECT * FROM retest_forms WHERE id = ? AND course_id = ?').get(Number(formId), courseCode);
+  if (!row) return null;
+  db.prepare('UPDATE attempts SET retest_form_id = NULL WHERE retest_form_id = ?').run(row.id);
+  db.prepare('DELETE FROM retest_form_items WHERE form_id = ?').run(row.id);
+  db.prepare('DELETE FROM retest_forms WHERE id = ?').run(row.id);
+  return row;
+}

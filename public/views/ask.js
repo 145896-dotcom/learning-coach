@@ -96,10 +96,13 @@ export function renderAskView() {
     <div class="panel-head"><h3>提交一道自带题目</h3><span class="tiny muted">先写思路，再开启引导</span></div>
     <div class="field">
       <span>所属课程（可选）</span>
-      <select id="ask-course">
-        <option value="">通用 / 其他课程</option>
-        ${(state.courses || []).map((c) => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}
-      </select>
+      ${(() => {
+        const savedCourse = getDraft('ask:course') || '';
+        return `<select id="ask-course">
+        <option value="" ${!savedCourse ? 'selected' : ''}>通用 / 其他课程</option>
+        ${(state.courses || []).map((c) => `<option value="${esc(c.code)}" ${savedCourse === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </select>`;
+      })()}
     </div>
     <div class="field">
       <span>题目内容 <span class="hint">支持粘贴文字、代码或 LaTeX 公式（如 $\\lim_{x\\to 0}$）· 本机自动暂存</span></span>

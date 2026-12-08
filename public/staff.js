@@ -480,7 +480,38 @@ function renderCoursePanel(courses, detail) {
         ${(validation.result.severe || []).length ? `<div class="notice notice-danger" style="margin-bottom:10px"><strong>严重问题 ${validation.result.severe.length} 个</strong>${validation.result.severe.map((item) => `<div class="small">• ${esc(item.message)}</div>`).join('')}</div>` : ''}
         ${(validation.result.warnings || []).length ? `<div class="notice notice-warn"><strong>警告 ${validation.result.warnings.length} 个</strong>${validation.result.warnings.slice(0, 12).map((item) => `<div class="small">• ${esc(item.message)}</div>`).join('')}</div>` : ''}
         ${!(validation.result.severe || []).length && !(validation.result.warnings || []).length ? '<div class="empty">没有发现问题。</div>' : ''}
-      </div>` : ''}`;
+      </div>` : ''}
+      ${(() => {
+        const rf = detail.retestForms || { forms: [], availableRetests: [] };
+        const forms = rf.forms || [];
+        const retests = rf.availableRetests || [];
+        return `
+      <div class="panel" style="margin-top:14px">
+        <div class="panel-head">
+          <h3>48h 等效复测卷配置（按匿名编号确定性分卷）</h3>
+          <span class="tiny muted">共 ${forms.length} 套卷 · 当前已发布复测题 ${retests.length} 道</span>
+        </div>
+        ${forms.length ? `<div class="stack" style="gap:8px;margin-bottom:12px">${forms.map((f) => `
+          <div class="row" style="justify-content:space-between;align-items:center;padding:8px 10px;background:var(--surface-2);border-radius:8px;gap:8px;flex-wrap:wrap">
+            <div class="row tight" style="flex-wrap:wrap">
+              <strong class="mono">${esc(f.code)}</strong>
+              <span class="small">${esc(f.label)}</span>
+              ${f.active ? '<span class="badge badge-ok">启用</span>' : '<span class="badge badge-neutral">已停用</span>'}
+              <span class="tiny muted">${(f.items || []).map((it) => `${esc(it.code)} ${esc(it.title)}`).join(' · ') || '无题项'}</span>
+            </div>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="delete-retest-form" data-id="${f.id}" data-code="${esc(f.code)}">删除</button>
+          </div>`).join('')}</div>` : '<p class="tiny muted" style="margin:0 0 12px">当前未配置等效分卷（将按默认顺序下发已发布复测题）。</p>'}
+        ${retests.length ? `
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+          <input type="text" id="rf-code" placeholder="卷号（如 A / B）" style="width:130px">
+          <input type="text" id="rf-label" placeholder="名称（如 A 卷）" style="width:160px">
+          <button type="button" class="btn btn-sm btn-primary" data-action="save-retest-form">保存等效卷</button>
+        </div>
+        <div class="row tight" style="flex-wrap:wrap;gap:10px">
+          ${retests.map((ex) => `<label class="row tight tiny"><input type="checkbox" data-rf-ex="${esc(ex.code)}"><span class="mono">${esc(ex.code)}</span> ${esc(ex.title.slice(0, 20))}</label>`).join('')}
+        </div>` : '<div class="tiny muted">请先发布包含至少 1 道复测题的题包版本，再配置等效卷。</div>'}
+      </div>`;
+      })()}`;
   } else if (sub === 'participants') {
     tableHtml = `
       <div class="table-wrap">
@@ -869,12 +900,21 @@ async function loadPilot() {
     </div>` : ''}` : ''}
 
     <div class="panel" style="margin-bottom:14px">
-      <div class="row">
-        <input type="text" id="new-code" placeholder="新增编号（如 P-T13）" style="width:180px">
-        <input type="text" id="new-stratum" placeholder="分层 A/B" style="width:120px">
-        <button class="btn btn-sm btn-primary" data-action="add-participant">新增编号</button>
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <input type="text" id="new-code" placeholder="新增编号（如 P-T13）" style="width:180px" ${detail.grouping?.locked ? 'disabled' : ''}>
+        <input type="text" id="new-stratum" placeholder="分层 A/B" style="width:120px" ${detail.grouping?.locked ? 'disabled' : ''}>
+        <button class="btn btn-sm btn-primary" data-action="add-participant" ${detail.grouping?.locked ? 'disabled title="分组已锁定，禁止新增受试者"' : ''}>新增编号</button>
+        <a class="btn btn-sm" href="/api/assistant/participants/export-claims?course=${encodeURIComponent(state.course)}" target="_blank" rel="noopener">📋 导出激活码发放表 (CSV)</a>
         ${detail.grouping ? `<span class="tiny muted mono" style="margin-left:auto">种子 ${esc(detail.grouping.seed)}${detail.grouping.totals ? ` · 陪练 ${detail.grouping.totals.coach} / 讲评 ${detail.grouping.totals.commentary}` : ''}</span>` : ''}
       </div>
+      ${!detail.grouping?.locked ? `
+      <details style="margin-top:10px">
+        <summary class="small" style="cursor:pointer;color:var(--accent-bright)">⚡ 批量粘贴导入受试者名单（自动全局查重并生成 6 位激活码）</summary>
+        <div style="margin-top:8px">
+          <textarea id="batch-participants-text" rows="3" class="mono" placeholder="每行一条：匿名编号,分层（例如：&#10;P-01,A&#10;P-02,B）" style="width:100%;margin-bottom:8px"></textarea>
+          <button type="button" class="btn btn-sm btn-primary" data-action="batch-add-participants">批量生成编号与激活码</button>
+        </div>
+      </details>` : ''}
     </div>
 
     <div class="table-wrap">
@@ -1405,6 +1445,40 @@ root.addEventListener('click', async (event) => {
   if (action === 'lock-grouping') {
     try { await api(`/api/assistant/grouping/${el.dataset.id}/lock`, { method: 'POST', body: { confirmedByTeacher: true } }); toast('分组已锁定'); await loadTab(); }
     catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'save-retest-form') {
+    const code = document.getElementById('rf-code')?.value.trim() || '';
+    const label = document.getElementById('rf-label')?.value.trim() || code;
+    const exerciseCodes = [...document.querySelectorAll('[data-rf-ex]:checked')].map((inp) => inp.dataset.rfEx).filter(Boolean);
+    if (!code) { toast('请填写等效卷号（如 A / B）', 'error'); return; }
+    if (!exerciseCodes.length) { toast('请至少勾选 1 道复测题', 'error'); return; }
+    try {
+      await api('/api/teacher/retest-forms', { method: 'POST', body: { course: state.course, code, label, exerciseCodes, active: true } });
+      toast(`已保存等效复测卷 ${code.toUpperCase()}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'delete-retest-form') {
+    const id = Number(el.dataset.id);
+    const code = el.dataset.code || `#${id}`;
+    if (!window.confirm(`确认删除等效复测卷 ${code}？`)) return;
+    try {
+      await api(`/api/teacher/retest-forms/${id}`, { method: 'DELETE' });
+      toast(`已删除等效复测卷 ${code}`);
+      await loadCourse();
+    } catch (error) { toast(error.message, 'error'); }
+    return;
+  }
+  if (action === 'batch-add-participants') {
+    const text = document.getElementById('batch-participants-text')?.value || '';
+    if (!text.trim()) { toast('请先粘贴至少一行受试者编号', 'error'); return; }
+    try {
+      const d = await api('/api/assistant/participants/batch', { method: 'POST', body: { course: state.course, text } });
+      toast(`批量导入完成：新增 ${d.addedCount} 人${d.skippedCount ? `，跳过 ${d.skippedCount} 条` : ''}`);
+      await loadTab();
+    } catch (error) { toast(error.message, 'error'); }
     return;
   }
   if (action === 'add-participant') {

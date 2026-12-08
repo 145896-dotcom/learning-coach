@@ -234,6 +234,27 @@ function renderDashboard() {
       </table></div>
     </div>
 
+    ${(() => {
+      const ret = s.retentionPreview || { days: s.dataRetentionDays || 90, cutoff: '', expiredCount: 0 };
+      return `
+    <div class="panel" style="margin-bottom:18px">
+      <div class="panel-head">
+        <h3>PIPL 数据保留期合规巡检（只读预览）</h3>
+        <div class="row tight">
+          <button type="button" class="btn btn-sm" data-action="ops-check-retention">立即巡检</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="ops-copy-text" data-text="node src/scripts/purge-expired.mjs --dry-run">复制 CLI 干跑命令</button>
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div class="small">
+          当前配置保留期：<strong class="mono">${ret.days} 天</strong>
+          ${ret.cutoff ? ` · 超期截止时间：<span class="mono tiny muted">${fmtTime(ret.cutoff)}</span>` : ''}
+        </div>
+        <span class="badge ${ret.expiredCount > 0 ? 'badge-warn' : 'badge-ok'}">${ret.expiredCount > 0 ? `发现 ${ret.expiredCount} 个超期闲置编号待清理` : '当前无超期闲置编号'}</span>
+      </div>
+    </div>`;
+    })()}
+
     <div class="panel">
       <div class="panel-head">
         <h3>系统审计日志（最近 80 条）</h3>
@@ -333,6 +354,19 @@ root.addEventListener('click', async (event) => {
     const text = el.dataset.text || '';
     if (!text) return;
     navigator.clipboard?.writeText(text).then(() => toast('已复制到剪贴板')).catch(() => toast(text));
+    return;
+  }
+  if (action === 'ops-check-retention') {
+    try {
+      const res = await api('/api/admin/retention-preview');
+      if (state.system) {
+        state.system.retentionPreview = { days: res.days, cutoff: res.cutoff, expiredCount: res.expiredCount };
+      }
+      renderDashboard();
+      toast(res.expiredCount > 0
+        ? `保留期（${res.days} 天）巡检完成：发现 ${res.expiredCount} 个超期闲置编号`
+        : `保留期（${res.days} 天）巡检完成：当前无超期闲置编号`, res.expiredCount > 0 ? '' : 'ok');
+    } catch (err) { toast(err.message || '巡检失败', 'error'); }
     return;
   }
   if (action === 'ops-verify-backups') {

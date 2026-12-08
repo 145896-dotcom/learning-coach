@@ -254,7 +254,8 @@ test('Bug 1/6/7/8 & 建议 8：前端关键契约与离线缓存版本号检查'
   assert.match(staffSrc, /run-all-samples/, 'staff.js 应提供一键运行本课全部样例动作');
 
   const swSrc = readFileSync(join(ROOT, 'public/sw.js'), 'utf8');
-  assert.match(swSrc, /CACHE_NAME\s*=\s*'lc-shell-v18'/, 'sw.js 离线缓存版本应升级至 lc-shell-v18');
+  const swMatch = /CACHE_NAME\s*=\s*'lc-shell-v(\d+)'/.exec(swSrc);
+  assert.ok(swMatch && Number(swMatch[1]) >= 18, 'sw.js 离线缓存版本应不低于 lc-shell-v18');
 
   const coreSrc = readFileSync(join(ROOT, 'public/lib/core.js'), 'utf8');
   assert.match(coreSrc, /aiModelFilter\s*:/, 'core.js state 必须声明 aiModelFilter');

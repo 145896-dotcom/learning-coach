@@ -42,33 +42,30 @@ function stepTheta(theta, score, difficulty) {
 
 /** 从事件全量重放，重算某个 (learner, kp) 的快照。 */
 export function recomputeMastery(db, learnerId, kpId) {
-  const events = db.prepare('SELECT kind, score FROM mastery_events WHERE learner_id = ? AND kp_id = ? ORDER BY id')
-    .all(learnerId, kpId);
+  const events = db.prepare(`
+    SELECT e.kind, e.score, ek.weight, e.created_at
+    FROM mastery_events e
+    LEFT JOIN attempts a ON a.id = e.attempt_id
+    LEFT JOIN exercise_kc ek ON ek.exercise_id = a.exercise_id AND ek.kp_id = e.kp_id
+    WHERE e.learner_id = ? AND e.kp_id = ?
+    ORDER BY e.id
+  `).all(learnerId, kpId);
   let independentTheta = 0;
   let scaffoldTheta = 0;
   let independentCount = 0;
   let scaffoldCount = 0;
   let lastEventAt = null;
-  const exerciseKc = db.prepare(`
-    SELECT ek.weight FROM mastery_events e
-    JOIN attempts a ON a.id = e.attempt_id
-    JOIN exercise_kc ek ON ek.exercise_id = a.exercise_id AND ek.kp_id = e.kp_id
-    WHERE e.learner_id = ? AND e.kp_id = ? AND e.kind = ?
-    ORDER BY e.id
-  `);
-  for (const kind of ['independent', 'scaffolded']) {
-    let theta = 0;
-    let count = 0;
-    const difficulties = exerciseKc.all(learnerId, kpId, kind).map((row) => difficultyFromWeight(row.weight));
-    const kindEvents = events.filter((e) => e.kind === kind);
-    for (let i = 0; i < kindEvents.length; i += 1) {
-      theta = stepTheta(theta, kindEvents[i].score, difficulties[i] ?? 0);
-      count += 1;
+  for (const ev of events) {
+    if (ev.created_at && (!lastEventAt || ev.created_at > lastEventAt)) lastEventAt = ev.created_at;
+    const difficulty = difficultyFromWeight(ev.weight);
+    if (ev.kind === 'independent') {
+      independentTheta = stepTheta(independentTheta, ev.score, difficulty);
+      independentCount += 1;
+    } else if (ev.kind === 'scaffolded') {
+      scaffoldTheta = stepTheta(scaffoldTheta, ev.score, difficulty);
+      scaffoldCount += 1;
     }
-    if (kind === 'independent') { independentTheta = theta; independentCount = count; } else { scaffoldTheta = theta; scaffoldCount = count; }
   }
-  const lastRow = db.prepare("SELECT MAX(created_at) AS at FROM mastery_events WHERE learner_id = ? AND kp_id = ?").get(learnerId, kpId);
-  lastEventAt = lastRow?.at || null;
   const mastered = independentCount >= MASTERY.independentMinEvidence && independentTheta >= MASTERY.masteredTheta ? 1 : 0;
   db.prepare(`INSERT INTO mastery (learner_id, kp_id, independent_theta, scaffold_theta, independent_count, scaffold_count,
               independently_mastered, last_event_at, updated_at)
@@ -288,8 +285,8 @@ export function teacherMastery(db, courseCode) {
   const learnerGroup = new Map();
   for (const row of db.prepare(`
     SELECT l.id, p.group_code FROM learners l
-    LEFT JOIN participants p ON p.id = l.participant_id
-  `).all()) {
+    LEFT JOIN participants p ON p.id = l.participant_id AND p.course_id = ?
+  `).all(courseCode)) {
     learnerGroup.set(row.id, row.group_code || null);
   }
   const rows = db.prepare(`

@@ -387,7 +387,10 @@ export function renderAttempt() {
           return `
         <div class="panel-head">
           <h3>${passedFirst ? '写一句解题小结' : '提交订正'}</h3>
-          <span class="tiny muted">${passedFirst ? '提交小结后解锁完整参考解析' : '订正后解锁参考答案'}</span>
+          <div class="row tight">
+            ${!isChoice && attempt.body ? '<button type="button" class="btn btn-xs btn-ghost" data-action="fill-first-to-corr" title="将首次作答原文填入下方订正框直接微调">↙ 带入首答原文微调</button>' : ''}
+            <span class="tiny muted">${passedFirst ? '提交小结后解锁完整参考解析' : '订正后解锁参考答案'}</span>
+          </div>
         </div>
         ${isChoice && state.assessment?.verdict === 'deny' && !(state.corrections || []).length && turns.length <= 1 ? `
         <div class="notice notice-info" style="margin-bottom:12px">

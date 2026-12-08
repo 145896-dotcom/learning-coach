@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lc-shell-v18';
+const CACHE_NAME = 'lc-shell-v19';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

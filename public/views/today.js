@@ -148,9 +148,12 @@ export function renderTodayView() {
   <div class="panel mentor-banner" style="margin-bottom:18px">
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">
       <div style="flex:1;min-width:0">
-        <div class="row tight" style="margin-bottom:6px">
-          <span class="badge badge-info">AI 导师诊断</span>
-          <span class="tiny muted mono">近 7 天：首答 ${report.stats.firstAttempts} 题 · 订正 ${report.stats.corrections} 次 · 独立掌握 ${report.stats.totalMastered} 项</span>
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
+          <div class="row tight">
+            <span class="badge badge-info">AI 导师诊断</span>
+            <span class="tiny muted mono">近 7 天：首答 ${report.stats.firstAttempts} 题 · 订正 ${report.stats.corrections} 次 · 独立掌握 ${report.stats.totalMastered} 项</span>
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="copy-weekly-md">📋 复制周报 (MD)</button>
         </div>
         <p class="small" style="margin:0;color:var(--ink)">${esc(report.advice)}</p>
         ${(report.overconfidentMistakes || []).length ? `

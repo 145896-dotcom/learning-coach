@@ -77,10 +77,14 @@ export function ensureReviewItemByKp(db, { learnerId, kpId, days = REVIEW_INTERV
   if (existing) {
     if (existing.state === 'blocked' || existing.state === 'paused') {
       db.prepare("UPDATE review_items SET state = 'due', due_at = ?, updated_at = ? WHERE id = ?").run(dueAt, now, existing.id);
-    } else {
-      db.prepare('UPDATE review_items SET updated_at = ? WHERE id = ?').run(now, existing.id);
+      return { ok: true, id: existing.id, created: false, dueAt };
     }
-    return { ok: true, id: existing.id, created: false, dueAt: existing.state === 'due' ? existing.due_at : dueAt };
+    if (existing.state === 'due' && existing.due_at > dueAt) {
+      db.prepare('UPDATE review_items SET due_at = ?, updated_at = ? WHERE id = ?').run(dueAt, now, existing.id);
+      return { ok: true, id: existing.id, created: false, dueAt };
+    }
+    db.prepare('UPDATE review_items SET updated_at = ? WHERE id = ?').run(now, existing.id);
+    return { ok: true, id: existing.id, created: false, dueAt: existing.due_at };
   }
   const info = db.prepare(`INSERT INTO review_items (learner_id, kp_id, source_exercise_id, due_at, stability, difficulty, reps, lapses, state, created_at, updated_at)
                            VALUES (?, ?, NULL, ?, 0, 0.35, 0, 0, 'due', ?, ?)`)
@@ -256,6 +260,24 @@ export function studentReviewQueue(db, learnerId, now = new Date()) {
   const upcoming = rows.filter((row) => row.state === 'due' && row.due_at > iso);
   const paused = rows.filter((row) => row.state === 'paused');
   const blocked = rows.filter((row) => row.state === 'blocked');
+
+  // 未来 14 天每日记忆复习负荷分布（统计全量活跃项，不受 upcoming 截断限制）
+  const forecast14d = [];
+  const bucketByDate = new Map();
+  const baseUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  for (let i = 0; i < 14; i += 1) {
+    const date = new Date(baseUtcMs + i * 86400_000).toISOString().slice(0, 10);
+    const entry = { date, label: i === 0 ? '今日' : i === 1 ? '明日' : date.slice(5), count: 0 };
+    forecast14d.push(entry);
+    bucketByDate.set(date, entry);
+  }
+  forecast14d[0].count = due.length;
+  for (const row of upcoming) {
+    const key = String(row.due_at || '').slice(0, 10);
+    const bucket = bucketByDate.get(key);
+    if (bucket) bucket.count += 1;
+  }
+
   const shape = (row) => ({
     id: row.id,
     kpId: row.kp_id,
@@ -277,6 +299,7 @@ export function studentReviewQueue(db, learnerId, now = new Date()) {
     paused: paused.map(shape),
     blocked: blocked.slice(0, 20).map(shape),
     counts: { due: due.length, upcoming: upcoming.length, paused: paused.length, blocked: blocked.length },
+    forecast14d,
   };
 }
 

@@ -295,7 +295,9 @@ export function renderBookModal() {
         <span class="chip">${esc(book.category)}</span>
         <span class="badge ${book.kind === '参考书' ? 'badge-warn' : book.kind === '开放教材' ? 'badge-info' : 'badge-ok'}">${esc(book.kind)}</span>
         ${book.ebookStatus === 'yes' ? '<span class="chip chip-shelf">有电子版</span>' : book.ebookStatus === 'no' ? '<span class="chip">无电子版</span>' : ''}
-        ${(book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
+        ${(book.courses || []).length
+          ? book.courses.map((code, idx) => `<button type="button" class="chip chip-btn" data-action="book-go-course" data-code="${esc(code)}">📚 去练《${esc(book.courseNames?.[idx] || code)}》→</button>`).join('')
+          : (book.courseNames || []).map((n) => `<span class="chip">${esc(n)}</span>`).join('')}
       </div>
 
       <div class="book-modal-section">

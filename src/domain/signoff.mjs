@@ -135,8 +135,17 @@ export function validatePack(db, packVersionId, { courseCode = null, pilotKcs = 
       if (texts.some((text) => !text)) severe.push({ code: 'options_empty', message: `${label} 有空选项` });
       if (!ids.includes(String(checker.answer || ''))) severe.push({ code: 'answer_out_of_range', message: `${label} 答案不在选项内` });
     }
-    if (row.kind === 'numeric' && (checker.expected === undefined || checker.expected === null || Number.isNaN(Number(checker.expected)))) {
-      severe.push({ code: 'numeric_expected_missing', message: `${label} 数值题缺少 expected` });
+    if (row.kind === 'numeric') {
+      const rawExp = checker.expected;
+      if (rawExp === undefined || rawExp === null || String(rawExp).trim() === '' || !Number.isFinite(Number(rawExp))) {
+        severe.push({ code: 'numeric_expected_missing', message: `${label} 数值题缺少合法的 expected 数值` });
+      }
+      if (checker.tolerance !== undefined && checker.tolerance !== null && String(checker.tolerance).trim() !== '') {
+        const tol = Number(checker.tolerance);
+        if (!Number.isFinite(tol) || tol < 0) {
+          severe.push({ code: 'numeric_tolerance_invalid', message: `${label} 数值题容差 tolerance 必须为非负数字` });
+        }
+      }
     }
     if (row.kind === 'program') {
       const fields = checker.fields || (checker.field ? [checker.field] : []);

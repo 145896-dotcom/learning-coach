@@ -379,6 +379,7 @@ export async function handleStudyFlowAction(action, el, deps) {
       const res = await api('/api/student/custom-questions', { method: 'POST', body: { prompt, firstTry, courseId } });
       clearDraft('ask:prompt');
       clearDraft('ask:firstTry');
+      clearDraft('ask:course');
       await loadCustomQuestions();
       state.activeCustomId = res.item.id;
       if (courseId) await ensureAskCourseKps(courseId);
@@ -511,8 +512,11 @@ export async function handleStudyFlowAction(action, el, deps) {
         const targetKpIds = new Set();
         for (const ex of courseEx) {
           if (mistakeIds.has(ex.id) || mistakeCodes.has(ex.code)) {
+            for (const kpId of (ex.kpIds || [])) {
+              if (Number(kpId)) targetKpIds.add(Number(kpId));
+            }
             for (const kp of (ex.kps || [])) {
-              if (kp?.id) targetKpIds.add(kp.id);
+              if (kp?.id) targetKpIds.add(Number(kp.id));
             }
           }
         }
@@ -521,9 +525,10 @@ export async function handleStudyFlowAction(action, el, deps) {
           for (const ex of courseEx) {
             if (items.length >= 5) break;
             if (ex.attempted || seen.has(ex.id)) continue;
-            if ((ex.kps || []).some((kp) => targetKpIds.has(kp.id))) {
+            const exKpIds = Array.isArray(ex.kpIds) ? ex.kpIds.map(Number) : (ex.kps || []).map((k) => Number(k?.id));
+            if (exKpIds.some((id) => targetKpIds.has(id))) {
               seen.add(ex.id);
-              items.push({ exerciseId: ex.id, courseCode: c.code, tag: `${label} · 新题强化`, reviewItemId: null });
+              items.push({ exerciseId: ex.id, courseCode: c.code, tag: `${label} · 同考点新题`, reviewItemId: null });
             }
           }
         }

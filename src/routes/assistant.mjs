@@ -1,5 +1,5 @@
 import { HttpError } from '../http.mjs';
-import { nowIso } from '../db.mjs';
+import { nowIso, transaction } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { stratifiedAssign, newSeed } from '../domain/groups.mjs';
 import { claimCode } from '../auth.mjs';
@@ -37,6 +37,32 @@ function sessionSummary(db, participant) {
     note: session?.note || '',
     gateReason: gate.reason,
   };
+}
+
+function assertGroupingUnlocked(db, courseCode) {
+  const lockedRun = db.prepare('SELECT id FROM assignment_runs WHERE course_id = ? AND locked = 1 LIMIT 1').get(courseCode);
+  if (lockedRun) {
+    throw new HttpError(409, 'grouping_locked', '该课程分组已锁定，禁止再新增受试者编号');
+  }
+}
+
+function findGlobalCodeConflict(db, courseCode, code) {
+  const inParticipants = db.prepare('SELECT course_id FROM participants WHERE UPPER(anon_code) = ? LIMIT 1').get(code);
+  if (inParticipants) {
+    return inParticipants.course_id === courseCode
+      ? '这门课已经有这个匿名编号'
+      : `该匿名编号已在其他课程（${inParticipants.course_id}）中使用，请换一个编号以避免激活冲突`;
+  }
+  const inLearners = db.prepare('SELECT id FROM learners WHERE UPPER(anon_code) = ? LIMIT 1').get(code);
+  if (inLearners) {
+    return '该匿名编号已被已有学习者使用，请换一个编号以避免认领冲突';
+  }
+  return null;
+}
+
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export default function register(router) {
@@ -84,9 +110,10 @@ export default function register(router) {
     const stratum = String(ctx.body?.stratum || '').trim();
     if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
     loadCourse(ctx.db, courseCode);
+    assertGroupingUnlocked(ctx.db, courseCode);
     if (!/^[A-Z0-9-]{2,20}$/.test(code)) throw new HttpError(400, 'invalid_code', '匿名编号只能包含字母、数字和短横线（2-20 位）');
-    const exists = ctx.db.prepare('SELECT 1 AS ok FROM participants WHERE course_id = ? AND anon_code = ?').get(courseCode, code);
-    if (exists) throw new HttpError(409, 'duplicate_code', '这门课已经有这个匿名编号');
+    const conflict = findGlobalCodeConflict(ctx.db, courseCode, code);
+    if (conflict) throw new HttpError(409, 'duplicate_code', conflict);
     const info = ctx.db.prepare(`INSERT INTO participants (course_id, anon_code, claim_code, stratum, allocation, is_demo, created_at)
                                  VALUES (?, ?, ?, ?, 'unassigned', 0, ?)`)
       .run(courseCode, code, claimCode(), stratum, nowIso());
@@ -103,6 +130,90 @@ export default function register(router) {
         allocation: fresh.allocation,
       },
     };
+  });
+
+  // 批量导入受试者名单（支持多行文本 "编号,分层" 或数组，自动全局查重并生成 6 位激活码）
+  router.post('/api/assistant/participants/batch', async (ctx) => {
+    const user = requireUser(ctx, ['assistant', 'admin']);
+    const courseCode = String(ctx.body?.course || '').trim();
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    loadCourse(ctx.db, courseCode);
+    assertGroupingUnlocked(ctx.db, courseCode);
+
+    const rawEntries = [];
+    if (Array.isArray(ctx.body?.items)) {
+      for (const it of ctx.body.items) {
+        rawEntries.push({ code: String(it?.code || '').trim().toUpperCase(), stratum: String(it?.stratum || '').trim() });
+      }
+    } else if (typeof ctx.body?.text === 'string') {
+      for (const rawLine of ctx.body.text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const parts = line.split(/[,，\t\s]+/).map((s) => s.trim()).filter(Boolean);
+        if (!parts.length) continue;
+        if (/^(anon_code|code|编号)$/i.test(parts[0])) continue;
+        rawEntries.push({ code: parts[0].toUpperCase(), stratum: parts[1] || '' });
+      }
+    }
+    if (!rawEntries.length) throw new HttpError(400, 'empty_batch', '请至少粘贴一行受试者编号（如 P-01,A）');
+    if (rawEntries.length > 200) throw new HttpError(400, 'batch_too_large', '单次最多批量导入 200 名受试者');
+
+    const added = [];
+    const skipped = [];
+    const seenInBatch = new Set();
+    const now = nowIso();
+    transaction(ctx.db, (db) => {
+      const insert = db.prepare(`
+        INSERT INTO participants (course_id, anon_code, claim_code, stratum, allocation, is_demo, created_at)
+        VALUES (?, ?, ?, ?, 'unassigned', 0, ?)
+      `);
+      for (const entry of rawEntries) {
+        const { code, stratum } = entry;
+        if (!/^[A-Z0-9-]{2,20}$/.test(code)) {
+          skipped.push({ code, reason: '编号格式不合法（需 2–20 位字母/数字/短横线）' });
+          continue;
+        }
+        if (seenInBatch.has(code)) {
+          skipped.push({ code, reason: '本次导入名单内重复' });
+          continue;
+        }
+        const conflict = findGlobalCodeConflict(db, courseCode, code);
+        if (conflict) {
+          skipped.push({ code, reason: conflict });
+          continue;
+        }
+        const claim = claimCode();
+        const info = insert.run(courseCode, code, claim, stratum.slice(0, 20), now);
+        seenInBatch.add(code);
+        added.push({ id: Number(info.lastInsertRowid), code, claimCode: claim, stratum });
+      }
+    });
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'batch_add_participants', courseCode, JSON.stringify({ added: added.length, skipped: skipped.length }));
+    return { ok: true, addedCount: added.length, skippedCount: skipped.length, added, skipped };
+  });
+
+  // 导出本课受试者激活码发放表（UTF-8 BOM CSV，Excel 双击不乱码）
+  router.get('/api/assistant/participants/export-claims', async (ctx) => {
+    const user = requireUser(ctx, ['assistant', 'admin']);
+    const courseCode = String(ctx.query.get('course') || '').trim();
+    if (!courseCode) throw new HttpError(400, 'missing_course', '请指定课程');
+    loadCourse(ctx.db, courseCode);
+    const rows = ctx.db.prepare('SELECT anon_code, claim_code, stratum, group_code, allocation FROM participants WHERE course_id = ? ORDER BY anon_code')
+      .all(courseCode);
+    const lines = [
+      'anon_code,claim_code,stratum,group_code,allocation',
+      ...rows.map((r) => [r.anon_code, r.claim_code || '', r.stratum || '', r.group_code || '', r.allocation || ''].map(csvCell).join(',')),
+    ];
+    ctx.db.prepare('INSERT INTO audits (at, actor_kind, actor_name, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nowIso(), user.role, user.username, 'export_participant_claims', courseCode, JSON.stringify({ count: rows.length }));
+    ctx.res.writeHead(200, {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="claims-${encodeURIComponent(courseCode)}.csv"`,
+      'cache-control': 'no-store',
+    });
+    ctx.res.end(`\uFEFF${lines.join('\r\n')}\r\n`);
+    return null;
   });
 
   router.patch('/api/assistant/participants/:id', async (ctx) => {
