@@ -1,5 +1,6 @@
 import { ICONS } from './icons.js';
-export { ICONS };
+import { ApiError, apiFetch, esc, toast, fmtTime, fmtDate } from './http-client.js';
+export { ICONS, ApiError, esc, toast, fmtTime, fmtDate };
 
 export const PAGE_SIZE = 24;
 
@@ -162,42 +163,18 @@ export function kindLabel(kind) {
   return { english: '英文写作', program: '比较条件', numeric: '数值计算', open: '开放作答', choice: '单项判断' }[kind] || '练习';
 }
 
-export class ApiError extends Error {
-  constructor(message, code, status) {
-    super(message);
-    this.code = code;
-    this.status = status;
-  }
-}
-
 export async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch(path, {
+  return apiFetch(path, {
     method,
-    credentials: 'same-origin',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body,
+    onError: (error) => {
+      if (error.code === 'learner_cookie_invalid') {
+        state.learner = null;
+        state.entryError = error.message;
+        triggerRender();
+      }
+    },
   });
-  let data = {};
-  try { data = await res.json(); } catch { /* empty */ }
-  if (!res.ok) {
-    const error = new ApiError(data?.error?.message || `请求失败（${res.status}）`, data?.error?.code, res.status);
-    if (error.code === 'learner_cookie_invalid') {
-      state.learner = null;
-      state.entryError = error.message;
-      triggerRender();
-    }
-    throw error;
-  }
-  return data;
-}
-
-export function esc(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 export function renderTex(tex, displayMode) {
@@ -289,32 +266,6 @@ export function richText(value, opts = {}) {
     }
     return `<pre class="code-block"><code>${esc(body)}</code></pre>`;
   }).join('');
-}
-
-let toastTimer = null;
-export function toast(message, kind = '') {
-  const toastEl = typeof document !== 'undefined' ? document.getElementById('toast') : null;
-  if (!toastEl) return;
-  toastEl.textContent = message;
-  toastEl.className = `toast show ${kind}`;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 3000);
-}
-
-export function fmtTime(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function fmtDate(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function verdictBadge(verdict, kind) {

@@ -76,6 +76,7 @@ export default function register(router) {
   router.get('/api/public/meta', async (ctx) => ({
     mode: ctx.config.mode,
     demo: ctx.config.mode === 'demo',
+    publicDemo: Boolean(ctx.config.publicDemo),
     retestDelayHours: ctx.config.retestDelayHours,
     passGapPoints: ctx.config.passGapPoints,
   }));

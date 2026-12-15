@@ -261,10 +261,10 @@ test('Bug 4 & 建议 7：Windows 便携脚本 SHA-256 验签、防跨目录误�
   assert.ok(psText.includes('Get-FileHash') && psText.includes('SHA256'), 'bootstrap.ps1 必须执行 SHA-256 完整性校验');
   assert.ok(psText.includes('$DisplayPort'), 'bootstrap.ps1 应支持读取 .env 自定义端口');
 
-  const stopText = readFileSync(join(ROOT, 'stop.cmd'), 'utf8');
+  const stopText = readFileSync(join(ROOT, 'scripts', 'legacy', 'stop.cmd'), 'utf8');
   assert.ok(!stopText.includes("-or $_.CommandLine -like '*src\\server.mjs*'"), 'stop.cmd 不得宽泛匹配其他目录的 src\\server.mjs');
   assert.ok(stopText.includes('$root'), 'stop.cmd 必须限定在当前项目目录');
 
-  const startText = readFileSync(join(ROOT, 'start.cmd'), 'utf8');
+  const startText = readFileSync(join(ROOT, 'scripts', 'legacy', 'start.cmd'), 'utf8');
   assert.ok(startText.includes('SHOW_PORT'), 'start.cmd 应读取 .env 自定义端口回显');
 });

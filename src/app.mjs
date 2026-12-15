@@ -8,6 +8,8 @@ import registerTeacher from './routes/teacher.mjs';
 import registerAssistant from './routes/assistant.mjs';
 import registerAdmin from './routes/admin.mjs';
 import registerBooks from './routes/books.mjs';
+import registerDeploy from './routes/deploy.mjs';
+import { enforceSharePasscodeGate, getActiveTunnelHost } from './deploy-service.mjs';
 import { config } from './config.mjs';
 import { setAiUsageHook } from './ai/client.mjs';
 import { recordAiUsage } from './domain/ai-usage.mjs';
@@ -27,6 +29,7 @@ export function createRouter() {
   registerAssistant(router);
   registerAdmin(router);
   registerBooks(router);
+  registerDeploy(router);
   // 健康检查：CI 起服务后先探活，再跑冒烟
   router.get('/api/health', async () => ({ ok: true, now: nowIso() }));
   return router;
@@ -130,6 +133,10 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
         return;
       }
 
+      if (enforceSharePasscodeGate(req, res, pathname, method)) {
+        return;
+      }
+
       // 跨源 / 同站点子域 CSRF 防护：拦截浏览器跨站写请求与 Origin 不匹配请求
       if (isApi && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
         const sfs = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
@@ -142,7 +149,9 @@ export function createApp({ db, appConfig = config, router = createRouter(), log
         if (origin && host) {
           let originHost = '';
           try { originHost = new URL(origin).host.toLowerCase(); } catch { originHost = ''; }
-          if (!originHost || originHost !== host) {
+          const activeTunnelHost = getActiveTunnelHost();
+          const originAllowed = Boolean(originHost) && (originHost === host || (activeTunnelHost && originHost === activeTunnelHost));
+          if (!originAllowed) {
             sendJson(res, 403, { error: { code: 'csrf_blocked', message: '请求来源与当前站点不匹配' } }, {}, req);
             return;
           }

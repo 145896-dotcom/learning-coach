@@ -1,7 +1,8 @@
 @echo off
 chcp 65001 >nul
 setlocal
-cd /d "%~dp0"
+for %%I in ("%~dp0..\..") do set "ROOT=%%~fI"
+cd /d "%ROOT%"
 
 echo.
 echo   学习陪练（Learning Coach）· 新电脑一键自动配置向导
@@ -13,7 +14,7 @@ echo     3. 自动在桌面创建「学习陪练」无黑框快捷方式（可�
 echo     4. 自动启动本地服务并打开浏览器
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\bootstrap.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\bootstrap.ps1"
 if errorlevel 1 (
   echo.
   echo   [提示] 配置过程遇到问题，请查看上方提示信息。

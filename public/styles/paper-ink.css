@@ -1934,7 +1934,220 @@ select:focus {
   font-weight: 600;
 }
 
-/* ---------- 13. 尊重系统减少动效偏好 ---------- */
+/* ---------- 13. 醒目专属「一键部署」按键与弹窗 ---------- */
+
+.btn-deploy-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, #0d9488 0%, #0284c7 54%, #4f46e5 100%);
+  color: #ffffff !important;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  box-shadow: 0 3px 12px rgba(2, 132, 199, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.16s var(--spring), box-shadow 0.18s var(--ease), filter 0.18s var(--ease);
+  white-space: nowrap;
+}
+
+.btn-deploy-cta:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 18px rgba(13, 148, 136, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.btn-deploy-cta:active {
+  transform: translateY(0);
+}
+
+.deploy-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6ee7b7;
+  box-shadow: 0 0 0 3px rgba(110, 231, 183, 0.32);
+  animation: deployPulse 2.2s ease-in-out infinite;
+}
+
+.deploy-rocket-ico {
+  width: 14px;
+  height: 14px;
+}
+
+@keyframes deployPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(110, 231, 183, 0.25); }
+  50% { box-shadow: 0 0 0 5px rgba(110, 231, 183, 0.45); }
+}
+
+.deploy-modal {
+  max-width: 720px;
+  width: min(94vw, 720px);
+  padding: 22px 24px;
+  border-radius: var(--radius-lg);
+}
+
+.deploy-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.deploy-head-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.deploy-head-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0d9488 0%, #0284c7 54%, #4f46e5 100%);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.26);
+  flex-shrink: 0;
+}
+
+.deploy-head-badge .ico {
+  width: 19px;
+  height: 19px;
+}
+
+.deploy-loading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 18px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.deploy-check-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.deploy-check-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 560;
+  background: var(--ok-soft);
+  color: var(--ok);
+  border: 1px solid rgba(24, 121, 78, 0.22);
+}
+
+.deploy-check-pill.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: rgba(173, 87, 0, 0.25);
+}
+
+.deploy-grid {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.deploy-qr-card {
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.deploy-qr-frame {
+  padding: 8px;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: var(--shadow-xs);
+  line-height: 0;
+}
+
+.deploy-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.deploy-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.deploy-url-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.deploy-url-row.is-highlight {
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.08), rgba(2, 132, 199, 0.08));
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+.deploy-url-row.is-public {
+  background: var(--ok-soft);
+  border-color: rgba(24, 121, 78, 0.28);
+}
+
+.deploy-url-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.deploy-tunnel-box {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+}
+
+.deploy-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 720px) {
+  .deploy-check-strip { grid-template-columns: 1fr; }
+  .deploy-grid { grid-template-columns: 1fr; }
+  .btn-deploy-cta .deploy-cta-label { font-size: 12px; }
+}
+
+/* ---------- 14. 尊重系统减少动效偏好 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

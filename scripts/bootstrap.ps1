@@ -1,15 +1,33 @@
 ﻿param(
   [switch]$NoLaunch,
   [switch]$AutoStart,
-  [switch]$SkipAutoStartPrompt
+  [switch]$SkipAutoStartPrompt,
+  [switch]$OneClickDeploy
 )
 
+if ($OneClickDeploy) {
+  $SkipAutoStartPrompt = $true
+}
+
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $RootDir = Split-Path -Parent $PSScriptRoot
-$RuntimeDir = Join-Path $RootDir 'runtime\node'
-$PortableNode = Join-Path $RuntimeDir 'node.exe'
+$RuntimeDir = Join-Path $RootDir 'runtime'
+$NodeDir = Join-Path $RuntimeDir 'node'
+$PortableNode = Join-Path $NodeDir 'node.exe'
+
+# 解除从微信/QQ/浏览器下载压缩包带来的 Mark-of-the-Web 拦截标记，避免其他电脑静默拦截脚本或便携版 Node
+try {
+  Get-ChildItem -Path $RootDir -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+  Get-ChildItem -Path (Join-Path $RootDir 'scripts') -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+  if (Test-Path $RuntimeDir) {
+    try {
+    Get-ChildItem -Path $RuntimeDir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+  } catch { }
+  }
+} catch { }
 
 function Test-NodeVersion([string]$NodeExe) {
   if (-not $NodeExe) { return $false }
@@ -70,9 +88,9 @@ function Install-PortableNode {
     Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
     $inner = Get-ChildItem -Path $extractDir -Directory | Select-Object -First 1
     if (-not $inner) { throw "解压后的 Node.js 目录结构异常" }
-    if (Test-Path $RuntimeDir) { Remove-Item -Recurse -Force $RuntimeDir }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $RuntimeDir) | Out-Null
-    Move-Item -Path $inner.FullName -Destination $RuntimeDir
+    if (Test-Path $NodeDir) { Remove-Item -Recurse -Force $NodeDir }
+    New-Item -ItemType Directory -Force -Path $RuntimeDir | Out-Null
+    Move-Item -Path $inner.FullName -Destination $NodeDir
   } finally {
     Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue
   }
@@ -80,6 +98,9 @@ function Install-PortableNode {
   if (-not (Test-Path $PortableNode)) {
     throw "便携版 Node.js 安装未完成，未找到 $PortableNode"
   }
+  try {
+    Get-ChildItem -Path $RuntimeDir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+  } catch { }
   Write-Host "  便携版 Node.js 安装完成：$(& $PortableNode -v)" -ForegroundColor Green
   return $PortableNode
 }
@@ -102,16 +123,32 @@ if ((Test-Path $PortableNode) -and (Test-NodeVersion $PortableNode)) {
 }
 
 Write-Host ""
-Write-Host "[2/4] 初始化本地数据库与 17 门课程演示题库..." -ForegroundColor Cyan
+Write-Host "[2/4] 初始化本地数据库与 17 门课程完整题库..." -ForegroundColor Cyan
 $DbPath = Join-Path $RootDir 'data\learning-coach.db'
+$PrebuiltDb = Join-Path $RootDir 'data\prebuilt-full-bank.db'
+$CredFile = Join-Path $RootDir 'data\demo-credentials.txt'
 Push-Location $RootDir
 try {
   if (-not (Test-Path $DbPath)) {
-    & $NodeExe "src\scripts\seed.mjs"
-    if ($LASTEXITCODE -ne 0) { throw "初始化题库失败" }
-    & $NodeExe "src\scripts\seed-kcs.mjs"
-    if ($LASTEXITCODE -ne 0) { throw "初始化知识点失败" }
-    Write-Host "  数据库与知识点初始化完成。" -ForegroundColor Green
+    if (Test-Path $PrebuiltDb) {
+      Copy-Item -Path $PrebuiltDb -Destination $DbPath -Force
+      if (-not (Test-Path $CredFile)) {
+        @(
+          '# 学习陪练 · 演示后台账号口令（纯净满题库版，不含个人记录）',
+          'admin                 Admin@2026',
+          'teacher.english       Teacher@2026',
+          'teacher.programming   Teacher@2026',
+          'assistant             Assistant@2026'
+        ) | Set-Content -Path $CredFile -Encoding UTF8
+      }
+      Write-Host "  已从内置纯净满题库母版完成初始化（17 门课完整题库 + 36 本教材，零个人记录）。" -ForegroundColor Green
+    } else {
+      & $NodeExe "src\scripts\seed.mjs"
+      if ($LASTEXITCODE -ne 0) { throw "初始化题库失败" }
+      & $NodeExe "src\scripts\seed-kcs.mjs"
+      if ($LASTEXITCODE -ne 0) { throw "初始化知识点失败" }
+      Write-Host "  数据库与知识点初始化完成。" -ForegroundColor Green
+    }
   } else {
     Write-Host "  检测到已有数据库 data\learning-coach.db，保留现有学习记录。" -ForegroundColor Green
   }
@@ -170,15 +207,120 @@ if (Test-Path $EnvFile) {
   }
 }
 
+$FinalPort = $DisplayPort
+if (-not $NoLaunch) {
+  Write-Host ""
+  Write-Host "  正在启动本地服务并检测连通性..." -ForegroundColor Cyan
+  $DataDir = Join-Path $RootDir 'data'
+  if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null }
+  $OutLog = Join-Path $DataDir 'server.log'
+  $ErrLog = Join-Path $DataDir 'server.err.log'
+  $RuntimePortFile = Join-Path $DataDir 'runtime-port.txt'
+
+  function Test-Healthz([string]$CheckPort) {
+    try {
+      $req = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$CheckPort/healthz")
+      $req.Method = 'GET'
+      $req.Timeout = 1500
+      $req.Proxy = New-Object System.Net.WebProxy
+      $resp = $req.GetResponse()
+      try {
+        $reader = [System.IO.StreamReader]::new($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+        try {
+          $body = $reader.ReadToEnd()
+          return ([int]$resp.StatusCode -eq 200 -and $body.Contains('"publicDemo"'))
+        } finally {
+          $reader.Dispose()
+        }
+      } finally {
+        $resp.Close()
+      }
+    } catch {
+      return $false
+    }
+  }
+
+  $LivePort = $DisplayPort
+  if (Test-Path $RuntimePortFile) {
+    $savedP = (Get-Content -Path $RuntimePortFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($savedP -and ($savedP.Trim() -match '^\d+$') -and (Test-Healthz $savedP.Trim())) {
+      $LivePort = $savedP.Trim()
+    }
+  }
+
+  $ready = Test-Healthz $LivePort
+  if (-not $ready) {
+    Remove-Item -Path $RuntimePortFile -Force -ErrorAction SilentlyContinue
+    $prevHost = $env:HOST
+    $prevProxy = $env:NODE_USE_ENV_PROXY
+    try {
+      $env:NODE_USE_ENV_PROXY = '1'
+      if ($OneClickDeploy) { $env:HOST = '0.0.0.0' } else { $env:HOST = '127.0.0.1' }
+      $proc = Start-Process -FilePath $NodeExe -ArgumentList @('src\server.mjs') -WorkingDirectory $RootDir -WindowStyle Hidden -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog -PassThru
+    } finally {
+      $env:HOST = $prevHost
+      $env:NODE_USE_ENV_PROXY = $prevProxy
+    }
+
+    for ($i = 0; $i -lt 50; $i++) {
+      Start-Sleep -Milliseconds 300
+      if (Test-Path $RuntimePortFile) {
+        $rp = (Get-Content -Path $RuntimePortFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if ($rp -and ($rp.Trim() -match '^\d+$')) { $LivePort = $rp.Trim() }
+      }
+      if (Test-Healthz $LivePort) {
+        $ready = $true
+        break
+      }
+      if ($proc.HasExited) { break }
+    }
+  }
+
+  if (-not $ready) {
+    Write-Host ""
+    Write-Host "  [错误] 本地服务未能成功启动，请查看下方错误日志（data\server.err.log）：" -ForegroundColor Red
+    if (Test-Path $ErrLog) {
+      Get-Content -Path $ErrLog -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+    }
+    throw "本地服务未能在端口 $LivePort 响应 /healthz，已中止打开浏览器。"
+  }
+
+  $FinalPort = $LivePort
+}
+
+# 若当前以管理员权限运行，顺手为专用网络放行本机端口，减少手机局域网扫码被拦截的概率
+try {
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  if ($isAdmin) {
+    $ruleName = "LearningCoach-$FinalPort"
+    $exists = netsh advfirewall firewall show rule name="$ruleName" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+      netsh advfirewall firewall add rule name="$ruleName" dir=in action=allow protocol=TCP localport=$FinalPort profile=private >$null 2>&1
+      Write-Host "  已自动为专用网络添加防火墙入站放行规则（端口 $FinalPort）。" -ForegroundColor Green
+    }
+  }
+} catch { }
+
 Write-Host ""
-Write-Host "[4/4] 配置全部完成！" -ForegroundColor Green
-Write-Host "  学生端：http://127.0.0.1:$DisplayPort/"
-Write-Host "  教师端：http://127.0.0.1:$DisplayPort/staff.html（演示口令见 data\demo-credentials.txt）"
-Write-Host "  运维台：http://127.0.0.1:$DisplayPort/ops.html"
+Write-Host "[4/4] 一键部署全部完成！" -ForegroundColor Green
+Write-Host "  本机学生端：http://127.0.0.1:$FinalPort/"
+Write-Host "  本机教师端：http://127.0.0.1:$FinalPort/staff.html（演示口令见 data\demo-credentials.txt）"
+Write-Host "  本机运维台：http://127.0.0.1:$FinalPort/ops.html"
+try {
+  $lanIps = & $NodeExe -e "const os=require('node:os');const out=[];for(const l of Object.values(os.networkInterfaces())){for(const n of l||[]){if(n.family==='IPv4'&&!n.internal)out.push(n.address);}}console.log([...new Set(out)].join('\n'));" 2>$null
+  foreach ($ip in ($lanIps -split "`r?`n")) {
+    if ($ip.Trim()) {
+      Write-Host "  校园网/Wi-Fi 扫码共享：http://$($ip.Trim()):$FinalPort/" -ForegroundColor Cyan
+    }
+  }
+} catch { }
 Write-Host "  以后直接双击桌面「学习陪练」图标即可打开！"
 
 if (-not $NoLaunch) {
-  Write-Host ""
-  Write-Host "  正在静默启动服务并打开浏览器..." -ForegroundColor Cyan
-  Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$LaunchVbs`"" -WorkingDirectory $RootDir
+  $TargetUrl = if ($OneClickDeploy) { "http://127.0.0.1:$FinalPort/?deploy=1" } else { "http://127.0.0.1:$FinalPort/" }
+  Write-Host "  ✓ 服务已就绪（http://127.0.0.1:$FinalPort/），正在打开浏览器..." -ForegroundColor Green
+  Start-Process $TargetUrl
+  if ($OneClickDeploy) {
+    Start-Sleep -Seconds 2
+  }
 }

@@ -1,10 +1,11 @@
-import { api, esc, toast, fmtTime } from './lib/core.js';
+import { api, esc, toast, fmtTime } from './lib/http-client.js';
 import { ICONS } from './lib/icons.js';
 import { themeToggleButton } from './lib/theme.js';
 import { qrSvgHtml } from './lib/qr-svg.js';
+import { deployButtonHtml, openDeployHub, initDeployHubAutoOpen } from './lib/deploy-hub.js';
 
 const root = document.getElementById('root');
-const state = { user: null, system: null, audits: [], auditQuery: '', error: '' };
+const state = { user: null, system: null, audits: [], auditQuery: '', error: '', publicDemo: false };
 
 function renderSparkline(values) {
   const pts = values.length ? values : [0, 0, 0, 0, 0, 0, 0];
@@ -38,6 +39,7 @@ function renderLogin() {
         <strong style="font-size:14.5px">系统运维台</strong>
       </div>
       <div class="row tight">
+        ${deployButtonHtml({ hidden: state.publicDemo })}
         ${themeToggleButton()}
         <a class="btn btn-sm btn-ghost" href="/staff.html">教学端</a>
         <a class="btn btn-sm btn-ghost" href="/">返回学生端</a>
@@ -81,6 +83,7 @@ function renderDashboard() {
         <p>运行模式：${esc(s.mode)} · 模型：${s.model?.configured ? esc(s.model.model) : '离线规则兜底模式'} · 刷新于 ${fmtTime(s.now)}</p>
       </div>
       <div class="row tight">
+        ${deployButtonHtml({ hidden: state.publicDemo })}
         ${themeToggleButton()}
         <button class="btn btn-sm" data-action="ops-refresh">${ICONS.refresh} 刷新</button>
         <button class="btn btn-sm" data-action="ops-test-notify">提醒通道自检</button>
@@ -301,14 +304,20 @@ async function loadSystem() {
 
 async function boot() {
   try {
+    const meta = await api('/api/public/meta');
+    state.publicDemo = Boolean(meta.publicDemo);
+  } catch { state.publicDemo = false; }
+  try {
     const me = await api('/api/auth/me');
     if (me.user?.role === 'admin') {
       state.user = me.user;
       await loadSystem();
+      initDeployHubAutoOpen({ disabled: state.publicDemo });
       return;
     }
   } catch { /* not logged in */ }
   renderLogin();
+  initDeployHubAutoOpen({ disabled: state.publicDemo });
 }
 
 root.addEventListener('submit', async (event) => {
@@ -332,6 +341,7 @@ root.addEventListener('click', async (event) => {
   const el = event.target.closest('[data-action]');
   if (!el) return;
   const action = el.dataset.action;
+  if (action === 'open-deploy') { openDeployHub(); return; }
   if (action === 'ops-refresh') { await loadSystem(); toast('已刷新'); return; }
   if (action === 'ops-test-notify') {
     try {

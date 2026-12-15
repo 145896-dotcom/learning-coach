@@ -105,8 +105,6 @@ try {
   await click(first);
   await eventually(() => Object.values(JSON.parse(db.prepare('SELECT drafts_json FROM exam_sessions').get().drafts_json)).includes('a'));
   await cdp('Page.reload');
-  await click(course);
-  await click(start);
   await wait(first);
   assert.equal(await run(select(first) + '.checked'), true);
   await click('[data-action="submit-exam"]');

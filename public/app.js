@@ -1,5 +1,6 @@
 import { state, PAGE_SIZE, ICONS, api, esc, richText, toast, setRenderHook, setDraft, clearDraft, clearAllDrafts, ensureShareConsent } from './lib/core.js';
 import { themeToggleButton } from './lib/theme.js';
+import { deployButtonHtml, openDeployHub, initDeployHubAutoOpen } from './lib/deploy-hub.js';
 import { mountHeroWaveCanvas, stopHeroWaveCanvas, animateTelemetry, burstSparkles, runWithViewTransition } from './lib/motion.js';
 import { mountLabCanvas, stopLabCanvas } from './lib/interactive-lab.js';
 import { renderShortcutsModal, handleLabAndStudyAction } from './actions/lab-actions.js';
@@ -269,6 +270,7 @@ async function boot() {
       await restoreFromHash();
     }
     render();
+    initDeployHubAutoOpen({ disabled: state.publicDemo });
   } catch (error) {
     root.innerHTML = `<div class="auth-stage"><div class="auth-panel"><p class="notice notice-danger">${esc(error.message)}</p></div></div>`;
   }
@@ -289,6 +291,7 @@ function renderEntry() {
         <strong style="font-size:14px">学习陪练</strong>
       </div>
       <div class="row tight">
+        ${deployButtonHtml({ hidden: state.publicDemo })}
         ${themeToggleButton()}
         <a class="btn btn-sm btn-ghost" href="/ops.html">运维台</a>
         <a class="btn btn-sm btn-ghost" href="/staff.html">教学端</a>
@@ -376,6 +379,7 @@ function renderCmdBar() {
       ${state.nav === 'courses' && state.subview === 'list' && state.retest?.available
         ? `<button class="btn btn-sm ${state.retest.open ? 'btn-primary' : ''}" data-action="go-nav" data-nav="retest">${state.retest.open ? '48h 复测已开放' : '复测状态'}</button>`
         : ''}
+      ${deployButtonHtml({ hidden: state.publicDemo })}
       <button class="btn btn-sm ai-pill ${aiPillCls} ${state.nav === 'ai-config' ? 'active' : ''}" data-action="go-nav" data-nav="ai-config" title="配置并检验你自己的 AI 模型与 API Key">
         <span class="ai-dot"></span><span>${aiVerified ? `${esc(aiCfg.model)} · 已检验` : (aiConnected ? `${esc(aiCfg.model)} · 待检验` : '配置 AI API')}</span>
       </button>
@@ -754,6 +758,7 @@ root.addEventListener('click', async (event) => {
   if (!el) return;
   const action = el.dataset.action;
 
+  if (action === 'open-deploy') { openDeployHub(); return; }
   if (action === 'toggle-rail') { state.railOpen = !state.railOpen; render(); return; }
   if (action === 'close-rail') { state.railOpen = false; render(); return; }
   if (action === 'toggle-collapse') {

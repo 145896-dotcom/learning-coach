@@ -1,5 +1,6 @@
 import { ICONS } from './lib/icons.js';
 import { themeToggleButton } from './lib/theme.js';
+import { deployButtonHtml, openDeployHub, initDeployHubAutoOpen } from './lib/deploy-hub.js';
 import { esc, fmtTime, toLocalInput, pct, renderSignificanceHint, hasUnbalancedDollar, staffPreviewRichText } from './staff/helpers.js';
 import { renderDraftExerciseEditor, renderNewExerciseForm, renderAiVariantsBox, renderProjectorView } from './staff/panels.js';
 
@@ -9,6 +10,7 @@ const toastEl = document.getElementById('toast');
 const state = {
   user: null,
   demo: false,
+  publicDemo: false,
   tab: 'overview',
   course: null,
   courseSub: 'packs',
@@ -114,7 +116,8 @@ async function boot() {
   try {
     const meta = await api('/api/public/meta');
     state.demo = Boolean(meta.demo);
-  } catch { state.demo = false; }
+    state.publicDemo = Boolean(meta.publicDemo);
+  } catch { state.demo = false; state.publicDemo = false; }
   try {
     const data = await api('/api/auth/me');
     state.user = data.user;
@@ -122,6 +125,7 @@ async function boot() {
   } catch {
     renderLogin();
   }
+  initDeployHubAutoOpen({ disabled: state.publicDemo });
 }
 
 function afterLogin() {
@@ -144,6 +148,7 @@ function renderLogin() {
         <strong style="font-size:14.5px">教学控制台</strong>
       </div>
       <div class="row tight">
+        ${deployButtonHtml({ hidden: state.publicDemo })}
         ${themeToggleButton()}
         <a class="btn btn-sm btn-ghost" href="/ops.html">运维台</a>
         <a class="btn btn-sm btn-ghost" href="/">← 返回学生端</a>
@@ -240,6 +245,7 @@ function renderShell() {
         </div>
         <div class="cmdbar-right row tight">
           <div id="cmd-actions" class="row tight"></div>
+          ${deployButtonHtml({ hidden: state.publicDemo })}
           ${themeToggleButton()}
         </div>
       </header>
@@ -1392,6 +1398,7 @@ root.addEventListener('click', async (event) => {
     } catch (error) { toast(error.message, 'error'); }
     return;
   }
+  if (action === 'open-deploy') { openDeployHub(); return; }
   if (action === 'diff-pack') {
     const packId = Number(el.dataset.id);
     try {

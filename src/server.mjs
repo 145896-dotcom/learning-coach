@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { copyFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { config } from './config.mjs';
 import { openDatabase } from './db.mjs';
 import { createApp } from './app.mjs';
@@ -7,6 +9,31 @@ import { seedDatabase, writeCredentialsFile } from './seed/run.mjs';
 import { seedKnowledge } from './seed/knowledge-run.mjs';
 import { notificationCycle } from './domain/notifications.mjs';
 import { runAutoBackup, ensureRecentAutoBackup } from './backup.mjs';
+import { attachDeployRuntime, shutdownDeployRuntime } from './deploy-service.mjs';
+
+// 首次冷启动：若本地数据库尚不存在且打包目录内置纯净满题库母版，优先 0 秒装载完整 17 门课题库
+const prebuiltBankPath = join(config.root, 'data', 'prebuilt-full-bank.db');
+if (config.dbFile !== ':memory:' && !existsSync(config.dbFile) && existsSync(prebuiltBankPath)) {
+  mkdirSync(config.dataDir, { recursive: true });
+  copyFileSync(prebuiltBankPath, config.dbFile);
+  if (!existsSync(config.credentialsFile)) {
+    try {
+      writeFileSync(
+        config.credentialsFile,
+        [
+          '# 学习陪练 · 演示后台账号口令（纯净满题库版，不含个人记录）',
+          'admin                 Admin@2026',
+          'teacher.english       Teacher@2026',
+          'teacher.programming   Teacher@2026',
+          'assistant             Assistant@2026',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+    } catch { /* ignore */ }
+  }
+  console.log('[boot] 已从内置纯净满题库母版初始化本地数据库（17 门课完整题库，零个人记录）。');
+}
 
 const db = openDatabase();
 
@@ -42,22 +69,61 @@ for (const course of COURSES) {
 
 const app = createApp({ db });
 const server = createServer(app);
+const runtimePortFile = join(config.dataDir, 'runtime-port.txt');
+let boundPort = config.port;
+
+function writeRuntimePort(p) {
+  try {
+    mkdirSync(config.dataDir, { recursive: true });
+    writeFileSync(runtimePortFile, String(p), 'utf8');
+  } catch { /* ignore */ }
+}
+
+function clearRuntimePort() {
+  try { unlinkSync(runtimePortFile); } catch { /* ignore */ }
+}
 
 server.on('clientError', (err, socket) => {
   if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
 });
 
-server.listen(config.port, config.host, () => {
-  const base = `http://${config.host}:${config.port}`;
+const MAX_PORT_RETRIES = 20;
+let attemptPort = config.port;
+let retries = 0;
+
+server.on('error', (err) => {
+  if ((err?.code === 'EADDRINUSE' || err?.code === 'EACCES') && retries < MAX_PORT_RETRIES) {
+    const prev = attemptPort;
+    retries += 1;
+    attemptPort = config.port + retries;
+    console.warn(`[boot] 端口 ${prev} 不可用（${err.code}），自动切换到端口 ${attemptPort}…`);
+    server.listen(attemptPort, config.host);
+    return;
+  }
+  console.error(`[boot] 无法启动服务（${config.host}:${attemptPort}）：${err?.message || err}`);
+  clearRuntimePort();
+  process.exit(1);
+});
+
+server.on('listening', () => {
+  const addr = server.address();
+  boundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : attemptPort;
+  attachDeployRuntime({ app, server, host: config.host, port: boundPort });
+  writeRuntimePort(boundPort);
+  const displayHost = (config.host === '0.0.0.0' || config.host === '::') ? '127.0.0.1' : config.host;
+  const base = `http://${displayHost}:${boundPort}`;
   console.log('');
   console.log('  新生多学科学习陪练 · 本地服务已启动');
   console.log(`  学生端    ${base}/`);
   console.log(`  教师端    ${base}/staff.html`);
+  console.log(`  运维台    ${base}/ops.html`);
   console.log(`  运行模式  ${config.mode === 'demo' ? '演示（含演示数据，界面有横幅提示）' : '试点'}`);
   console.log(`  数据库    ${config.dbFile}`);
   console.log(`  复测门槛  ${config.retestDelayHours} 小时 · 扩样参考线 ${config.passGapPoints} 个百分点`);
   console.log('');
 });
+
+server.listen(attemptPort, config.host);
 
 // F12：每 10 分钟生成一次复测到期/迟测/缺测提醒（站内必写；企微/SMTP 通道配置后才外发）
 function runNotificationCycle() {
@@ -96,6 +162,8 @@ backupTimer.unref();
 
 function shutdown(signal) {
   console.log(`\n收到 ${signal}，正在关闭…`);
+  shutdownDeployRuntime();
+  clearRuntimePort();
   clearTimeout(startupBackupTimer);
   clearInterval(notifyTimer);
   clearInterval(backupTimer);

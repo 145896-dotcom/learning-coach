@@ -289,5 +289,6 @@ test('Bug 2 & Bug 8a & 建议 8：前端关键契约与离线缓存版本检查'
   assert.match(askSrc, /getDraft\('ask:course'\)/, '自带题新建表单必须持久化所选课程');
 
   const swSrc = readFileSync(join(ROOT, 'public/sw.js'), 'utf8');
-  assert.match(swSrc, /CACHE_NAME\s*=\s*'lc-shell-v19'/, 'sw.js 离线缓存版本应升级至 lc-shell-v19');
+  const swMatch = /CACHE_NAME\s*=\s*'lc-shell-v(\d+)'/.exec(swSrc);
+  assert.ok(swMatch && Number(swMatch[1]) >= 19, 'sw.js 离线缓存版本应不低于 lc-shell-v19');
 });

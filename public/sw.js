@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lc-shell-v19';
+const CACHE_NAME = 'lc-shell-v22';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -13,12 +13,15 @@ const SHELL_ASSETS = [
   '/app.js',
   '/staff.js',
   '/ops.js',
+  '/lib/http-client.js',
   '/lib/core.js',
   '/lib/icons.js',
   '/lib/theme.js',
   '/lib/motion.js',
   '/lib/interactive-lab.js',
   '/lib/qr-svg.js',
+  '/lib/deploy-hub.js',
+  '/lib/share-unlock.js',
   '/views/today.js',
   '/views/courses.js',
   '/views/library.js',

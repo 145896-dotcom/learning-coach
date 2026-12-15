@@ -1,7 +1,8 @@
 @echo off
 chcp 65001 >nul
 setlocal
-cd /d "%~dp0"
+for %%I in ("%~dp0..\..") do set "ROOT=%%~fI"
+cd /d "%ROOT%"
 
 echo.
 echo   学习陪练（Learning Coach）· 本机一键启动
@@ -10,7 +11,7 @@ echo   纯本地零外网依赖运行，中国大陆网络无需任何代理。
 echo.
 
 set "NODE_BIN="
-if exist "%~dp0runtime\node\node.exe" set "NODE_BIN=%~dp0runtime\node\node.exe"
+if exist "%ROOT%\runtime\node\node.exe" set "NODE_BIN=%ROOT%\runtime\node\node.exe"
 if not defined NODE_BIN (
   where node >nul 2>nul
   if not errorlevel 1 set "NODE_BIN=node"
@@ -28,8 +29,8 @@ if not defined NODE_USE_ENV_PROXY set "NODE_USE_ENV_PROXY=1"
 
 set "SHOW_PORT=5178"
 if defined PORT set "SHOW_PORT=%PORT%"
-if exist "%~dp0.env" (
-  for /f "usebackq tokens=1,2 delims==" %%a in ("%~dp0.env") do (
+if exist "%ROOT%\.env" (
+  for /f "usebackq tokens=1,2 delims==" %%a in ("%ROOT%\.env") do (
     if /i "%%a"=="PORT" set "SHOW_PORT=%%b"
   )
 )
@@ -43,7 +44,7 @@ goto done
 
 :nonode
 echo   [提示] 本机尚未安装 Node.js（需要 22.5+）。
-echo   直接双击根目录的 setup.cmd 即可自动从国内镜像下载便携版 Node.js 24 并创建桌面快捷方式！
+echo   直接双击根目录的 一键部署.cmd 即可自动从国内镜像下载便携版 Node.js 24 并创建桌面快捷方式！
 echo   或手动下载：https://npmmirror.com/mirrors/node/latest-v24.x/
 echo.
 pause

@@ -374,6 +374,6 @@ test('v16 工程门禁：离线 QR SVG 生成器、.ico 多尺寸二进制结构
   }
   const psRaw = readFileSync(join(ROOT, 'scripts', 'bootstrap.ps1'));
   assert.equal(psRaw.subarray(0, 3).toString('hex'), 'efbbbf', 'scripts/bootstrap.ps1 必须带 UTF-8 BOM 以兼容 Windows PowerShell 5.1');
-  const stopCmd = readFileSync(join(ROOT, 'stop.cmd'), 'utf8');
+  const stopCmd = readFileSync(join(ROOT, 'scripts', 'legacy', 'stop.cmd'), 'utf8');
   assert.ok(stopCmd.includes('server.mjs') && stopCmd.includes('Stop-Process'), 'stop.cmd 应能优雅停止后台 server.mjs');
 });

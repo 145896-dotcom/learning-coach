@@ -5,7 +5,7 @@
 <p align="left">
   <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.5-339933?logo=node.js&logoColor=white" alt="Node.js >= 22.5">
   <img src="https://img.shields.io/badge/Dependencies-Zero-5b5bd6" alt="Zero Dependencies">
-  <img src="https://img.shields.io/badge/Tests-119%20passed%20%2B%20UI%20Smoke-18794e" alt="119 Tests Passed">
+  <img src="https://img.shields.io/badge/Tests-150%2B%20passed%20%2B%20UI%20Smoke-18794e" alt="150+ Tests Passed">
   <img src="https://img.shields.io/badge/PWA-Offline%20First-0070f3" alt="Offline First PWA">
 </p>
 
@@ -71,12 +71,14 @@ flowchart LR
 2. Render 会自动读取 `render.yaml`，拉起 Node 24 Docker 容器、自动生成随机管理员口令并初始化演示题库；
 3. 约 2 分钟后即可获得 `https://learning-coach-xxxx.onrender.com` 公网体验网址（免费层闲置自动休眠，演示数据在容器重启后重置）。
 
-## 中国大陆网络运行与部署（零代理 / 新电脑全自动开箱）
+## 中国大陆网络运行与一键部署（零代理 / 新电脑全自动开箱）
 
 本项目全栈**零海外 CDN、零 Google Fonts、零 npm 第三方依赖**（KaTeX 与字体均本地打包）：
-- **新电脑全自动开箱（推荐）**：解压后直接双击根目录 **`setup.cmd`**——自动从中国大陆阿里镜像下载免安装便携版 Node.js 24（若本机尚未安装，无需管理员权限）、自动初始化题库与知识点、**自动在桌面创建「学习陪练」无黑框快捷方式**并启动浏览器；
-- **本机启动 / 局域网共享**：双击 `start.cmd`（本机）或 `start-lan.cmd`（同 Wi-Fi / 校园网内手机、平板与同学电脑直接访问局域网 IP）；
-- **国内云服务器 Docker 部署**：支持 `--build-arg NODE_IMAGE=m.daocloud.io/docker.io/library/node:24-alpine`，详见 [`deploy/DEPLOY-CN.md`](deploy/DEPLOY-CN.md)；
+- **零提问一键部署（推荐）**：解压后直接双击根目录唯一脚本 **`一键部署.cmd`**——自动检测或从阿里镜像下载便携版 Node.js 24（SHA-256 校验，无需管理员权限）、自动初始化 17 门课程题库与知识点、创建桌面快捷图标，并默认开启本机与局域网扫码共享；
+- **网页内醒目「🚀 一键部署」专属按钮**：学生端、教学端与运维台顶栏均提供视觉独立的一键部署胶囊按钮，点一下自动完成自检、生成纯本地手机扫码二维码与一键复制链接，并内置**一键开启公网临时分享链接**（无需手动敲命令）；
+- **旧版分项脚本**：原 `setup.cmd`、`start.cmd`、`start-lan.cmd`、`start-public.cmd`、`stop.cmd` 已归档至 `scripts/legacy/`；
+- **国内云服务器 / Mac / Linux Docker 一键部署**：支持 `--build-arg NODE_IMAGE=m.daocloud.io/docker.io/library/node:24-alpine` 或推送至阿里云 ACR 镜像仓库后单行启动（`docker compose -f deploy/docker-compose.yml up -d`），详见 [`deploy/DEPLOY-CN.md`](deploy/DEPLOY-CN.md)；
+- **一键发布打包**：运行 `npm run release` 自动串联静态检查 → 全量测试 → UTF-8 兼容压缩包生成 → 临时目录解压复测，避免发布旧包；
 - **AI 模型国内直连**：内置 DeepSeek、通义千问、智谱 GLM、Kimi、豆包、硅基流动等 11 家国内直连平台及本机 Ollama 离线模式。
 
 ---
@@ -97,7 +99,7 @@ npm run backfill-learning
 npm start
 ```
 
-Windows 下也可以在资源管理器里双击项目根目录的 `start.cmd`：它会检查 Node 版本、缺数据库时自动初始化，然后启动服务；关掉那个黑窗口即停止服务。（`start.cmd` 是纯 ASCII 批处理，只用 English 输出启动提示，避免中文在 cmd.exe 里因代码页不同被拆坏；真正的中文提示由 Node 进程打印。）
+Windows 下推荐直接在资源管理器里双击项目根目录唯一的 **`一键部署.cmd`**（自动检测/配置便携版 Node.js、初始化 17 门课题库、创建桌面快捷图标并拉起浏览器。旧版分项脚本 `start.cmd` / `stop.cmd` 等已归档至 `scripts/legacy/`。`一键部署.cmd` 本身为纯 ASCII 批处理，避免 `cmd.exe` 代码页差异导致乱码）。
 
 其他命令：
 
